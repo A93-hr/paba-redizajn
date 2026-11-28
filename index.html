@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="hr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Partner banka – Računi i promet (redizajn 2027)</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="styles.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+</head>
+<body data-density="comfortable">
+<div class="app">
+<nav class="rail" id="rail" aria-label="Glavna navigacija">
+  <div class="logo"><i class="ti ti-building-bank" aria-hidden="true"></i><span class="lbl">Partner banka</span></div>
+  <div class="nav">
+    <a href="#" class="on" aria-current="page"><i class="ti ti-layout-dashboard" aria-hidden="true"></i><span class="lbl">Računi i promet</span></a>
+    <a href="#"><i class="ti ti-file-text" aria-hidden="true"></i><span class="lbl">Izvodi</span></a>
+    <a href="#"><i class="ti ti-send" aria-hidden="true"></i><span class="lbl">Plaćanja</span></a>
+    <a href="#"><i class="ti ti-list-check" aria-hidden="true"></i><span class="lbl">Nalozi</span></a>
+    <a href="#"><i class="ti ti-credit-card" aria-hidden="true"></i><span class="lbl">Kartice</span></a>
+    <a href="#"><i class="ti ti-pig-money" aria-hidden="true"></i><span class="lbl">Štednja</span></a>
+    <a href="#"><i class="ti ti-cash-banknote" aria-hidden="true"></i><span class="lbl">Krediti</span></a>
+    <a href="#"><i class="ti ti-arrows-exchange" aria-hidden="true"></i><span class="lbl">Mjenjačnica</span></a>
+  </div>
+  <div class="foot"><button class="ghost" id="collapse" aria-label="Sklopi izbornik"><i class="ti ti-layout-sidebar-left-collapse" style="font-size:20px" aria-hidden="true"></i><span class="lbl">Sklopi</span></button></div>
+</nav>
+<div>
+  <header class="top">
+    <button class="search" id="openPal"><i class="ti ti-search" aria-hidden="true"></i><span class="t">Traži promet, primatelja ili akciju…</span><kbd>Ctrl K</kbd></button>
+    <select class="sel" aria-label="Subjekt"><option>Hlapčić d.o.o.</option><option>Matija Hlapčić (osobno)</option></select>
+    <button class="ghost dot" aria-label="Obavijesti (3 nove)" style="margin-left:auto"><i class="ti ti-bell" style="font-size:20px" aria-hidden="true"></i></button>
+    <button class="avatar" id="avatarBtn" aria-haspopup="true" aria-expanded="false" aria-label="Profil i postavke">MH</button>
+    <div class="menu card" id="menu" role="menu">
+      <div style="font-weight:600">Matija Hlapčić</div>
+      <div style="font-size:12px;color:var(--text-3)">Ovlaštena osoba · 2 potpisa</div>
+      <label>Tema</label>
+      <div class="seg" id="themeSeg"><button data-v="system">Sustav</button><button data-v="light">Svijetla</button><button data-v="dark">Tamna</button></div>
+      <label>Gustoća prikaza</label>
+      <div class="seg" id="densSeg"><button data-v="comfortable">Udobno</button><button data-v="compact">Kompaktno</button></div>
+      <label>Broj računa (mock)</label>
+      <div class="seg small" id="nSeg"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button><button data-v="6">6</button><button data-v="7">7</button></div>
+      <div class="sub" id="modeInfo" style="margin-top:6px;white-space:normal"></div>
+      <div style="border-top:1px solid var(--border);margin:12px 0 6px"></div>
+      <button class="ghost" style="width:100%;justify-content:flex-start"><i class="ti ti-settings" aria-hidden="true"></i>Postavke</button>
+      <button class="ghost" style="width:100%;justify-content:flex-start"><i class="ti ti-logout" aria-hidden="true"></i>Odjava</button>
+    </div>
+  </header>
+  <div class="content">
+    <div class="head"><h1>Računi i promet</h1><span class="live" id="live">Ažurirano upravo</span><div class="carctl" id="carCtl"></div></div>
+    <main id="main">
+      <div id="accs"></div>
+      <div class="actions">
+        <span class="newwrap" id="newWrap">
+          <button class="btn primary" id="newBtn" aria-haspopup="menu" aria-expanded="false"><i class="ti ti-send" aria-hidden="true"></i>Novo plaćanje<i class="ti ti-chevron-down" aria-hidden="true" style="font-size:15px"></i></button>
+          <div class="card newmenu" id="newMenu" role="menu">
+            <button role="menuitem" data-new="quick"><i class="ti ti-bolt" aria-hidden="true"></i><span><b>Brzo plaćanje</b><span class="sub">Iznos, primatelj i opis · prečac N</span></span></button>
+            <button role="menuitem" data-new="adv"><i class="ti ti-adjustments" aria-hidden="true"></i><span><b>Napredno plaćanje</b><span class="sub">Sva polja platnog naloga</span></span></button>
+          </div>
+        </span>
+        <button class="btn" id="actTransfer" data-toast="Interni prijenos (demo)"><i class="ti ti-arrows-right-left" aria-hidden="true"></i>Prijenos</button>
+        <button class="btn" data-toast="Skeniranje uplatnice (demo)"><i class="ti ti-scan" aria-hidden="true"></i>Plati uplatnicu</button>
+        <button class="btn" id="actStmt"><i class="ti ti-file-download" aria-hidden="true"></i>Izvod</button>
+        <button class="btn" id="actExport"><i class="ti ti-table-export" aria-hidden="true"></i>Izvoz</button>
+      </div>
+      <div class="banner" role="status" id="banner"><i class="ti ti-signature" aria-hidden="true"></i><span id="bannerTxt"></span><button class="btn" id="bannerBtn">Pregledaj</button></div>
+      <section class="card" aria-labelledby="txh">
+        <div class="toolbar">
+          <div class="tb-row">
+            <h2 id="txh">Promet</h2>
+            <span class="pickwrap" id="pickWrap">
+              <button class="btn" id="accPick" aria-haspopup="listbox" aria-expanded="false">Račun: <b></b><i class="ti ti-chevron-down" aria-hidden="true"></i></button>
+              <div class="card pick" id="pickPop"><input id="pickIn" placeholder="Naziv, IBAN ili vrsta računa" aria-label="Traži račun" autocomplete="off"><ul id="pickList" role="listbox"></ul></div>
+            </span>
+            <div class="sum" id="sum"></div>
+            <span class="colwrap" id="colWrap">
+              <button class="btn" id="colBtn" aria-haspopup="true" aria-expanded="false"><i class="ti ti-columns-3" aria-hidden="true"></i>Stupci</button>
+              <div class="card colpop" id="colPop"></div>
+            </span>
+          </div>
+          <div class="tb-row">
+            <span class="rangewrap" id="rangeWrap">
+              <div class="seg" id="periodSeg"><button data-v="7">7 dana</button><button data-v="month">Ovaj mjesec</button><button data-v="prev">Prošli mjesec</button><button data-v="custom" id="rangeBtn" aria-haspopup="dialog" aria-expanded="false"><i class="ti ti-calendar" aria-hidden="true"></i><span id="rangeLbl">Razdoblje</span></button><button class="clr" id="rangeClear" aria-label="Poništi razdoblje" title="Poništi razdoblje" hidden><i class="ti ti-x" aria-hidden="true"></i></button></div>
+              <div class="card rangepop" id="rangePop" role="dialog" aria-label="Odabir razdoblja">
+                <div class="rp-presets" id="rpPresets"></div>
+                <div class="rp-main">
+                  <div class="smart"><i class="ti ti-wand" aria-hidden="true"></i><input id="rpSmart" placeholder="Upišite razdoblje, npr. listopad ili 3.11.-20.11." autocomplete="off" aria-label="Upišite razdoblje" aria-describedby="rpHint"></div>
+                  <div class="rp-hint" id="rpHint" aria-live="polite"></div>
+                  <div class="rp-tabs"><div class="seg small" id="rpTabs"><button type="button" data-v="months">Mjeseci</button><button type="button" data-v="days">Dani</button></div></div>
+                  <div id="rpMonths">
+                    <div class="cal-head"><button type="button" class="ghost" id="yPrev" aria-label="Prethodna godina"><i class="ti ti-chevron-left" aria-hidden="true"></i></button><b id="yTitle" aria-live="polite"></b><button type="button" class="ghost" id="yNext" aria-label="Sljedeća godina"><i class="ti ti-chevron-right" aria-hidden="true"></i></button></div>
+                    <div class="qrow" id="qRow"></div>
+                    <div class="mgrid" id="mGrid"></div>
+                  </div>
+                  <div id="rpDays" hidden>
+                    <div class="cal-head"><button type="button" class="ghost" id="calPrev" aria-label="Prethodni mjesec"><i class="ti ti-chevron-left" aria-hidden="true"></i></button><button type="button" class="linkish" id="calTitle" title="Prikaži mjesece"></button><button type="button" class="ghost" id="calNext" aria-label="Sljedeći mjesec"><i class="ti ti-chevron-right" aria-hidden="true"></i></button></div>
+                    <div class="cal-wd" aria-hidden="true"><span>Po</span><span>Ut</span><span>Sr</span><span>Če</span><span>Pe</span><span>Su</span><span>Ne</span></div>
+                    <div class="cal-grid" id="calGrid"></div>
+                  </div>
+                  <div class="rp-foot"><span class="sub" id="rpSum"></span><span class="sp"></span><button type="button" class="btn" id="rpCancel">Odustani</button><button type="button" class="btn primary" id="rpApply">Gotovo</button></div>
+                </div>
+              </div>
+            </span>
+            <div class="seg" id="typeSeg"><button data-v="all">Sve</button><button data-v="in">Priljevi</button><button data-v="out">Odljevi</button><button data-v="pend">Neizvršeni</button></div>
+            <label class="filter"><i class="ti ti-filter" aria-hidden="true"></i><input id="q" placeholder="Opis, protustrana, IBAN, poziv na broj, iznos" aria-label="Filtriraj promet"><button type="button" class="ghost qclr" id="qClear" aria-label="Očisti pretragu" hidden><i class="ti ti-x" aria-hidden="true"></i></button><kbd>/</kbd></label>
+          </div>
+        </div>
+        <div class="bulk" id="bulk" hidden></div>
+        <div id="list"></div>
+      </section>
+    </main>
+    <aside id="aside" aria-live="polite"></aside>
+  </div>
+</div>
+</div>
+
+<div class="overlay" id="overlay"><div class="pal card" role="dialog" aria-modal="true" aria-label="Brze akcije"><input id="palIn" placeholder="Što želite napraviti?" autocomplete="off"><ul id="palList"></ul></div></div>
+<div class="overlay" id="renameDlg">
+  <form class="card dlg" id="renameForm" role="dialog" aria-modal="true" aria-labelledby="renameTitle" novalidate>
+    <h3 id="renameTitle">Promijeni naziv računa</h3>
+    <label for="renameIn" class="sub">Naziv računa</label>
+    <input id="renameIn" maxlength="40" autocomplete="off">
+    <div class="err" id="renameErr" role="alert"></div>
+    <div class="dlg-actions"><button type="button" class="btn" id="renameCancel">Odustani</button><button type="submit" class="btn primary">Spremi</button></div>
+  </form>
+</div>
+<div class="overlay" id="stmtDlg">
+  <form class="card dlg" id="stmtForm" role="dialog" aria-modal="true" aria-labelledby="stmtTitle" style="width:min(500px,92vw)" novalidate>
+    <h3 id="stmtTitle">Preuzmi izvod</h3>
+    <div class="stinfo" id="stmtInfo"></div>
+    <label class="opt"><input type="radio" name="fmt" value="pdf" checked><span><b>PDF izvod</b><span class="sub">Za ispis i arhivu. Svaki račun počinje na novoj stranici.</span></span></label>
+    <label class="opt"><input type="radio" name="fmt" value="camt"><span><b>CAMT.053 (XML)</b><span class="sub">ISO 20022 · camt.053.001.08 · za uvoz u knjigovodstvene programe</span></span></label>
+    <div class="err" id="stmtErr" role="alert"></div>
+    <div class="dlg-actions"><button type="button" class="btn" id="stmtCancel">Odustani</button><button type="submit" class="btn primary" id="stmtGo"><i class="ti ti-download" aria-hidden="true"></i>Preuzmi</button></div>
+  </form>
+</div>
+<div class="overlay" id="expDlg">
+  <form class="card dlg" id="expForm" role="dialog" aria-modal="true" aria-labelledby="expTitle" style="width:min(500px,92vw)" novalidate>
+    <h3 id="expTitle">Izvoz prometa</h3>
+    <div class="stinfo" id="expInfo"></div>
+    <label class="opt"><input type="radio" name="efmt" value="xlsx" checked><span><b>Excel (.xlsx)</b><span class="sub">List „Promet” s transakcijama i list „Sažetak” sa stanjima po računima.</span></span></label>
+    <label class="opt"><input type="radio" name="efmt" value="csv"><span><b>CSV</b><span class="sub">Odvojeno točka-zarezom, UTF-8, za uvoz u druge programe.</span></span></label>
+    <div class="err" id="expErr" role="alert"></div>
+    <div class="dlg-actions"><button type="button" class="btn" id="expCancel">Odustani</button><button type="submit" class="btn primary" id="expGo"><i class="ti ti-download" aria-hidden="true"></i>Preuzmi</button></div>
+  </form>
+</div>
+<div class="overlay" id="payDlg">
+  <div class="card dlg" role="dialog" aria-modal="true" aria-labelledby="payTitle" style="width:min(540px,94vw)">
+    <form id="payForm" novalidate>
+      <h3 id="payTitle">Brzo plaćanje</h3>
+      <div class="fgrid">
+        <label class="fld full">S računa<select id="pFrom"></select></label>
+        <label class="fld">Iznos<input id="pAmt" class="amtin" inputmode="decimal" placeholder="0,00" autocomplete="off"></label>
+        <label class="fld">Valuta<select id="pCur"><option>EUR</option><option>USD</option><option>GBP</option><option>CZK</option><option>BAM</option></select></label>
+        <label class="fld full">IBAN primatelja<input id="pIban" list="cpList" placeholder="HR12 3456 7890 1234 5678 9" autocomplete="off" spellcheck="false"></label>
+        <label class="fld full">Ime primatelja<input id="pName" list="cpNames" autocomplete="off"></label>
+        <label class="fld">Grad<input id="pCity" autocomplete="off"></label>
+        <label class="fld">Država<select id="pCountry"><option value="HR">Hrvatska</option><option value="SI">Slovenija</option><option value="AT">Austrija</option><option value="DE">Njemačka</option><option value="IT">Italija</option><option value="BA">Bosna i Hercegovina</option><option value="RS">Srbija</option><option value="HU">Mađarska</option></select></label>
+        <div class="vop" id="pVop" aria-live="polite"></div>
+        <label class="fld full">Opis plaćanja<input id="pDesc" maxlength="140" autocomplete="off" placeholder="Npr. Plaćanje računa 125-1-1"></label>
+      </div>
+      <div class="err" id="pErr" role="alert"></div>
+      <div class="dlg-actions"><button type="button" class="btn" id="pCancel">Odustani</button><button type="submit" class="btn primary"><i class="ti ti-signature" aria-hidden="true"></i>Potpiši</button></div>
+    </form>
+    <form id="signForm" hidden novalidate>
+      <h3>Potpis naloga</h3>
+      <div class="stinfo" id="sSum"></div>
+      <div class="chal"><span class="sub">Challenge – upišite u token ili mToken</span><b id="sChal"></b></div>
+      <label class="fld">Odgovor tokena (response)<input id="sResp" inputmode="numeric" maxlength="8" autocomplete="one-time-code" placeholder="8 znamenki"></label>
+      <button type="button" class="linkbtn" id="sMock">Popuni mock odgovor</button>
+      <div class="err" id="sErr" role="alert"></div>
+      <div class="dlg-actions"><button type="button" class="btn" id="sBack">Natrag</button><button type="submit" class="btn primary"><i class="ti ti-signature" aria-hidden="true"></i>Potpiši</button></div>
+    </form>
+    <div id="doneStep" hidden>
+      <div class="done-head"><span class="done-ic"><i class="ti ti-circle-check" aria-hidden="true"></i></span><div><h3 id="doneTitle">Nalog potpisan</h3><div class="sub" id="doneRef" style="white-space:normal"></div></div></div>
+      <ol class="steps" id="doneSteps" aria-label="Status naloga"></ol>
+      <div class="stinfo" id="doneSum" aria-live="polite"></div>
+      <div class="dlg-actions"><button type="button" class="btn" id="dNew"><i class="ti ti-plus" aria-hidden="true"></i>Novo plaćanje</button><button type="button" class="btn" id="dPdf"><i class="ti ti-file-type-pdf" aria-hidden="true"></i>Potvrda</button><button type="button" class="btn primary" id="dClose">Prikaži u prometu</button></div>
+    </div>
+  </div>
+</div>
+<div class="overlay" id="advDlg">
+  <div class="card dlg" role="dialog" aria-modal="true" aria-labelledby="advTitle" style="width:min(660px,94vw)">
+    <h3 id="advTitle">Napredno plaćanje</h3>
+    <div class="sub" style="white-space:normal">Forma sa svim poljima platnog naloga definira se u sljedećem koraku. Planirane sekcije:</div>
+    <div class="advgrid">
+      <div><b>Platitelj</b>Račun terećenja, stvarni platitelj</div>
+      <div><b>Primatelj</b>IBAN/račun, naziv, adresa, stvarni primatelj</div>
+      <div><b>Banka primatelja</b>SWIFT/BIC, naziv banke (inozemstvo)</div>
+      <div><b>Iznos i valuta</b>Valuta naloga, valuta pokrića, tečaj</div>
+      <div><b>Reference</b>Model i PNB zaduženja i odobrenja</div>
+      <div><b>Namjena</b>Šifra i kategorija namjene</div>
+      <div><b>Izvršenje</b>Datum izvršenja, instant, hitno, trajni nalog</div>
+      <div><b>Troškovi</b>SHA / OUR / BEN</div>
+    </div>
+    <div class="dlg-actions"><button type="button" class="btn" id="advClose">Zatvori</button><button type="button" class="btn primary" id="advToQuick"><i class="ti ti-bolt" aria-hidden="true"></i>Otvori brzo plaćanje</button></div>
+  </div>
+</div>
+<datalist id="cpList"></datalist><datalist id="cpNames"></datalist>
+<div class="toast" id="toast"></div>
+
+<script src="data.js"></script>
+<script src="docs.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
