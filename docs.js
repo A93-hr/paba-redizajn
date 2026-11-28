@@ -1,5 +1,12 @@
-const OWNER={name:'MATIJA HLAPČIĆ',addr:'UL. HRV. BRANITELJA 1',city:'VARAŽDIN/HR'};
-const BANK={name:'PARTNER BANKA D.D. ZAGREB',bic:'PAZGHR2XXXX',bic8:'PAZGHR2X',iban:'HR94 2408 0021 0000 0287 0',addr:'VONČININA 2',city:'ZAGREB/HR'};
+const OWNER_ADDR={street:'UL. HRV. BRANITELJA',no:'1',zip:'42000',city:'VARAŽDIN',county:'Varaždinska',country:'HR'};
+const OWNERS={firma:Object.assign({name:'FIRMA D.O.O.'},OWNER_ADDR),osoba:Object.assign({name:'MARKO HORVAT'},OWNER_ADDR)};
+const ownerOf=a=>OWNERS[(a&&a.owner)||'firma'];
+const COUNTRIES={HR:'Hrvatska',SI:'Slovenija',AT:'Austrija',DE:'Njemačka',IT:'Italija',BA:'Bosna i Hercegovina',RS:'Srbija',HU:'Mađarska'};
+const ctryName=c=>c?(COUNTRIES[c]||c):'';
+const ownerParty=(iban,a)=>{const O=ownerOf(a);return{iban,name:O.name,street:O.street,no:O.no,zip:O.zip,town:O.city,county:O.county,ctry:O.country};};
+const addrOf=p=>p.addr||[p.street,p.no].filter(Boolean).join(' ');
+const townOf=p=>[p.zip,p.town].filter(Boolean).join(' ');
+const BANK={name:'PARTNER BANKA D.D. ZAGREB',bic:'PAZGHR2XXXX',bic8:'PAZGHR2X',iban:'HR94 2408 0021 0000 0287 0',street:'VONČININA',no:'2',zip:'10000',town:'ZAGREB',ctry:'HR'};
 const BANKS={'2408002':['PAZGHR2XXXX','PARTNER BANKA D.D. ZAGREB'],'2340009':['PBZGHR2XXXX','PRIVREDNA BANKA ZAGREB D.D.'],'2360000':['ZABAHR2XXXX','ZAGREBAČKA BANKA D.D.'],'2484008':['RZBHHR2XXXX','RAIFFEISENBANK AUSTRIA D.D.'],'2500009':['HAABHR22XXX','ADDIKO BANK D.D.'],'2402006':['ESBCHR22XXX','ERSTE&STEIERMÄRKISCHE BANK D.D.'],'2330003':['SOGEHR22XXX','OTP BANKA D.D.'],'2390001':['HPBZHR2XXXX','HRVATSKA POŠTANSKA BANKA D.D.'],'1001005':['NBHRHR2XXXX','HRVATSKA NARODNA BANKA']};
 const bankOf=i=>{const b=BANKS[(i||'').replace(/\s/g,'').slice(4,11)];return b?{bic:b[0],name:b[1]}:{bic:'',name:''};};
 const txNo=t=>t.no||String(999000+t.id);
@@ -8,11 +15,11 @@ const issued=()=>`${dHR(TODAY)} ${nowHM()}h`;
 const fmtN=n=>(n<0?'-':'')+nf.format(Math.abs(n));
 
 function parties(t){
-  const a=acc(t.acc),own={iban:a.iban,name:OWNER.name,addr:OWNER.addr,city:OWNER.city};
+  const a=acc(t.acc),own=ownerParty(a.iban,a);
   let o;
-  if(t.cp==='Partner banka')o={iban:BANK.iban,name:BANK.name,addr:BANK.addr,city:BANK.city};
-  else if(/vlastiti/.test(t.cp))o={iban:t.iban||'',name:OWNER.name,addr:OWNER.addr,city:OWNER.city};
-  else o={iban:t.iban||'',name:(t.cp||'').toUpperCase(),addr:'',city:t.city?`${t.city.toUpperCase()}/${t.ctry||'HR'}`:''};
+  if(t.cp==='Partner banka')o={iban:BANK.iban,name:BANK.name,street:BANK.street,no:BANK.no,zip:BANK.zip,town:BANK.town,ctry:BANK.ctry};
+  else if(/vlastiti/.test(t.cp))o=ownerParty(t.iban||'',a);
+  else o={iban:t.iban||'',name:(t.cp||'').toUpperCase(),town:t.city?t.city.toUpperCase():'',ctry:t.ctry||(t.city?'HR':'')};
   if(t.kind==='Konverzija')return{payer:own,payee:own};
   return t.amt<0?{payer:own,payee:o}:{payer:o,payee:own};
 }
@@ -78,9 +85,9 @@ function drawConfirmation(doc,t){
   const pair=(l1,v1,l2,v2,b1,b2)=>{const h=Math.max(pdfKV(doc,l1,v1,15,y,b1),pdfKV(doc,l2,v2,110,y,b2));y+=h+2.7;};
   pair('IBAN/Račun',payer.iban,'IBAN/Račun',payee.iban,1,1);
   pair('Naziv',payer.name,'Naziv',payee.name,1,1);
-  pair('Adresa',payer.addr,'Adresa',payee.addr);
-  pair('Grad',payer.city,'Grad',payee.city);
-  pair('Država','','Država','');
+  pair('Adresa',addrOf(payer),'Adresa',addrOf(payee));
+  pair('Grad',townOf(payer),'Grad',townOf(payee));
+  pair('Država',ctryName(payer.ctry).toUpperCase(),'Država',ctryName(payee.ctry).toUpperCase());
   pair('Stvarni platitelj','','Stvarni primatelj','');
   y+=3;
   y+=pdfKV(doc,'SWIFT/BIC',bk.bic,110,y)+2.7;
@@ -89,14 +96,16 @@ function drawConfirmation(doc,t){
   const amount=t.orig?t.orig.replace('+',''):`${nf.format(Math.abs(t.amt))} EUR`;
   pair('Opis plaćanja',t.desc||t.t,'Iznos',amount,0,1);
   y=pdfSec(doc,'Dodatni podaci',null,y+8);
-  pair('Šifra namjene','',t.st==='sched'?'Datum izvršenja':'Datum valute',dHR(t.vd||t.d),0,1);
-  pair('Kateg. namjene','','Datum knjiženja',t.st==='ok'?dHR(t.d):'');
-  pair('Opcija troškova','','Datum unosa',t.st==='sched'?'':`${dHR(t.d)} ${t.tm}h`);
+  const un=entryOf(t);
+  pair('Šifra namjene',t.purpose||'',t.st==='sched'?'Datum izvršenja':'Datum valute',dHR(t.vd||t.d),0,1);
+  pair('Kateg. namjene',t.purposeCat||'','Datum knjiženja',t.st==='ok'?dHR(t.d):'');
+  pair('Opcija troškova',t.costOpt||'','Datum unosa',un?`${dHR(un.ts.slice(0,10))} ${un.ts.slice(11,16)}h`:t.st==='sched'?'':`${dHR(t.d)} ${t.tm}h`);
   pair('Oznaka posla','','Datum izdavanja',issued());
   y=pdfSec(doc,'Pokriće i naknade',null,y+8);
   const notes=[];
   if(t.kind==='Konverzija')notes.push(`Pokriće: terećeno ${nf.format(Math.abs(t.amt))} EUR s računa ${a.iban}`);
   if(t.fx)notes.push(`Tečaj: ${t.fx}`);
+  if(t.fee!=null)notes.push(`Naknada: ${nf.format(t.fee)} EUR${t.st==='ok'?'':' (naplaćuje se pri izvršenju)'}`);
   if(t.st==='rej'&&t.why)notes.push(`Razlog odbijanja: ${t.why}`);
   doc.setFont(doc.FONT,'normal');doc.setFontSize(9);doc.setTextColor(20);
   notes.forEach((n,i)=>doc.text(W(doc,n),15,y+i*5));
@@ -157,9 +166,10 @@ async function stmtPdf(accs,f,t){
     const inS=rows.filter(x=>x.amt>0).reduce((s,x)=>s+x.amt,0),outS=rows.filter(x=>x.amt<0).reduce((s,x)=>s+x.amt,0);
     let y=52;
     const pair=(l1,v1,l2,v2,b1,b2)=>{const h=Math.max(pdfKV(doc,l1,v1,15,y,b1),pdfKV(doc,l2,v2,110,y,b2));y+=h+2.7;};
-    pair('Vlasnik računa',OWNER.name,'Račun',a.name,1,1);
-    pair('Adresa',OWNER.addr,'IBAN',a.iban,0,1);
-    pair('Grad',OWNER.city,'Valuta','EUR');
+    const O=ownerOf(a);
+    pair('Vlasnik računa',O.name,'Račun',a.name,1,1);
+    pair('Adresa',`${O.street} ${O.no}`,'IBAN',a.iban,0,1);
+    pair('Grad',`${O.zip} ${O.city}`,'Valuta','EUR');
     pair('Broj izvoda',stmtNo(a,t),'Razdoblje',`${dHR(f)} - ${dHR(t)}`,0,1);
     pair('Datum izrade',issued(),'Banka',`${BANK.name} · ${BANK.bic8}`);
     y+=4;
@@ -193,7 +203,10 @@ function xBtc(t){
 }
 function xNtry(t){
   const {payer,payee}=parties(t),no=txNo(t);
-  const p=(tag,x)=>`<${tag}><Pty><Nm>${xe(x.name)}</Nm>${x.addr||x.city?`<PstlAdr>${x.addr?`<StrtNm>${xe(x.addr)}</StrtNm>`:''}${x.city?`<TwnNm>${xe(x.city.split('/')[0])}</TwnNm><Ctry>${xe(x.city.split('/')[1]||'HR')}</Ctry>`:''}</PstlAdr>`:''}</Pty></${tag}>${x.iban?`<${tag}Acct><Id><IBAN>${x.iban.replace(/\s/g,'')}</IBAN></Id></${tag}Acct>`:''}`;
+  const p=(tag,x)=>{
+    const ad=[x.street?`<StrtNm>${xe(x.street)}</StrtNm>`:'',x.no?`<BldgNb>${xe(x.no)}</BldgNb>`:'',x.zip?`<PstCd>${xe(x.zip)}</PstCd>`:'',x.town?`<TwnNm>${xe(x.town)}</TwnNm>`:'',x.ctry?`<Ctry>${xe(x.ctry)}</Ctry>`:''].join('');
+    return `<${tag}><Pty><Nm>${xe(x.name)}</Nm>${ad?`<PstlAdr>${ad}</PstlAdr>`:''}</Pty></${tag}>${x.iban?`<${tag}Acct><Id><IBAN>${x.iban.replace(/\s/g,'')}</IBAN></Id></${tag}Acct>`:''}`;
+  };
   const orig=t.orig?t.orig.replace('+','').trim().split(' '):null;
   const amtDtls=orig?`<AmtDtls><InstdAmt><Amt Ccy="${orig[1]}">${orig[0].replace(/\./g,'').replace(',','.')}</Amt></InstdAmt></AmtDtls>`:'';
   const ref=t.ref?t.ref.replace(/\s/g,''):null;
@@ -225,7 +238,7 @@ function stmtCamt(accs,f,t){
       <ElctrncSeqNb>${i+1}</ElctrncSeqNb>
       <CreDtTm>${now}</CreDtTm>
       <FrToDt><FrDtTm>${f}T00:00:00</FrDtTm><ToDtTm>${t}T23:59:59</ToDtTm></FrToDt>
-      <Acct><Id><IBAN>${ibanRaw(a)}</IBAN></Id><Ccy>EUR</Ccy><Nm>${xe(a.name)}</Nm><Ownr><Nm>${xe(OWNER.name)}</Nm></Ownr><Svcr><FinInstnId><BICFI>${BANK.bic8}</BICFI><Nm>${xe(BANK.name)}</Nm></FinInstnId></Svcr></Acct>${bal('OPBD',ob,f)}${bal('CLBD',cb,t)}
+      <Acct><Id><IBAN>${ibanRaw(a)}</IBAN></Id><Ccy>EUR</Ccy><Nm>${xe(a.name)}</Nm><Ownr><Nm>${xe(ownerOf(a).name)}</Nm></Ownr><Svcr><FinInstnId><BICFI>${BANK.bic8}</BICFI><Nm>${xe(BANK.name)}</Nm></FinInstnId></Svcr></Acct>${bal('OPBD',ob,f)}${bal('CLBD',cb,t)}
       <TxsSummry><TtlNtries><NbOfNtries>${rows.length}</NbOfNtries><Sum>${sum(rows).toFixed(2)}</Sum><TtlNetNtry><Amt>${xa(net)}</Amt><CdtDbtInd>${xi(net)}</CdtDbtInd></TtlNetNtry></TtlNtries><TtlCdtNtries><NbOfNtries>${cr.length}</NbOfNtries><Sum>${sum(cr).toFixed(2)}</Sum></TtlCdtNtries><TtlDbtNtries><NbOfNtries>${db.length}</NbOfNtries><Sum>${sum(db).toFixed(2)}</Sum></TtlDbtNtries></TxsSummry>${rows.map(xNtry).join('')}
     </Stmt>`;
   }).join('');

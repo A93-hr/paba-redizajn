@@ -29,21 +29,26 @@
 <div>
   <header class="top">
     <button class="search" id="openPal"><i class="ti ti-search" aria-hidden="true"></i><span class="t">Traži promet, primatelja ili akciju…</span><kbd>Ctrl K</kbd></button>
-    <select class="sel" aria-label="Subjekt"><option>Hlapčić d.o.o.</option><option>Matija Hlapčić (osobno)</option></select>
+    <select class="sel" id="subjSel" aria-label="Subjekt"><option value="firma">Firma d.o.o.</option><option value="osoba">Marko Horvat (osobno)</option></select>
     <button class="ghost dot" aria-label="Obavijesti (3 nove)" style="margin-left:auto"><i class="ti ti-bell" style="font-size:20px" aria-hidden="true"></i></button>
     <button class="avatar" id="avatarBtn" aria-haspopup="true" aria-expanded="false" aria-label="Profil i postavke">MH</button>
     <div class="menu card" id="menu" role="menu">
-      <div style="font-weight:600">Matija Hlapčić</div>
+      <div style="font-weight:600">Marko Horvat</div>
       <div style="font-size:12px;color:var(--text-3)">Ovlaštena osoba · 2 potpisa</div>
       <label>Tema</label>
       <div class="seg" id="themeSeg"><button data-v="system">Sustav</button><button data-v="light">Svijetla</button><button data-v="dark">Tamna</button></div>
       <label>Gustoća prikaza</label>
       <div class="seg" id="densSeg"><button data-v="comfortable">Udobno</button><button data-v="compact">Kompaktno</button></div>
+      <label>Desni panel</label>
+      <div class="seg" id="asideSeg"><button data-v="auto">Automatski</button><button data-v="pin">Uvijek prikaži</button></div>
+      <div class="sub" style="margin-top:6px;white-space:normal">Automatski: na ekranima užim od 1280 px (tablet) panel se skriva.</div>
+      <div id="nWrap">
       <label>Broj računa (mock)</label>
       <div class="seg small" id="nSeg"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button><button data-v="6">6</button><button data-v="7">7</button></div>
       <div class="sub" id="modeInfo" style="margin-top:6px;white-space:normal"></div>
+      </div>
       <div style="border-top:1px solid var(--border);margin:12px 0 6px"></div>
-      <button class="ghost" style="width:100%;justify-content:flex-start"><i class="ti ti-settings" aria-hidden="true"></i>Postavke</button>
+      <button class="ghost" id="openSettings" style="width:100%;justify-content:flex-start"><i class="ti ti-file-code" aria-hidden="true"></i>Generator pain.001</button>
       <button class="ghost" style="width:100%;justify-content:flex-start"><i class="ti ti-logout" aria-hidden="true"></i>Odjava</button>
     </div>
   </header>
@@ -57,6 +62,7 @@
           <div class="card newmenu" id="newMenu" role="menu">
             <button role="menuitem" data-new="quick"><i class="ti ti-bolt" aria-hidden="true"></i><span><b>Brzo plaćanje</b><span class="sub">Iznos, primatelj i opis · prečac N</span></span></button>
             <button role="menuitem" data-new="adv"><i class="ti ti-adjustments" aria-hidden="true"></i><span><b>Napredno plaćanje</b><span class="sub">Sva polja platnog naloga</span></span></button>
+            <button role="menuitem" data-new="import"><i class="ti ti-file-import" aria-hidden="true"></i><span><b>Uvoz datoteke naloga</b><span class="sub">pain.001 (ISO 20022 XML)</span></span></button>
           </div>
         </span>
         <button class="btn" id="actTransfer" data-toast="Interni prijenos (demo)"><i class="ti ti-arrows-right-left" aria-hidden="true"></i>Prijenos</button>
@@ -64,7 +70,7 @@
         <button class="btn" id="actStmt"><i class="ti ti-file-download" aria-hidden="true"></i>Izvod</button>
         <button class="btn" id="actExport"><i class="ti ti-table-export" aria-hidden="true"></i>Izvoz</button>
       </div>
-      <div class="banner" role="status" id="banner"><i class="ti ti-signature" aria-hidden="true"></i><span id="bannerTxt"></span><button class="btn" id="bannerBtn">Pregledaj</button></div>
+      <div class="banner" role="status" id="banner"><i class="ti ti-signature" aria-hidden="true"></i><span id="bannerTxt"></span><button class="btn" id="bannerBtn">Pregledaj</button><button class="btn" id="bannerSign" style="margin-left:0"><i class="ti ti-signature" aria-hidden="true"></i>Potpiši sve</button></div>
       <section class="card" aria-labelledby="txh">
         <div class="toolbar">
           <div class="tb-row">
@@ -111,6 +117,7 @@
       </section>
     </main>
     <aside id="aside" aria-live="polite"></aside>
+    <div class="aside-back" id="asideBack" hidden></div>
   </div>
 </div>
 </div>
@@ -153,6 +160,7 @@
         <label class="fld full">S računa<select id="pFrom"></select></label>
         <label class="fld">Iznos<input id="pAmt" class="amtin" inputmode="decimal" placeholder="0,00" autocomplete="off"></label>
         <label class="fld">Valuta<select id="pCur"><option>EUR</option><option>USD</option><option>GBP</option><option>CZK</option><option>BAM</option></select></label>
+        <div class="feeline" id="pFee" aria-live="polite"></div>
         <label class="fld full">IBAN primatelja<input id="pIban" list="cpList" placeholder="HR12 3456 7890 1234 5678 9" autocomplete="off" spellcheck="false"></label>
         <label class="fld full">Ime primatelja<input id="pName" list="cpNames" autocomplete="off"></label>
         <label class="fld">Grad<input id="pCity" autocomplete="off"></label>
@@ -164,19 +172,22 @@
       <div class="dlg-actions"><button type="button" class="btn" id="pCancel">Odustani</button><button type="submit" class="btn primary"><i class="ti ti-signature" aria-hidden="true"></i>Potpiši</button></div>
     </form>
     <form id="signForm" hidden novalidate>
-      <h3>Potpis naloga</h3>
-      <div class="stinfo" id="sSum"></div>
+      <h3 id="sTitle">Potpis naloga</h3>
+      <div class="sub" id="sSum" style="margin:-6px 0 10px;white-space:normal"></div>
+      <ul class="solist" id="sList" aria-label="Nalozi za potpis"></ul>
+      <div class="stot" id="sTot" aria-live="polite"></div>
       <div class="chal"><span class="sub">Challenge – upišite u token ili mToken</span><b id="sChal"></b></div>
       <label class="fld">Odgovor tokena (response)<input id="sResp" inputmode="numeric" maxlength="8" autocomplete="one-time-code" placeholder="8 znamenki"></label>
       <button type="button" class="linkbtn" id="sMock">Popuni mock odgovor</button>
       <div class="err" id="sErr" role="alert"></div>
-      <div class="dlg-actions"><button type="button" class="btn" id="sBack">Natrag</button><button type="submit" class="btn primary"><i class="ti ti-signature" aria-hidden="true"></i>Potpiši</button></div>
+      <div class="dlg-actions"><button type="button" class="btn" id="sBack">Natrag</button><button type="submit" class="btn primary" id="sGo"><i class="ti ti-signature" aria-hidden="true"></i><span>Potpiši</span></button></div>
     </form>
     <div id="doneStep" hidden>
       <div class="done-head"><span class="done-ic"><i class="ti ti-circle-check" aria-hidden="true"></i></span><div><h3 id="doneTitle">Nalog potpisan</h3><div class="sub" id="doneRef" style="white-space:normal"></div></div></div>
       <ol class="steps" id="doneSteps" aria-label="Status naloga"></ol>
+      <ul class="solist" id="doneList" aria-label="Potpisani nalozi" hidden></ul>
       <div class="stinfo" id="doneSum" aria-live="polite"></div>
-      <div class="dlg-actions"><button type="button" class="btn" id="dNew"><i class="ti ti-plus" aria-hidden="true"></i>Novo plaćanje</button><button type="button" class="btn" id="dPdf"><i class="ti ti-file-type-pdf" aria-hidden="true"></i>Potvrda</button><button type="button" class="btn primary" id="dClose">Prikaži u prometu</button></div>
+      <div class="dlg-actions"><button type="button" class="btn" id="dNew"><i class="ti ti-plus" aria-hidden="true"></i>Novo plaćanje</button><button type="button" class="btn" id="dPdf"><i class="ti ti-file-type-pdf" aria-hidden="true"></i><span>Potvrda</span></button><button type="button" class="btn primary" id="dClose">Prikaži u prometu</button></div>
     </div>
   </div>
 </div>
@@ -197,11 +208,74 @@
     <div class="dlg-actions"><button type="button" class="btn" id="advClose">Zatvori</button><button type="button" class="btn primary" id="advToQuick"><i class="ti ti-bolt" aria-hidden="true"></i>Otvori brzo plaćanje</button></div>
   </div>
 </div>
+<div class="overlay" id="impDlg">
+  <div class="card dlg dlg-wide" role="dialog" aria-modal="true" aria-labelledby="impTitle">
+    <h3 id="impTitle">Uvoz datoteke naloga <span class="sub" id="impStepLbl"></span></h3>
+    <div id="impStep1">
+      <div class="drop" id="impDrop" tabindex="0" role="button" aria-describedby="impDropHint">
+        <i class="ti ti-file-upload" aria-hidden="true"></i>
+        <b>Povucite datoteku ovdje</b>
+        <span class="sub">ili</span>
+        <span class="btn" aria-hidden="true"><i class="ti ti-folder-open" aria-hidden="true"></i>Odaberi datoteku</span>
+        <span class="sub" id="impDropHint">XML datoteka, pain.001.001.09 (HR shema). Enter ili razmak otvara odabir datoteke.</span>
+      </div>
+      <input type="file" id="impFile" accept=".xml,application/xml,text/xml" hidden>
+      <div class="err" id="impErr1" role="alert"></div>
+      <button type="button" class="linkbtn" id="impSample"><i class="ti ti-download" aria-hidden="true"></i> Nemate datoteku? Preuzmite primjer</button>
+      <div class="dlg-actions"><button type="button" class="btn" id="impCancel1">Odustani</button></div>
+    </div>
+    <div id="impStep2" hidden>
+      <div class="stinfo" id="impHdr"></div>
+      <div id="impGroups"></div>
+      <div class="imp-foot">
+        <div id="impTot" aria-live="polite"></div>
+        <div class="err" id="impErr2" role="alert"></div>
+        <div class="dlg-actions"><button type="button" class="btn" id="impCancel2">Odustani</button><button type="button" class="btn" id="impSave"><i class="ti ti-device-floppy" aria-hidden="true"></i>Spremi bez potpisa</button><button type="button" class="btn primary" id="impSign"><i class="ti ti-signature" aria-hidden="true"></i>Potpiši</button></div>
+      </div>
+    </div>
+    <form id="impStep3" hidden novalidate>
+      <div class="stinfo" id="impSignSum"></div>
+      <div class="chal"><span class="sub">Challenge – upišite u token ili mToken</span><b id="impChal"></b></div>
+      <label class="fld">Odgovor tokena (response)<input id="impResp" inputmode="numeric" maxlength="8" autocomplete="one-time-code" placeholder="8 znamenki"></label>
+      <button type="button" class="linkbtn" id="impMock">Popuni mock odgovor</button>
+      <div class="err" id="impErr3" role="alert"></div>
+      <div class="dlg-actions"><button type="button" class="btn" id="impBack3">Natrag</button><button type="submit" class="btn primary"><i class="ti ti-signature" aria-hidden="true"></i>Potpiši</button></div>
+    </form>
+    <div id="impStep4" hidden>
+      <div class="done-head"><span class="done-ic" id="impDoneIc"><i class="ti ti-circle-check" aria-hidden="true"></i></span><div><h3 id="impDoneTitle"></h3><div class="sub" id="impDoneRef" style="white-space:normal"></div></div></div>
+      <ol class="steps" id="impDoneSteps" aria-label="Status naloga"></ol>
+      <ul class="solist" id="impDoneList" aria-label="Uvezeni nalozi"></ul>
+      <div class="stinfo" id="impDoneSum" aria-live="polite"></div>
+      <div class="dlg-actions"><button type="button" class="btn" id="impAgain"><i class="ti ti-file-import" aria-hidden="true"></i>Uvezi drugu datoteku</button><button type="button" class="btn primary" id="impClose">Prikaži u prometu</button></div>
+    </div>
+  </div>
+</div>
+<div class="overlay" id="setDlg">
+  <div class="card dlg" role="dialog" aria-modal="true" aria-labelledby="setTitle" style="width:min(580px,94vw)">
+    <h3 id="setTitle">Generator pain.001</h3>
+    <section aria-labelledby="setTitle">
+      <div class="sub" style="white-space:normal;margin-bottom:10px">Generator mock datoteke pain.001.001.09 (HR shema) za isprobavanje uvoza naloga.</div>
+      <form id="genForm" class="fgrid" novalidate>
+        <label class="fld full">Račun platitelja<select id="gAcc"></select></label>
+        <label class="fld">Broj naloga u SEPA grupi (1–50)<input id="gN" type="number" min="1" max="50" value="8" inputmode="numeric"></label>
+        <label class="fld">Datum izvršenja<select id="gWhen"><option value="today">Danas</option><option value="future">Budući datum</option></select></label>
+        <label class="fld full" id="gDateWrap" hidden>Budući datum izvršenja<input id="gDate" type="date"></label>
+        <label class="opt full"><input type="checkbox" id="gFx"><span><b>Uključi devizne naloge</b><span class="sub">Zasebna non SEPA grupa, 2 naloga u USD, troškovna opcija SHAR.</span></span></label>
+        <label class="opt full"><input type="checkbox" id="gSal"><span><b>Uključi isplatu plaća</b><span class="sub">Zasebna grupa sa skupnim terećenjem, CtgyPurp SALA, model HR69, 3 zaposlenika.</span></span></label>
+        <label class="opt full"><input type="checkbox" id="gErr"><span><b>Uključi namjerne greške</b><span class="sub">Za demonstraciju validacije.</span></span></label>
+        <div class="seg full" id="gErrLvl" role="group" aria-label="Razina grešaka" hidden><button type="button" data-v="tx" aria-pressed="true">Nalozi i grupe</button><button type="button" data-v="msg" aria-pressed="false">Cijela poruka</button></div>
+        <div class="stinfo full" id="gInfo" aria-live="polite"></div>
+      </form>
+    </section>
+    <div class="dlg-actions"><button type="button" class="btn" id="setClose">Zatvori</button><button type="button" class="btn" id="gOpen"><i class="ti ti-file-import" aria-hidden="true"></i>Otvori u uvozu</button><button type="button" class="btn primary" id="gGo"><i class="ti ti-download" aria-hidden="true"></i>Preuzmi datoteku</button></div>
+  </div>
+</div>
 <datalist id="cpList"></datalist><datalist id="cpNames"></datalist>
 <div class="toast" id="toast"></div>
 
 <script src="data.js"></script>
 <script src="docs.js"></script>
+<script src="pain.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
