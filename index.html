@@ -44,7 +44,7 @@
       <div class="sub" style="margin-top:6px;white-space:normal">Automatski: na ekranima užim od 1280 px (tablet) panel se skriva.</div>
       <div id="nWrap">
       <label>Broj računa (mock)</label>
-      <div class="seg small" id="nSeg"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button><button data-v="6">6</button><button data-v="7">7</button></div>
+      <div class="seg small" id="nSeg"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button><button data-v="6">6</button><button data-v="7">7</button><button data-v="8">8</button></div>
       <div class="sub" id="modeInfo" style="margin-top:6px;white-space:normal"></div>
       </div>
       <div style="border-top:1px solid var(--border);margin:12px 0 6px"></div>
@@ -66,7 +66,8 @@
           </div>
         </span>
         <button class="btn" id="actTransfer" data-toast="Interni prijenos (demo)"><i class="ti ti-arrows-right-left" aria-hidden="true"></i>Prijenos</button>
-        <button class="btn" data-toast="Skeniranje uplatnice (demo)"><i class="ti ti-scan" aria-hidden="true"></i>Plati uplatnicu</button>
+        <button class="btn primary" id="actDeposit" hidden></button>
+        <button class="btn" id="actSlip" data-toast="Skeniranje uplatnice (demo)"><i class="ti ti-scan" aria-hidden="true"></i>Plati uplatnicu</button>
         <button class="btn" id="actStmt"><i class="ti ti-file-download" aria-hidden="true"></i>Izvod</button>
         <button class="btn" id="actExport"><i class="ti ti-table-export" aria-hidden="true"></i>Izvoz</button>
       </div>
@@ -268,6 +269,28 @@
       </form>
     </section>
     <div class="dlg-actions"><button type="button" class="btn" id="setClose">Zatvori</button><button type="button" class="btn" id="gOpen"><i class="ti ti-file-import" aria-hidden="true"></i>Otvori u uvozu</button><button type="button" class="btn primary" id="gGo"><i class="ti ti-download" aria-hidden="true"></i>Preuzmi datoteku</button></div>
+  </div>
+</div>
+<div class="overlay" id="depDlg">
+  <div class="card dlg" role="dialog" aria-modal="true" aria-labelledby="depTitle" style="width:min(480px,94vw)">
+    <form id="depForm" novalidate>
+      <h3 id="depTitle">Uplata</h3>
+      <div class="stinfo" id="depInfo"></div>
+      <div class="fgrid">
+        <label class="fld full">Na račun<select id="depTo"></select></label>
+        <label class="fld full">S računa<select id="depFrom"></select></label>
+        <label class="fld full">Iznos (EUR)<input id="depAmt" class="amtin" inputmode="decimal" placeholder="0,00" autocomplete="off"></label>
+        <div class="full" id="depQuick"></div>
+        <div class="feeline" id="depDesc"></div>
+      </div>
+      <div class="err" id="depErr" role="alert"></div>
+      <div class="dlg-actions"><button type="button" class="btn" id="depCancel">Odustani</button><button type="submit" class="btn primary"><i class="ti ti-check" aria-hidden="true"></i>Uplati</button></div>
+    </form>
+    <div id="depDoneStep" hidden>
+      <div class="done-head"><span class="done-ic"><i class="ti ti-circle-check" aria-hidden="true"></i></span><div><h3>Uplata izvršena</h3><div class="sub" id="depRef" style="white-space:normal"></div></div></div>
+      <div class="stinfo" id="depSum" aria-live="polite"></div>
+      <div class="dlg-actions"><button type="button" class="btn" id="depNew"><i class="ti ti-plus" aria-hidden="true"></i>Nova uplata</button><button type="button" class="btn primary" id="depClose">Prikaži u prometu</button></div>
+    </div>
   </div>
 </div>
 <datalist id="cpList"></datalist><datalist id="cpNames"></datalist>

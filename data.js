@@ -21,20 +21,25 @@ const nowTs=()=>`${TODAY} ${nowHMS()}`;
 const USER='MARKO HORVAT'; // prijavljeni korisnik (ovlaštena osoba), upisuje se u povijest naloga
 
 const ACCOUNTS=[
-{id:'A',owner:'firma',name:'Tekući 1223',iban:'HR72 2408 0021 1001 2230 1',type:'Transakcijski',avail:28996.35,bal:12251.02,limit:20000,res:3254.67,fx:[['USD',1204.10],['GBP',310],['CZK',0],['BAM',0]]},
-{id:'B',owner:'firma',name:'Žiro račun',iban:'HR45 2408 0021 1000 4567 2',type:'Transakcijski',avail:11276.85,bal:11241.19,incoming:35.66},
+{id:'A',owner:'firma',name:'Primarni transakcijski',iban:'HR72 2408 0021 1001 2230 1',type:'Transakcijski',avail:28996.35,bal:12251.02,limit:20000,res:3254.67,fx:[['USD',1204.10],['GBP',310],['CZK',0],['BAM',0]]},
+{id:'B',owner:'firma',name:'Sekundarni transakcijski',iban:'HR45 2408 0021 1000 4567 2',type:'Transakcijski',avail:11276.85,bal:11241.19,incoming:35.66},
+{id:'F',owner:'firma',name:'Oročena štednja',iban:'HR63 2408 0021 8000 0714 5',type:'Štedni',avail:25000,bal:25000},
+{id:'H',owner:'firma',name:'Kredit za obrtna sredstva',iban:'HR55 2408 0021 6000 0987 6',type:'Kreditni',avail:0,bal:-42500,principal:70000,rate:1250,due:'2026-12-15'},
 {id:'C',owner:'firma',name:'PDV rezerva',iban:'HR40 2408 0021 5000 0421 3',type:'Namjenski',avail:6420,bal:6420},
 {id:'D',owner:'firma',name:'Projekt Samobor',iban:'HR26 2408 0021 5000 0592 0',type:'Namjenski',avail:18300.40,bal:18300.40},
 {id:'E',owner:'firma',name:'Escrow · nekretnina',iban:'HR75 2408 0021 7000 0633 1',type:'Namjenski',avail:0,bal:45000,blocked:true},
-{id:'F',owner:'firma',name:'Oročena štednja',iban:'HR63 2408 0021 8000 0714 5',type:'Štedni',avail:25000,bal:25000},
 {id:'G',owner:'firma',name:'Pričuva',iban:'HR68 2408 0021 1000 0888 3',type:'Transakcijski',avail:4149.80,bal:-850.20,limit:5000},
 {id:'P1',owner:'osoba',name:'Tekući račun',iban:'HR31 2408 0023 1001 2345 6',type:'Transakcijski',avail:4140.55,bal:2140.55,limit:2000},
 {id:'P2',owner:'osoba',name:'Žiro račun',iban:'HR57 2408 0023 2004 5678 1',type:'Transakcijski',avail:860,bal:860},
-{id:'P3',owner:'osoba',name:'Štednja',iban:'HR27 2408 0023 5007 8901 2',type:'Štedni',avail:6500,bal:6500}];
+{id:'P3',owner:'osoba',name:'Štednja',iban:'HR27 2408 0023 5007 8901 2',type:'Štedni',avail:6500,bal:6500},
+{id:'P4',owner:'osoba',name:'Stambeni kredit',iban:'HR59 2408 0023 4001 1223 3',type:'Kreditni',avail:0,bal:-105916.04,principal:120000,rate:640.18,due:'2026-12-10'}];
 const acc=id=>ACCOUNTS.find(a=>a.id===id);
+// Štednja i kredit primaju samo uplatu (interni nalog s transakcijskog računa)
+const isDepTarget=a=>!!a&&(a.type==='Štedni'||a.type==='Kreditni');
+const partija=a=>a.iban.replace(/\s/g,'').slice(11);
 const ibanRaw=a=>a.iban.replace(/\s/g,'');
 
-const CP={'Kovač obrt':'HR12 2340 0091 1100 1234 5','Tehnomont d.o.o.':'HR47 2330 0031 1000 4321 0','Pekara Samobor j.d.o.o.':'HR19 2360 0001 1015 5544 3','Auto centar Zaprešić d.o.o.':'HR52 2484 0081 1104 2211 9','Gradnja Plus d.o.o.':'HR70 2500 0091 1013 9988 2','Hotel Kaštel d.o.o.':'HR91 2390 0011 1003 3344 5','Metalis d.o.o.':'HR35 2402 0061 1100 7766 1','Links d.o.o.':'HR83 2360 0001 1019 8765 4','Elipso d.o.o.':'HR21 2402 0061 1103 4567 8','Studio Dizajn j.d.o.o.':'HR28 2340 0091 1108 3344 6','HEP-Opskrba d.o.o.':'HR42 2340 0091 1100 0000 1','A1 Hrvatska d.o.o.':'HR57 2340 0091 1101 2222 3','Zagrebački holding d.o.o.':'HR64 2360 0001 1013 0000 4','Porezna uprava':'HR12 1001 0051 8630 0016 0','Nekretnine Zagreb d.o.o.':'HR61 2360 0001 1023 4567 8','Leasing d.d.':'HR29 2402 0061 1000 1111 2','Bauhaus Zagreb':'HR75 2500 0091 1012 3456 7','Pevex d.d.':'HR38 2340 0091 1102 3456 9','Samoborska razvojna d.o.o.':'HR90 2484 0081 1100 9876 5','Tekući 1223 (vlastiti)':'HR72 2408 0021 1001 2230 1','PDV rezerva (vlastiti)':'HR40 2408 0021 5000 0421 3','Štednja (vlastiti)':'HR27 2408 0023 5007 8901 2','Tekući račun (vlastiti)':'HR31 2408 0023 1001 2345 6'};
+const CP={'Kovač obrt':'HR12 2340 0091 1100 1234 5','Tehnomont d.o.o.':'HR47 2330 0031 1000 4321 0','Pekara Samobor j.d.o.o.':'HR19 2360 0001 1015 5544 3','Auto centar Zaprešić d.o.o.':'HR52 2484 0081 1104 2211 9','Gradnja Plus d.o.o.':'HR70 2500 0091 1013 9988 2','Hotel Kaštel d.o.o.':'HR91 2390 0011 1003 3344 5','Metalis d.o.o.':'HR35 2402 0061 1100 7766 1','Links d.o.o.':'HR83 2360 0001 1019 8765 4','Elipso d.o.o.':'HR21 2402 0061 1103 4567 8','Studio Dizajn j.d.o.o.':'HR28 2340 0091 1108 3344 6','HEP-Opskrba d.o.o.':'HR42 2340 0091 1100 0000 1','A1 Hrvatska d.o.o.':'HR57 2340 0091 1101 2222 3','Zagrebački holding d.o.o.':'HR64 2360 0001 1013 0000 4','Porezna uprava':'HR12 1001 0051 8630 0016 0','Nekretnine Zagreb d.o.o.':'HR61 2360 0001 1023 4567 8','Leasing d.d.':'HR29 2402 0061 1000 1111 2','Bauhaus Zagreb':'HR75 2500 0091 1012 3456 7','Pevex d.d.':'HR38 2340 0091 1102 3456 9','Samoborska razvojna d.o.o.':'HR90 2484 0081 1100 9876 5','Primarni transakcijski (vlastiti)':'HR72 2408 0021 1001 2230 1','PDV rezerva (vlastiti)':'HR40 2408 0021 5000 0421 3','Štednja (vlastiti)':'HR27 2408 0023 5007 8901 2','Tekući račun (vlastiti)':'HR31 2408 0023 1001 2345 6','Kredit za obrtna sredstva (vlastiti)':'HR55 2408 0021 6000 0987 6','Stambeni kredit (vlastiti)':'HR59 2408 0023 4001 1223 3'};
 const CP_CITY={'Kovač obrt':'Samobor','Tehnomont d.o.o.':'Pula','Pekara Samobor j.d.o.o.':'Samobor','Auto centar Zaprešić d.o.o.':'Zaprešić','Gradnja Plus d.o.o.':'Zagreb','Hotel Kaštel d.o.o.':'Split','Metalis d.o.o.':'Varaždin','Links d.o.o.':'Zagreb','Elipso d.o.o.':'Zagreb','Studio Dizajn j.d.o.o.':'Zagreb','HEP-Opskrba d.o.o.':'Zagreb','A1 Hrvatska d.o.o.':'Zagreb','Zagrebački holding d.o.o.':'Zagreb','Porezna uprava':'Zagreb','Nekretnine Zagreb d.o.o.':'Zagreb','Leasing d.d.':'Zagreb','Bauhaus Zagreb':'Zagreb','Pevex d.d.':'Sesvete','Samoborska razvojna d.o.o.':'Samobor'};
 
 const TX=[
@@ -56,7 +61,7 @@ const TX=[
 {id:23,d:'2026-11-26',tm:'00:05',t:'Kamata na prekoračenje',cp:'Partner banka',kind:'Kamata',amt:-6.4,st:'ok',acc:'G',ic:'receipt',vd:'2026-11-25'},
 {id:12,d:'2026-11-25',tm:'09:00',t:'Plaće · studeni',sub:'JOPPD · 3 primatelja',cp:'Zaposlenici (3)',ref:'HR69 1101-2026-11',kind:'Skupni',amt:-4820,st:'ok',acc:'A',ic:'users'},
 {id:13,d:'2026-11-25',tm:'08:55',t:'PDV · listopad',cp:'Porezna uprava',ref:'HR68 1201-2026-10',kind:'Nacionalni',amt:-2310.55,st:'ok',acc:'A',ic:'building-bank'},
-{id:19,d:'2026-11-24',tm:'12:00',t:'Prijenos za PDV',cp:'Tekući 1223 (vlastiti)',kind:'Interni',amt:2310.55,st:'ok',acc:'C',ic:'arrows-right-left'},
+{id:19,d:'2026-11-24',tm:'12:00',t:'Prijenos za PDV',cp:'Primarni transakcijski (vlastiti)',kind:'Interni',amt:2310.55,st:'ok',acc:'C',ic:'arrows-right-left'},
 {id:20,d:'2026-11-22',tm:'10:30',t:'Građevinski materijal',cp:'Bauhaus Zagreb',ref:'HR00 R-55821',kind:'Nacionalni',amt:-640.2,st:'ok',acc:'D',ic:'tool'},
 {id:14,d:'2026-11-20',tm:'09:15',t:'Najam ureda',cp:'Nekretnine Zagreb d.o.o.',ref:'HR01 2026-11',kind:'Nacionalni',amt:-1200,st:'ok',acc:'B',ic:'home'},
 {id:21,d:'2026-11-19',tm:'13:40',t:'Uplata investitora · rata 3',cp:'Samoborska razvojna d.o.o.',ref:'HR00 INV-3',kind:'Nacionalni',amt:9000,st:'ok',acc:'D',ic:'arrow-down-left',vd:'2026-11-20'},
@@ -98,10 +103,12 @@ TX.forEach(t=>{if(!t.iban&&CP[t.cp])t.iban=CP[t.cp];if(!t.city&&CP_CITY[t.cp])t.
       add('A',day(last),'23:50','Naknada za vođenje računa','Partner banka',-12.5,'Naknada','receipt');
       const p=rf(1500,2600);
       add('A',day(24),'11:55','Prijenos na PDV rezervu','PDV rezerva (vlastiti)',-p,'Interni','arrows-right-left');
-      add('C',day(24),'12:00','Prijenos za PDV','Tekući 1223 (vlastiti)',p,'Interni','arrows-right-left');
+      add('C',day(24),'12:00','Prijenos za PDV','Primarni transakcijski (vlastiti)',p,'Interni','arrows-right-left');
       add('C',day(25),'08:55','PDV · '+pN,'Porezna uprava',-p,'Nacionalni','building-bank',{ref:`HR68 1201-${ym}`});
       add('B',day(20),'09:15','Najam ureda','Nekretnine Zagreb d.o.o.',-1200,'Nacionalni','home',{ref:`HR01 ${ym}`});
       add('B',day(3),'08:00','Leasing vozila','Leasing d.d.',-389.4,'Nacionalni','car',{ref:'HR01 L-7781'});
+      add('A',day(15),'10:00','Uplata na Kredit za obrtna sredstva - 1600009876','Kredit za obrtna sredstva (vlastiti)',-1250,'Interni','building-bank');
+      add('H',day(15),'10:00','Uplata na Kredit za obrtna sredstva - 1600009876','Primarni transakcijski (vlastiti)',1250,'Interni','arrows-right-left');
       add('F',day(1),'00:10','Kamata na štednju','Partner banka',rf(10,14),'Kamata','percentage');
       add('G',day(26),'00:05','Kamata na prekoračenje','Partner banka',-rf(4,9),'Kamata','receipt');
       if(m%3===1)add('D',day(19),'13:40','Uplata investitora','Samoborska razvojna d.o.o.',9000,'Nacionalni','arrow-down-left',{ref:'HR00 INV'});
@@ -136,6 +143,8 @@ TX.forEach(t=>{if(!t.iban&&CP[t.cp])t.iban=CP[t.cp];if(!t.city&&CP_CITY[t.cp])t.
       add('P1',day(16),'08:00','Prijenos na štednju','Štednja (vlastiti)',-200,'Interni','arrows-right-left');
       add('P3',day(16),'08:00','Prijenos s tekućeg računa','Tekući račun (vlastiti)',200,'Interni','arrows-right-left');
       add('P3',day(last),'23:55','Kamata na štednju','Partner banka',rf(1,3),'Kamata','percentage');
+      add('P1',day(10),'08:30','Uplata na Stambeni kredit - 3400112233','Stambeni kredit (vlastiti)',-640.18,'Interni','building-bank');
+      add('P4',day(10),'08:30','Uplata na Stambeni kredit - 3400112233','Tekući račun (vlastiti)',640.18,'Interni','arrows-right-left');
       add('P1',day(last),'23:50','Naknada za vođenje računa','Partner banka',-2.5,'Naknada','receipt');
       if(m%4===2)add('P2',day(ri(5,25)),tm(),'Honorar · dizajn','Studio Dizajn j.d.o.o.',rf(300,800),'Nacionalni','arrow-down-left',{ref:`HR00 ${ym}`});
     }
@@ -154,14 +163,14 @@ ACCOUNTS.forEach(computeBalances);
 const FEE={inst:0.29,nat:0.2,fx:10}; // mock tarifa po nalogu; interni prijenos bez naknade
 const ORDER_KINDS=['SEPA Inst','SEPA','Nacionalni','Devizni','Skupni','Interni'];
 const isOrder=t=>t.amt<0&&ORDER_KINDS.includes(t.kind); // nalog koji je zadao korisnik
-const PURPOSE={SALA:'Plaća',TAXS:'Porez',VATX:'PDV',SUPP:'Plaćanje dobavljaču',ELEC:'Električna energija',PHON:'Telefon',WTER:'Voda',RENT:'Najam',INTC:'Prijenos unutar tvrtke'};
+const PURPOSE={SALA:'Plaća',TAXS:'Porez',VATX:'PDV',SUPP:'Plaćanje dobavljaču',ELEC:'Električna energija',PHON:'Telefon',WTER:'Voda',RENT:'Najam',INTC:'Prijenos unutar tvrtke',LOAR:'Otplata kredita'};
 const SUPPLIERS=['Metalis d.o.o.','Links d.o.o.','Elipso d.o.o.','Studio Dizajn j.d.o.o.','Studio Dizajn','Bauhaus Zagreb','Pevex d.d.'];
 const entryOf=t=>(t.audit||[]).find(x=>x.a==='UNOS'||x.a==='UVOZ DATOTEKE');
 function feeOf(t){if(!isOrder(t))return null;if(t.kind==='Interni')return 0;if(t.orig)return FEE.fx;return t.kind==='SEPA Inst'?FEE.inst:FEE.nat;}
 function purposeOf(t){
   if(!isOrder(t))return null;
   if(t.kind==='Skupni')return['SALA','SALA'];
-  if(t.kind==='Interni')return['INTC','INTC'];
+  if(t.kind==='Interni')return /kredit/i.test(t.cp)?['LOAR',null]:acc(t.acc).owner==='firma'?['INTC','INTC']:null;
   if(t.cp==='Porezna uprava')return['TAXS',/^PDV/.test(t.t)?'VATX':'TAXS'];
   if(t.cp==='HEP-Opskrba d.o.o.')return['ELEC','SUPP'];
   if(t.cp==='A1 Hrvatska d.o.o.')return['PHON','SUPP'];
@@ -198,9 +207,9 @@ function hrIban(bank,acct){let m=0;for(const ch of bank+acct+'172700')m=(m*10+ +
 const EMPLOYEES=[{name:'Ivana Novak',city:'Varaždin',iban:hrIban('2340009','3201456781')},{name:'Marko Kovačević',city:'Čakovec',iban:hrIban('2360000','3105559874')},{name:'Petra Babić',city:'Varaždin',iban:hrIban('2402006','3112345670')}];
 const ST_CODE={draft:1,pend:3,sched:5,ok:7,rej:9};
 
-const state={subj:localStorage.getItem('subject')==='osoba'?'osoba':'firma',cur:{},acc:'A',type:'all',period:'month',from:null,to:null,q:'',sel:null,sort:null,picked:new Set(),n:Math.min(7,Math.max(1,+(localStorage.getItem('mockAccounts')||2)))};
+const state={subj:localStorage.getItem('subject')==='osoba'?'osoba':'firma',cur:{},acc:'A',type:'all',period:'month',from:null,to:null,q:'',sel:null,sort:null,picked:new Set(),n:Math.min(8,Math.max(1,+(localStorage.getItem('mockAccounts')||2)))};
 // Firma prikazuje prvih n računa (mock postavka), fizička osoba sve svoje
 const visible=()=>{const l=ACCOUNTS.filter(a=>a.owner===state.subj);return state.subj==='firma'?l.slice(0,state.n):l;};
 const accN=()=>visible().length;
 const isVisible=id=>visible().some(a=>a.id===id);
-const totalAvail=()=>visible().filter(a=>!a.blocked).reduce((s,a)=>s+a.avail,0);
+const totalAvail=()=>visible().filter(a=>!a.blocked&&a.type!=='Kreditni').reduce((s,a)=>s+a.avail,0);

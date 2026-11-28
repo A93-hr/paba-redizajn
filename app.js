@@ -1,14 +1,18 @@
 /* ---------- Kartice računa ---------- */
 const ACC_ACTIONS=[{a:'rename',l:'Promijeni naziv računa',i:'pencil'},{a:'email',l:'Promijeni e-mail za slanje izvadaka',i:'mail'},{a:'limits',l:'Limiti',i:'gauge'},{a:'fx',l:'Mjenjačnica (pokriće naloga)',i:'arrows-exchange'}];
-const menuHTML=a=>`<button class="ghost more" aria-label="Opcije računa ${a.name}" aria-haspopup="menu" aria-expanded="false"><i class="ti ti-dots" aria-hidden="true"></i></button><div class="card acc-menu" role="menu">${ACC_ACTIONS.map(x=>`<button role="menuitem" data-act="${x.a}"><i class="ti ti-${x.i}" aria-hidden="true"></i>${x.l}</button>`).join('')}</div>`;
+// Štednja i kredit: umjesto limita i mjenjačnice nude uplatu
+const DEP_ACTIONS=[ACC_ACTIONS[0],{a:'dep',l:'Uplata',i:'circle-plus'},ACC_ACTIONS[1]];
+const menuHTML=a=>`<button class="ghost more" aria-label="Opcije računa ${a.name}" aria-haspopup="menu" aria-expanded="false"><i class="ti ti-dots" aria-hidden="true"></i></button><div class="card acc-menu" role="menu">${(isDepTarget(a)?DEP_ACTIONS:ACC_ACTIONS).map(x=>`<button role="menuitem" data-act="${x.a}"><i class="ti ti-${x.i}" aria-hidden="true"></i>${x.l}</button>`).join('')}</div>`;
 const ibanHTML=a=>`<div class="ibanrow"><span class="iban">${a.iban}</span><button class="ghost copy" data-copy="${ibanRaw(a)}" aria-label="Kopiraj IBAN ${a.name}" title="Kopiraj IBAN"><i class="ti ti-copy" aria-hidden="true"></i></button></div>`;
 function badgeHTML(a){
   if(a.blocked)return '<span class="badge b-rej">Blokiran</span>';
+  if(a.type==='Kreditni')return '<span class="badge b-neu">Kredit</span>';
   if(a.bal<0)return '<span class="badge b-rej">U minusu</span>';
   return a.type!=='Transakcijski'?`<span class="badge b-neu">${a.type}</span>`:'';
 }
 function barHTML(a){
   if(a.blocked)return '<div class="bar" aria-hidden="true"><span style="width:100%;background:var(--border-2)"></span></div>';
+  if(a.type==='Kreditni'){const p=Math.max(0,Math.min(100,(a.principal+a.bal)/a.principal*100));return `<div class="bar" aria-hidden="true"><span style="width:${p}%;background:var(--ok)"></span><span style="width:${100-p}%;background:var(--border-2)"></span></div>`;}
   if(a.bal<0){const u=Math.min(100,-a.bal/a.limit*100);return `<div class="bar" aria-hidden="true"><span style="width:${u}%;background:var(--danger)"></span><span style="width:${100-u}%;background:var(--border-2)"></span></div>`;}
   const lim=a.limit||0,res=a.res||0,T=a.bal+lim;
   if(!T)return '<div class="bar" aria-hidden="true"></div>';
@@ -17,6 +21,7 @@ function barHTML(a){
 function legendHTML(a){
   const it=(c,t)=>`<span title="${t}"><i style="background:${c}"></i>${t}</span>`,p=[];
   if(a.blocked){p.push(it('var(--border-2)','Stanje '+nf.format(a.bal)));p.push(it('var(--danger)','Sredstva nedostupna'));}
+  else if(a.type==='Kreditni'){p.push(it('var(--ok)','Otplaćeno '+nf.format(r2(a.principal+a.bal))));p.push(it('var(--border-2)','Glavnica '+nf.format(a.principal)));p.push(it('var(--text)',`Rata ${nf.format(a.rate)} · ${shortDate(a.due)}`));}
   else if(a.bal<0){p.push(it('var(--danger)','U minusu −'+nf.format(-a.bal)));p.push(it('var(--border-2)','Okvir '+nf.format(a.limit)));}
   else{p.push(it('var(--text)','Stanje '+nf.format(a.bal)));if(a.limit)p.push(it('var(--border-2)','Okvir '+nf.format(a.limit)));if(a.res)p.push(it('var(--warn)','Rezervirano −'+nf.format(a.res)));if(a.incoming)p.push(it('var(--ok)','Priljev u obradi +'+nf.format(a.incoming)));}
   return `<div class="legend">${p.join('')}</div>`;
@@ -24,10 +29,11 @@ function legendHTML(a){
 function curHTML(a,cur){return a.fx?`<div class="curs" role="group" aria-label="Valuta">${[['EUR']].concat(a.fx).map(f=>`<button type="button" data-cur="${f[0]}" aria-pressed="${cur===f[0]}">${f[0]}</button>`).join('')}</div>`:'';}
 function cardHTML(a){
   const cur=state.cur[a.id]||'EUR',f=cur!=='EUR'&&a.fx.find(x=>x[0]===cur);
-  const big=f?`${nf.format(f[1])} ${cur}`:money(a.avail);
+  const loan=a.type==='Kreditni',big=f?`${nf.format(f[1])} ${cur}`:loan?money(-a.bal):money(a.avail);
   const body=f?`<div class="bar" aria-hidden="true"><span style="width:${f[1]?100:0}%;background:var(--text)"></span></div><div class="legend"><span><i style="background:var(--text)"></i>Stanje ${nf.format(f[1])} ${cur}</span><span>Devizni podračun</span></div>`:barHTML(a)+legendHTML(a);
-  return `<div class="card acc" data-acc="${a.id}"><div class="nm"><button class="acc-sel" aria-pressed="${state.acc===a.id}">${a.name}</button>${badgeHTML(a)}</div>${ibanHTML(a)}<div class="big ${!f&&a.avail<0?'neg':''}">${big}</div><div class="cap">raspoloživo${f?' · '+cur+' podračun':''}</div>${body}${curHTML(a,cur)}${menuHTML(a)}</div>`;
+  return `<div class="card acc" data-acc="${a.id}"><div class="nm"><button class="acc-sel" aria-pressed="${state.acc===a.id}">${a.name}</button>${badgeHTML(a)}</div>${ibanHTML(a)}<div class="big ${!f&&a.avail<0?'neg':''}">${big}</div><div class="cap">${loan?'preostali dug':'raspoloživo'}${f?' · '+cur+' podračun':''}</div>${body}${curHTML(a,cur)}${depBtn(a)}${menuHTML(a)}</div>`;
 }
+const depBtn=a=>isDepTarget(a)&&!a.blocked?`<button type="button" class="btn depbtn" data-dep="${a.id}" aria-label="Uplata na ${a.name}"><i class="ti ti-circle-plus" aria-hidden="true"></i>Uplata</button>`:'';
 function heroHTML(a){
   const fx=a.fx?`<div class="hero-fx"><div class="sub" style="margin-bottom:4px">Devizni podračuni</div>${a.fx.map(f=>`<div class="fxr"><span>${f[0]}</span><span>${nf.format(f[1])}</span></div>`).join('')}<button class="btn" style="height:30px;margin-top:8px" data-toast="Konverzija valute (demo)"><i class="ti ti-arrows-exchange" aria-hidden="true"></i>Konvertiraj</button></div>`:'';
   return `<div class="card hero ${a.fx?'':'nofx'}" data-acc="${a.id}"><div style="min-width:0"><div class="nm"><span>${a.name}</span>${badgeHTML(a)}</div>${ibanHTML(a)}<div class="big ${a.avail<0?'neg':''}">${money(a.avail)}</div><div class="cap">raspoloživo</div>${barHTML(a)}${legendHTML(a)}</div>${fx}${menuHTML(a)}</div>`;
@@ -48,6 +54,9 @@ function renderAccounts(){
     $('#track').scrollLeft=prevLeft;updateCar();
   }
   $('#actTransfer').hidden=accN()===1;
+  const selA=state.acc!=='all'&&acc(state.acc),dep=isDepTarget(selA);
+  $('#newWrap').hidden=dep;$('#actSlip').hidden=dep;$('#actDeposit').hidden=!dep;
+  if(dep)$('#actDeposit').innerHTML=`<i class="ti ti-circle-plus" aria-hidden="true"></i>Uplata na ${selA.type==='Kreditni'?'kredit':'štednju'}`;
   $('#pickWrap').hidden=accN()===1;
   $('#accPick b').textContent=state.acc==='all'?'Svi računi':acc(state.acc).name;
   $('#modeInfo').textContent=accN()===1?'Prikaz: jedan račun':over?`Prikaz: vrpca, vidljivo ${per} od ${vis.length}`:`Prikaz: kartice (${vis.length})`;
@@ -72,7 +81,7 @@ function setAcc(id){state.acc=id;renderAccounts();renderList();if(id!=='all')rev
 let drag=null,dragEnd=0;
 document.addEventListener('pointerdown',e=>{
   const tr=e.target.closest('#track');
-  if(!tr||e.pointerType!=='mouse'||e.button!==0||e.target.closest('.more,.acc-menu,.ibanrow,.curs'))return;
+  if(!tr||e.pointerType!=='mouse'||e.button!==0||e.target.closest('.more,.acc-menu,.ibanrow,.curs,.depbtn'))return;
   drag={tr,x:e.clientX,left:tr.scrollLeft,moved:false};
 });
 window.addEventListener('pointermove',e=>{
@@ -569,11 +578,12 @@ function toast(m){const e=$('#toast');e.textContent=m;e.classList.add('show');cl
 /* ---------- Modali: izvod i izvoz ---------- */
 const lastFocus={};
 // Redoslijed određuje koji modal zatvara Escape kad su dva otvorena (generator iznad uvoza)
-const MODALS=['setDlg','stmtDlg','expDlg','payDlg','advDlg','impDlg'];
+const MODALS=['setDlg','stmtDlg','expDlg','payDlg','advDlg','impDlg','depDlg'];
 function openModal(id,focusSel){lastFocus[id]=document.activeElement;$('#'+id).classList.add('open');setTimeout(()=>{const f=$(focusSel);if(f)f.focus();},0);}
 function closeModal(id){
   $('#'+id).classList.remove('open');
   if(id==='payDlg'){sign=null;if(doneTxs){const t=doneTxs[0];doneTxs=null;focusTx(t.id);return;}}
+  if(id==='depDlg'&&depDone){const t=depDone;depDone=null;focusTx(t.id);return;}
   if(id==='impDlg'&&imp&&imp.done){const t=imp.done[0];imp=null;if(t){focusTx(t.id);return;}}
   const f=lastFocus[id];if(f&&f.focus)f.focus();
 }
@@ -674,7 +684,7 @@ function updFee(){
   el.innerHTML=`${fx?`${ap}${money(eurAmt)} (${rateTxt(cur)}) · `:''}Naknada <b>${money(fee)}</b> · Ukupno terećenje <b>${ap}${money(tot)}</b>${over?` · premašuje raspoloživo ${money(a.avail)}`:''}`;
 }
 function openPay(){
-  const accs=visible().filter(a=>!a.blocked&&a.type!=='Štedni');
+  const accs=visible().filter(a=>!a.blocked&&!isDepTarget(a));
   $('#pFrom').innerHTML=accs.map(a=>`<option value="${a.id}">${a.name} · ${a.iban} · raspoloživo ${money(a.avail)}</option>`).join('');
   if(accs.some(a=>a.id===state.acc))$('#pFrom').value=state.acc;
   ['#pAmt','#pIban','#pName','#pCity','#pDesc'].forEach(s=>{$(s).value='';$(s).removeAttribute('aria-invalid');});
@@ -874,7 +884,7 @@ $('#bannerSign').onclick=signAll;
 
 /* ---------- Uvoz datoteke naloga (pain.001) ---------- */
 let imp=null; // {file,res,sel:Set,noCover:Set,grpNoCover:Set,ch,done}
-const payAccounts=()=>visible().filter(a=>!a.blocked&&a.type!=='Štedni');
+const payAccounts=()=>visible().filter(a=>!a.blocked&&!isDepTarget(a));
 const impTxs=()=>imp.res.groups.flatMap(g=>g.txs);
 const impGroupOk=g=>!imp.res.msgErr.length&&!g.err.length&&!imp.grpNoCover.has(g.i);
 const IMP_STEPS=['','Odabir datoteke','Pregled i provjera','Potpis','Rezultat'];
@@ -1088,6 +1098,60 @@ $('#gOpen').onclick=()=>{const g=genBuild();if(!g)return;closeModal('setDlg');im
 $('#setClose').onclick=()=>closeModal('setDlg');
 $('#openSettings').onclick=()=>openSettings(false);
 
+/* ---------- Uplata na štednju ili kredit (interni nalog, bez potpisa i naknade) ---------- */
+let depDone=null;
+const depTargets=()=>visible().filter(a=>isDepTarget(a)&&!a.blocked);
+const depSources=()=>visible().filter(a=>a.type==='Transakcijski'&&!a.blocked);
+const depDesc=a=>`Uplata na ${a.name} - ${partija(a)}`;
+function openDeposit(id){
+  const ts=depTargets(),src=depSources();
+  if(!ts.length||!src.length)return toast(!ts.length?'Nema računa štednje ili kredita':'Nema transakcijskog računa za uplatu');
+  $('#depTo').innerHTML=ts.map(a=>`<option value="${a.id}">${a.name} · partija ${partija(a)}</option>`).join('');
+  $('#depTo').value=ts.some(a=>a.id===id)?id:ts[0].id;
+  $('#depFrom').innerHTML=src.map(a=>`<option value="${a.id}">${a.name} · ${a.iban} · raspoloživo ${money(a.avail)}</option>`).join('');
+  $('#depAmt').value='';$('#depAmt').removeAttribute('aria-invalid');$('#depErr').textContent='';
+  $('#depForm').hidden=false;$('#depDoneStep').hidden=true;depDone=null;
+  drawDep();
+  if($('#depDlg').classList.contains('open'))$('#depAmt').focus();else openModal('depDlg','#depAmt');
+}
+function drawDep(){
+  const t=acc($('#depTo').value),loan=t.type==='Kreditni';
+  $('#depTitle').textContent=`Uplata na ${loan?'kredit':'štednju'}`;
+  $('#depInfo').innerHTML=`<b>${t.name}</b> · partija ${partija(t)}<br>${loan?`Preostali dug <b>${money(-t.bal)}</b> · sljedeća rata <b>${money(t.rate)}</b> (${dHR(t.due)}.)`:`Stanje <b>${money(t.bal)}</b>`}`;
+  $('#depQuick').innerHTML=loan?`<button type="button" class="ex" data-depamt="${t.rate}">Iznos rate ${money(t.rate)}</button><button type="button" class="ex" data-depamt="${-t.bal}">Cijeli dug ${money(-t.bal)}</button>`:'';
+  $('#depQuick').hidden=!loan;
+  $('#depDesc').innerHTML=`Opis: <b>${depDesc(t)}</b><br>Interni nalog · bez naknade · izvršava se odmah, bez potpisa`;
+}
+$('#depTo').addEventListener('change',()=>{$('#depErr').textContent='';drawDep();});
+$('#depQuick').addEventListener('click',e=>{const b=e.target.closest('[data-depamt]');if(b){$('#depAmt').value=nf.format(+b.dataset.depamt);$('#depAmt').removeAttribute('aria-invalid');$('#depErr').textContent='';$('#depAmt').focus();}});
+$('#depAmt').addEventListener('input',()=>{$('#depAmt').removeAttribute('aria-invalid');$('#depErr').textContent='';});
+$('#depCancel').onclick=()=>closeModal('depDlg');
+$('#depForm').addEventListener('submit',e=>{
+  e.preventDefault();
+  const f=acc($('#depFrom').value),t=acc($('#depTo').value),amt=parseAmt($('#depAmt').value),loan=t.type==='Kreditni';
+  const bad=m=>{$('#depAmt').setAttribute('aria-invalid','true');$('#depErr').textContent=m;$('#depAmt').focus();};
+  if(!(amt>0))return bad('Upišite iznos veći od nule.');
+  if(amt>f.avail)return bad(`Nedovoljno raspoloživih sredstava. Raspoloživo: ${money(f.avail)}.`);
+  if(loan&&amt>r2(-t.bal))return bad(`Iznos je veći od preostalog duga (${money(-t.bal)}).`);
+  const ts=nowTs(),tm=nowHM(),desc=depDesc(t);
+  const base={d:TODAY,tm,t:desc,kind:'Interni',st:'ok',exec:'Odmah (interni nalog)',costOpt:null,purpose:loan?'LOAR':null,purposeCat:null,balAfter:null};
+  const out=Object.assign({id:nextId++,no:String(nextNo++),cp:`${t.name} (vlastiti)`,iban:t.iban,amt:-amt,fee:0,acc:f.id,ic:loan?'building-bank':'pig-money',audit:[{u:USER,a:'UNOS',ts},{u:USER,a:'IZVRŠENJE',ts}]},base);
+  const inn=Object.assign({id:nextId++,no:String(nextNo++),cp:`${f.name} (vlastiti)`,iban:f.iban,amt,fee:null,acc:t.id,ic:'arrows-right-left',audit:[]},base);
+  TX.push(out,inn);
+  f.bal=r2(f.bal-amt);f.avail=r2(f.avail-amt);t.bal=r2(t.bal+amt);if(!loan)t.avail=r2(t.avail+amt);
+  computeBalances(f);computeBalances(t);
+  state.acc=t.id;state.period='month';state.type='all';state.q='';state.sort=null;$('#q').value='';
+  setSeg('#periodSeg','month');setSeg('#typeSeg','all');updateRangeLbl();
+  renderAccounts();revealAcc(t.id);select(null);
+  depDone=inn;
+  $('#depRef').textContent=`Referencija ${txNo(out)} · ${ST.ok[0]}`;
+  $('#depSum').innerHTML=`<b>${money(amt)}</b> s računa ${f.name} na ${t.name}<br>Opis: ${desc}<br>${loan?(t.bal>=0?'Kredit je u cijelosti otplaćen.':`Preostali dug: <b>${money(-t.bal)}</b>`):`Novo stanje štednje: <b>${money(t.bal)}</b>`}<br>Raspoloživo na računu ${f.name}: ${money(f.avail)}`;
+  $('#depForm').hidden=true;$('#depDoneStep').hidden=false;$('#depClose').focus();
+});
+$('#depNew').onclick=()=>openDeposit($('#depTo').value);
+$('#depClose').onclick=()=>closeModal('depDlg');
+$('#actDeposit').onclick=()=>openDeposit(state.acc);
+
 /* ---------- Izbornik računa i preimenovanje ---------- */
 function closeAccMenus(){document.querySelectorAll('.acc-menu.open').forEach(m=>{m.classList.remove('open');m.previousElementSibling.setAttribute('aria-expanded','false');});}
 function openAccMenu(more){
@@ -1101,6 +1165,7 @@ function openAccMenu(more){
 function accAction(act,id){
   const a=acc(id);
   if(act==='rename')return openRename(id);
+  if(act==='dep')return openDeposit(id);
   if(a.blocked)return toast('Nije dostupno: račun je blokiran');
   toast({email:'E-mail za slanje izvadaka',limits:'Limiti',fx:'Mjenjačnica (pokriće naloga)'}[act]+' · '+a.name+' (demo)');
 }
@@ -1125,7 +1190,7 @@ $('#renameDlg').addEventListener('click',e=>{if(e.target.id==='renameDlg')closeR
 let pickIdx=0,pickItems=[];
 function drawPick(){
   const q=$('#pickIn').value.trim().toLowerCase().replace(/\s/g,'');
-  pickItems=[{id:'all',name:'Svi računi',sub:'',amt:totalAvail(),key:'svi'}].concat(visible().map(a=>({id:a.id,name:a.name,sub:a.iban+(a.blocked?' · blokiran':''),amt:a.avail,key:ibanRaw(a)+a.type}))).filter(i=>!q||(i.name+i.key).toLowerCase().replace(/\s/g,'').includes(q));
+  pickItems=[{id:'all',name:'Svi računi',sub:'',amt:totalAvail(),key:'svi'}].concat(visible().map(a=>({id:a.id,name:a.name,sub:a.iban+(a.blocked?' · blokiran':''),amt:a.type==='Kreditni'?a.bal:a.avail,key:ibanRaw(a)+a.type}))).filter(i=>!q||(i.name+i.key).toLowerCase().replace(/\s/g,'').includes(q));
   pickIdx=Math.min(pickIdx,Math.max(pickItems.length-1,0));
   $('#pickList').innerHTML=pickItems.length?pickItems.map((i,k)=>`<li role="option" aria-selected="${state.acc===i.id}" class="${k===pickIdx?'act':''}" data-i="${k}"><span style="min-width:0"><span style="display:block">${i.name}</span>${i.sub?`<span class="sub">${i.sub}</span>`:''}</span><span class="r">${money(i.amt)}</span></li>`).join(''):'<li class="sub">Nema rezultata</li>';
 }
@@ -1146,7 +1211,7 @@ document.addEventListener('change',e=>{
   else if(e.target.matches('[data-col]')){colPref[e.target.dataset.col]=e.target.checked;localStorage.setItem('cols',JSON.stringify(colPref));renderList();drawColPop();const c=$(`[data-col="${e.target.dataset.col}"]`);if(c)c.focus();}
 });
 document.addEventListener('click',e=>{
-  if(e.target.closest('#stmtDlg,#renameDlg,#expDlg,#payDlg,#advDlg,#impDlg,#setDlg'))return;
+  if(e.target.closest('#stmtDlg,#renameDlg,#expDlg,#payDlg,#advDlg,#impDlg,#setDlg,#depDlg'))return;
   if(e.target.id==='asideBack'){closeDetail();return;}
   if(!e.target.closest('#newWrap'))closeNew();
   const more=e.target.closest('.more');
@@ -1182,6 +1247,7 @@ document.addEventListener('click',e=>{
   if(!e.target.closest('#pickWrap'))closePick();
   const cp=e.target.closest('[data-copy]');
   if(cp){if(navigator.clipboard)navigator.clipboard.writeText(cp.dataset.copy).catch(()=>{});return toast('IBAN kopiran');}
+  const dp=e.target.closest('[data-dep]');if(dp){openDeposit(dp.dataset.dep);return;}
   const cu=e.target.closest('[data-cur]');if(cu){state.cur[cu.closest('[data-acc]').dataset.acc]=cu.dataset.cur;renderAccounts();return;}
   if(e.target.closest('.ibanrow'))return;
   const tr=e.target.closest('.trow');if(tr&&!e.target.closest('input,button'))return select(+tr.dataset.id);
@@ -1263,6 +1329,7 @@ const ACTIONS=[
 {l:'Napredno plaćanje',i:'adjustments',f:()=>openAdv()},
 {l:'Potpiši nepotpisane naloge',i:'signature',f:()=>signAll()},
 {l:'Uvoz datoteke naloga (pain.001)',i:'file-import',f:()=>openImport()},
+{l:'Uplata na štednju ili kredit',i:'circle-plus',f:()=>openDeposit(isDepTarget(acc(state.acc))?state.acc:null)},
 {l:'Generator pain.001',i:'file-code',f:()=>openSettings(false)},
 {l:'Prijenos između vlastitih računa',i:'arrows-right-left',f:()=>toast('Prijenos (demo)')},
 {l:'Konverzija valute',i:'arrows-exchange',f:()=>toast('Konverzija (demo)')},

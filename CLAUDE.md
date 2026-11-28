@@ -1,7 +1,7 @@
 ## Dosadašnje odluke (iz razgovora o redizajnu)
 
 ### Dizajn
-- Subjekti (odabir u gornjoj traci): Firma d.o.o. (računi A–G, broj računa nakon VBDI-ja počinje s 11–18) i Marko Horvat (osobno) (P1–P3, 31–35). Odabir mijenja račune, promet i panele; postavka "Broj računa (mock)" vrijedi samo za firmu. Prijavljeni korisnik je Marko Horvat.
+- Subjekti (odabir u gornjoj traci): Firma d.o.o. (Primarni i Sekundarni transakcijski, Oročena štednja, Kredit za obrtna sredstva i ostali; broj računa nakon VBDI-ja počinje s 11–18) i Marko Horvat (osobno) (Tekući, Žiro, Štednja, Stambeni kredit; 31–35). Odabir mijenja račune, promet i panele; postavka "Broj računa (mock)" vrijedi samo za firmu. Prijavljeni korisnik je Marko Horvat.
 - Prvi ekran: kartice računa, akcije, banner za nepotpisane naloge, tablica prometa. Desni panel: Čeka potpis, Nalozi u najavi, Najveći platitelji i primatelji (prati filtere; klik na protustranu filtrira promet).
 - Kartice računa: puni IBAN s kopiranjem, raspoloživo, traka stanje/okvir/rezervirano, odabir valute (EUR, USD, GBP, CZK, BAM) za račune s deviznim podračunima, izbornik ⋯ (Promijeni naziv računa, Promijeni e-mail za slanje izvadaka, Limiti, Mjenjačnica (pokriće naloga)).
 - Najviše 3 kartice u redu; više računa ide u vrpcu sa strelicama i povlačenjem. Jedan račun: široka kartica.
@@ -38,6 +38,11 @@
 - Naknada je uvijek vidljiva prije potpisa. Mock tarifa (FEE u data.js): SEPA Instant 0,29 EUR, nacionalni 0,20 EUR, devizna doznaka 10,00 EUR, interni prijenos 0,00 EUR. Prikazuju se iznos, naknade i ukupno terećenje. Raspoloživo se provjerava za iznos i naknadu. Naknada se rezervira uz nalog i knjiži kao zasebna stavka "Naknada za nalog" pri izvršenju.
 - Potpis postojećih nepotpisanih naloga: pojedinačno (detalji, ikona u tablici) i skupno (Potpiši sve u panelu i banneru, odabrani u tablici, Ctrl K). Isti modal kao brzo plaćanje: popis naloga s kvačicama, jedan challenge za odabrane (mijenja se kad se promijeni odabir), zatim ekran statusa.
 - Za prezentaciju se svaki potpisani nalog (brzo plaćanje i postojeći nalozi) izvršava kao instant: nakon nekoliko sekundi prelazi u Izvršen, kod skupnog potpisa jedan za drugim.
+
+### Uplata na štednju ili kredit
+- Za račune štednje i kredita nema Novog plaćanja ni Plati uplatnicu: umjesto toga gumb Uplata (na kartici, u izborniku ⋯, u akcijama kad je račun odabran, Ctrl K).
+- Modal: na račun, s transakcijskog računa, iznos (za kredit prečaci "Iznos rate" i "Cijeli dug"). Interni nalog: bez potpisa, bez naknade, bez ostalih polja naloga; izvršava se odmah. Opis: "Uplata na [naziv računa] - [partija]" (partija = broj računa nakon VBDI-ja).
+- Kartica kredita: preostali dug, traka otplaćeno/glavnica, sljedeća rata i datum.
 
 ### Uvoz datoteke naloga (pain.001)
 - Datoteke: pain.js (parser, validator i generator pain.001.001.09, HR uputa v1.9) učitava se nakon docs.js, a prije app.js. Validacija pravilima u kodu (DOMParser), bez XSD-a.
