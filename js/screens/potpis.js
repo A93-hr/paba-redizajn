@@ -98,7 +98,7 @@ export function completeSign(){
     if(t){const fut=t.reqDate&&t.reqDate>TODAY;updateTx(t.id,{st:fut?'sched':'pend',d:fut?t.reqDate:TODAY,tm:fut?'08:00':nowHM(),kind:o.kind,exec:o.kind==='SEPA Inst'?'Instant':o.kind==='Hitni'?'Hitno':'Standardno',fee:o.fee,vop:o.vop?o.vop.tag:t.vop,audit:(t.audit||[]).concat(signed)});}
     else if(o.build){t=addOrder(o.build(signed));}
     else{
-      t={id:nextTxId(),no:nextOrderNo(),d:TODAY,tm:nowHM(),t:o.desc,cp:o.cp,iban:o.iban,city:o.city,ctry:o.ctry,kind:o.kind,amt:-o.eur,fee:o.fee,st:'pend',acc:o.acc,ic:'send',vop:o.vop?o.vop.tag:null,balAfter:null,
+      t={via:'quick',id:nextTxId(),no:nextOrderNo(),d:TODAY,tm:nowHM(),t:o.desc,cp:o.cp,iban:o.iban,city:o.city,ctry:o.ctry,kind:o.kind,amt:-o.eur,fee:o.fee,st:'pend',acc:o.acc,ic:'send',vop:o.vop?o.vop.tag:null,balAfter:null,
         exec:o.kind==='SEPA Inst'?'Instant':'Standardno',costOpt:o.cur!=='EUR'?'SHA':null,purpose:null,purposeCat:null,audit:[{u:USER,a:'UNOS',ts:o.entered},signed]};
       if(o.cur!=='EUR'){t.orig=`${nf.format(o.amt)} ${o.cur}`;t.fx=rateTxt(o.cur);}
       addOrder(t);

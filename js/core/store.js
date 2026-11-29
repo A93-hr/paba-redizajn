@@ -4,7 +4,7 @@
    - Sve se sprema u localStorage pod jednim ključem ('paba-demo') s poljem version; ako se verzija ne poklapa, stanje se generira iznova (seedData).
    - Promjene se javljaju pretplatnicima (subscribe); promjene iz druge kartice preglednika stižu preko događaja 'storage'.
    Početne podatke daje core/seed.js (seedData). */
-import {RATE_LIST,REQUEST_TYPES,seedData} from './seed.js';
+import {NOTICES,RATE_LIST,REQUEST_TYPES,seedData} from './seed.js';
 import {TODAY,clockElapsed,nowHM,r2,setClock} from './util.js';
 export const ACCOUNTS=[],TX=[];
 export const acc=id=>ACCOUNTS.find(a=>a.id===id);
@@ -13,7 +13,7 @@ export const ibanRaw=a=>a.iban.replace(/\s/g,'');
 export const depositOnly=a=>a.type==='Štedni'||a.type==='Kredit';
 export const partija=a=>ibanRaw(a).slice(11);
 
-export const STORE_KEY='paba-demo',STORE_VERSION=2;
+export const STORE_KEY='paba-demo',STORE_VERSION=3;
 // Postavke korisničkog sučelja ostaju i nakon "Vrati demo podatke"
 export const UI_SETTINGS=['theme','density','aside','railCollapsed','cols','detailSecs','subject','mockAccounts','mockAccountsOsoba','stmtAcc','stmtYm','devNav'];
 // Stari zasebni ključevi u localStorageu; jednokratno se prenose u store
@@ -27,7 +27,7 @@ export function storeFill(accounts,tx){ACCOUNTS.length=0;ACCOUNTS.push(...accoun
 export function storeFresh(settings){
   const d=seedData();
   storeFill(d.accounts,d.tx);
-  S={version:STORE_VERSION,accounts:ACCOUNTS,tx:TX,templates:[],imports:[],requests:[],requestTypes:seedRequestTypes(),rateList:seedRateList(),settings:settings||{},counters:{reqSeq:0,painSeq:0,nextId:900000,nextNo:999600},stmtSeen:[],delivery:{},elapsedMs:0};
+  S={version:STORE_VERSION,accounts:ACCOUNTS,tx:TX,templates:[],imports:[],requests:[],requestTypes:seedRequestTypes(),rateList:seedRateList(),notices:seedNotices(),noticeRead:[],settings:settings||{},counters:{reqSeq:0,painSeq:0,nextId:900000,nextNo:999600},stmtSeen:[],delivery:{},elapsedMs:0};
 }
 // Jednokratni prijenos starih ključeva (prije uvođenja storea)
 export function storeMigrate(){
@@ -49,6 +49,8 @@ export function storeLoad(){
     // Vrste nemaju kategoriju ni ikonu (stariji zapisi ih imaju)
     S.requestTypes=Array.isArray(S.requestTypes)?S.requestTypes.map(({category,icon,...t})=>t):seedRequestTypes();
     if(!S.rateList||!Array.isArray(S.rateList.rows))S.rateList=seedRateList();
+    if(!Array.isArray(S.notices))S.notices=seedNotices();
+    if(!Array.isArray(S.noticeRead))S.noticeRead=[];
   }else{
     // Nova verzija: zadrži postavke sučelja, sve ostalo iznova
     const keep={};if(raw&&raw.settings)UI_SETTINGS.forEach(k=>{if(raw.settings[k]!==undefined)keep[k]=raw.settings[k];});
@@ -151,6 +153,16 @@ export function bookConversion(t){
   return addOrder(t);
 }
 
+/* ---- Bank notices (mock API) and their read state ---- */
+function seedNotices(){return JSON.parse(JSON.stringify(NOTICES));}
+export const getNotices=()=>S.notices.slice().sort((a,b)=>b.date.localeCompare(a.date));
+export const isNoticeRead=id=>S.noticeRead.includes(id);
+export function markNoticeRead(id){if(S.noticeRead.includes(id))return;S.noticeRead.push(id);changed({type:'notices'});}
+// Login popup is shown once per browser session (sessionStorage); "Vrati demo podatke" clears it
+const NOTICE_SESSION='paba-notices-shown';
+export const noticesShownThisSession=()=>{try{return sessionStorage.getItem(NOTICE_SESSION)==='1';}catch(e){return false;}};
+export function markNoticesShown(){try{sessionStorage.setItem(NOTICE_SESSION,'1');}catch(e){}}
+
 /* ---- Vrste zahtjeva (mock API banke): {id, title, info, active, order, updated} ---- */
 function seedRequestTypes(){return JSON.parse(JSON.stringify(REQUEST_TYPES));}
 export const getRequestTypes=()=>S.requestTypes.map(t=>Object.assign({},t)).sort((a,b)=>a.order-b.order);
@@ -182,6 +194,7 @@ export function setDelivery(id,v){S.delivery[id]=v;changed({type:'delivery',id})
 export function resetDemo(){
   const keep={};UI_SETTINGS.forEach(k=>{if(S.settings[k]!==undefined)keep[k]=S.settings[k];});
   storeFresh(keep);setClock(0);
+  try{sessionStorage.removeItem(NOTICE_SESSION);}catch(e){}
   storeSaveNow();
   emit({type:'reset'});
 }

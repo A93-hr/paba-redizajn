@@ -53,6 +53,7 @@ function navLink(n,page,sub){
     <select class="sel" id="subjSel" aria-label="Subjekt">${SHELL_SUBJECTS.map(([v,l])=>`<option value="${v}"${v===subj?' selected':''}>${l}</option>`).join('')}</select>
     <span class="demo-tag" title="Demo prototip: svi računi, osobe i iznosi su izmišljeni">${'<i class="ti ti-flask" aria-hidden="true"></i>'}<span class="dt-long">Demo prototip · izmišljeni podaci</span><span class="dt-short" aria-hidden="true">Demo</span></span>
     <button class="ghost dot" aria-label="Obavijesti (3 nove)" style="margin-left:auto"><i class="ti ti-bell" style="font-size:20px" aria-hidden="true"></i></button>
+    <button class="ghost msg-btn" id="noticeBtn" aria-haspopup="dialog" aria-label="Poruke banke" title="Poruke banke"><i class="ti ti-mail" style="font-size:20px" aria-hidden="true"></i><span class="nav-badge msg-badge" id="noticeBadge" hidden></span></button>
     <button class="avatar" id="avatarBtn" aria-haspopup="true" aria-expanded="false" aria-label="Profil i postavke">MH</button>
     <div class="menu card" id="menu" role="menu">
       <div style="font-weight:600">Marko Horvat</div>

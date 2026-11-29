@@ -220,7 +220,7 @@ export function slipCommit(signed){
   const audit=[{u:USER,a:'UNOS S UPLATNICE (PDF417)',ts,file:slip.src}];
   if(signed)audit.push({u:USER,a:'POTPIS',ts:nowTs()});
   const town=/^(\d{5})\s+(.+)$/.exec(f.payeeTown);
-  const t={id:nextTxId(),no:nextOrderNo(),d:TODAY,tm:nowHM(),t:f.desc||'Plaćanje uplatnicom',cp:f.payeeName,iban:fmtIban(f.iban),
+  const t={via:'slip',id:nextTxId(),no:nextOrderNo(),d:TODAY,tm:nowHM(),t:f.desc||'Plaćanje uplatnicom',cp:f.payeeName,iban:fmtIban(f.iban),
     street:f.payeeStreet||undefined,zip:town?town[1]:undefined,city:(town?town[2]:f.payeeTown)||undefined,ctry:'HR',
     ref:[f.model,f.ref].filter(Boolean).join(' ')||undefined,kind:'Nacionalni',amt:-eur,fee,st:signed?'pend':'draft',acc:a.id,ic:'scan',
     exec:'Standardno',costOpt:null,purpose:f.purp||null,purposeCat:null,audit,balAfter:null,vop:slip.vop?slip.vop.tag:null};

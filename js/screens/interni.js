@@ -53,7 +53,7 @@ $('#depForm').addEventListener('submit',e=>{
   if(amt>from.avail)return bad(`Nedovoljno raspoloživih sredstava. Raspoloživo: ${money(from.avail)}.`);
   const desc=`${depositOnly(to)?'Uplata':'Prijenos'} na ${to.name} - ${partija(to)}`;
   const ts=nowTs(),base={d:TODAY,tm:nowHM(),t:desc,kind:'Interni',st:'ok',ic:'arrows-right-left',exec:'Instant',costOpt:null,balAfter:null};
-  const out=Object.assign({id:nextTxId(),no:nextOrderNo(),acc:from.id,amt:-amt,cp:`${to.name} (vlastiti)`,iban:to.iban,fee:0,purpose:'INTC',purposeCat:'INTC',audit:[{u:USER,a:'UNOS',ts},{u:USER,a:'IZVRŠENJE',ts}]},base);
+  const out=Object.assign({via:'transfer',id:nextTxId(),no:nextOrderNo(),acc:from.id,amt:-amt,cp:`${to.name} (vlastiti)`,iban:to.iban,fee:0,purpose:'INTC',purposeCat:'INTC',audit:[{u:USER,a:'UNOS',ts},{u:USER,a:'IZVRŠENJE',ts}]},base);
   const inc=Object.assign({id:nextTxId(),acc:to.id,amt,cp:`${from.name} (vlastiti)`,iban:from.iban,fee:null,purpose:null,purposeCat:null,audit:[]},base);
   updateAccount(from.id,{bal:r2(from.bal-amt),avail:r2(from.avail-amt)},{silent:true});updateAccount(to.id,{bal:r2(to.bal+amt),avail:r2(to.avail+amt)},{silent:true});
   addOrder(out,inc);

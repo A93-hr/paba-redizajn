@@ -14,6 +14,7 @@ import {openHubGen,openSlip} from './uplatnica.js';
 import {openImport,openSettings} from './uvoz-pain.js';
 import {activeRequestTypes} from './zahtjevi.js';
 import {esc,setSeg} from '../ui/common.js';
+import {openNotices} from '../ui/obavijesti.js';
 import {applyDensity,applyTheme} from '../ui/shell.js';
 export function setAccountCount(n){
   n=Math.min(n,ownAccounts(state.subj).length);
@@ -49,6 +50,7 @@ export const ACTIONS=[
 {l:'Generator HUB-3 barkoda',i:'barcode',f:()=>openHubGen()},
 {l:'Generator pain.001',i:'file-code',f:()=>openSettings(false)},
 {l:'Prijenos između vlastitih računa',i:'arrows-right-left',f:()=>openInternal('tr')},
+{l:'Poruke banke',i:'mail',f:()=>openNotices()},
 {l:'Konverzija valute',i:'arrows-exchange',f:()=>{location.hash='#/mjenjacnica';}},
 {l:'Preuzmi izvod (PDF ili CAMT.053)',i:'file-download',f:()=>openStmt()},
 {l:'Izvoz prometa (Excel ili CSV)',i:'table-export',f:()=>openExport()},

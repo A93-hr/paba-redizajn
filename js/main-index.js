@@ -2,6 +2,7 @@
 import './core/store.js';
 import './ui/shell.js';
 import './ui/dostava.js';
+import './ui/obavijesti.js';
 import './screens/promet-racuni.js';
 import './screens/promet-razdoblje.js';
 import './screens/promet.js';
@@ -33,6 +34,7 @@ import {layoutKey,perView,renderAccounts,updateCar} from './screens/promet-racun
 import {updateRangeLbl} from './screens/promet-razdoblje.js';
 import {colKey,drawColPop,renderAsideDefault,renderList,shownCols} from './screens/promet.js';
 import {openModalId,setSeg} from './ui/common.js';
+import {showNoticesOnLogin} from './ui/obavijesti.js';
 /* ---------- Pokretanje ---------- */
 new ResizeObserver(()=>{const k=(accN()===1?'single':'car')+':'+perView();if(k!==layoutKey)renderAccounts();else updateCar();}).observe($('#main'));
 new ResizeObserver(()=>{const k=shownCols().map(c=>c.id).join();if(k!==colKey){renderList();if($('#colPop').classList.contains('open'))drawColPop();}}).observe($('#list'));
@@ -56,3 +58,5 @@ TX.filter(t=>t.st==='pend'&&t.autoExec).forEach((t,i)=>setTimeout(()=>execute(t.
 // Promjena stanja u drugoj kartici preglednika
 subscribe(ev=>{if(ev.type!=='external'||openModalId())return;if(state.sel&&!getTx(state.sel))state.sel=null;renderAccounts();renderList();if(state.sel)renderDetail(getTx(state.sel));else renderAsideDefault();});
 initRoute();
+// Bank notices popup on login (once per browser session)
+setTimeout(showNoticesOnLogin,600);

@@ -70,6 +70,8 @@ function mountShared(v){
     if(!homes[sel]){homes[sel]=document.createComment(sel);el.parentNode.insertBefore(homes[sel],el);}
     if(v==='orders')$(slot).after(el);else homes[sel].after(el);
   });
+  // On Pregled naloga the period filters by entry date
+  const rw=$('#rangeWrap');if(rw){if(v==='orders')rw.title='Razdoblje se odnosi na datum unosa naloga';else rw.removeAttribute('title');}
 }
 // Podaci naloga ili predloška za formu Novo plaćanje; edit: uređivanje postojećeg nepotpisanog naloga
 function consumePending(){const p=pf.pending;pf.pending=null;npFill(p.src,p.tpl);if(p.edit)npEditLoaded(p.src);}

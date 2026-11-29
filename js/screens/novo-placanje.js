@@ -3,7 +3,7 @@
    Ista stranica kao Računi i promet, pa nalozi odmah ulaze u promet, a potpis koristi zajednički modal (startSign).
    Rute i napuštanje ekrana su u router.js. */
 import {CATEGORY_CODES,HR_COUNTIES,KNOWN,MODELS,PAY_COUNTRIES,PURPOSE_CODES,SEPA_CC,TPL_MAX,bicOk,fmtIban,ibanOk,oibOk,parseAmt,refOk,tplAll,tplSave} from '../core/nalog.js';
-import {CP,CP_CITY,feeForKind} from '../core/seed.js';
+import {CP,CP_CITY,feeForKind,viaOf} from '../core/seed.js';
 import {TX,acc,addOrder,ibanRaw,isVisible,nextOrderNo,nextTxId,payAccounts,state,updateTx,useTemplate} from '../core/store.js';
 import {hasRate,payEur,rateTxt} from '../core/tecaj.js';
 import {$,TODAY,USER,addDays,fromIso,money,nf,nowHM,nowTs,plural,r2} from '../core/util.js';
@@ -19,7 +19,7 @@ export const PAY_HASH='#/novo-placanje';
 export const EXTRA_TYPES=['Kućni broj platitelja','Poštanski broj platitelja','Županija platitelja','Kućni broj primatelja','Poštanski broj primatelja','Županija primatelja','OIB primatelja'];
 export const NP_ORDER=['dmodel','dref','iban','name','addr','city','ctry','bic','bank','cmodel','cref','amt','cur','desc','date','upid','upname','ueid','uename','purp','cat'];
 export const NP_SEC={upid:'npdUltPayer',upname:'npdUltPayer',ueid:'npdUltPayee',uename:'npdUltPayee',purp:'npdPurp',cat:'npdPurp'};
-export const pf={mode:'order',tplId:null,acc:null,extra:[],snap:'',savedId:null,tried:false,pending:null,autoBank:false,pendingTpl:null};
+export const pf={mode:'order',fromTpl:false,tplId:null,acc:null,extra:[],snap:'',savedId:null,tried:false,pending:null,autoBank:false,pendingTpl:null};
 
 /* ---- Način rada: nalog ili predložak ---- */
 // Predložak nema datuma izvršenja, Hitno ni Instant; umjesto Sažetka naloga je kartica Predložak
@@ -242,6 +242,7 @@ export function npOpenSections(d,defExtra){
 export function npReset(keepAcc){
   const accs=payAccounts();
   if(!keepAcc||!accs.some(a=>a.id===pf.acc))pf.acc=accs.some(a=>a.id===state.acc)?state.acc:(accs[0]||{}).id;
+  pf.fromTpl=false;
   ['dref','iban','name','addr','city','bic','bank','cref','amt','desc','upid','upname','ueid','uename','purp','cat','tplName','tName'].forEach(k=>npEl(k).value='');
   npEl('dmodel').value=npEl('cmodel').value='HR99';npEl('ctry').value='HR';npEl('cur').value='EUR';npEl('date').value=TODAY;
   npEl('urgent').checked=npEl('instant').checked=npEl('tplOn').checked=false;$('#np_tplName').closest('.fld').hidden=true;
@@ -255,6 +256,7 @@ export const splitRef=r=>{const m=/^(HR\d{2})\s*(.*)$/.exec(r||'');return m?[m[1
 // src: nalog (Novi iz postojećeg) ili predložak (sva polja osim datuma; iznos je zadani iznos)
 export function npFill(src,fromTpl){
   npReset(false);
+  pf.fromTpl=!!fromTpl;
   const f=fromTpl?src.f:null;
   if(f){
     if(payAccounts().some(a=>a.id===src.acc))pf.acc=src.acc;
@@ -385,7 +387,7 @@ export function npBuild(d,k,st,signedAudit,keep){
     kind:k.kind,amt:-am.eur,fee:k.fee,st,acc:a.id,ic:'send',exec:k.exec,costOpt:k.sepa?'SHA':d.cost,purpose:d.purp||null,purposeCat:d.cat||null,
     ultPayer:d.upid||d.upname?{id:d.upid,name:d.upname}:null,ultPayee:d.ueid||d.uename?{id:d.ueid,name:d.uename}:null,
     extra:d.extra.filter(x=>x.value),bic:d.bic||undefined,bank:d.bank||undefined,vop:vop?vop.tag:null,
-    audit:keep?keep.audit:[{u:USER,a:'UNOS',ts:nowTs()}].concat(signedAudit?[signedAudit]:[]),balAfter:null,reqDate:d.date,adv:true,noAuto:!k.sepa};
+    audit:keep?keep.audit:[{u:USER,a:'UNOS',ts:nowTs()}].concat(signedAudit?[signedAudit]:[]),balAfter:null,reqDate:d.date,adv:true,noAuto:!k.sepa,via:keep?viaOf(keep):pf.fromTpl?'tpl':'adv'};
   if(am.fx){t.orig=`${nf.format(am.n)} ${d.cur}`;t.fx=rateTxt(d.cur);}
   return t;
 }

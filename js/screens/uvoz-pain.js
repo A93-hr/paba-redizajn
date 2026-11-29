@@ -165,7 +165,7 @@ export function impCommit(signed){
     const st=!signed?'draft':future?'sched':'pend';
     const audit=[{u:USER,a:'UVOZ DATOTEKE',ts,file:imp.file}];
     if(signed)audit.push({u:USER,a:'POTPIS',ts:nowTs()});
-    const t={id:nextTxId(),no:nextOrderNo(),d:st==='sched'?g.reqDate:TODAY,tm:st==='sched'?'08:00':nowHM(),t:p.desc||'Nalog iz datoteke',cp:p.name,
+    const t={via:'file',id:nextTxId(),no:nextOrderNo(),d:st==='sched'?g.reqDate:TODAY,tm:st==='sched'?'08:00':nowHM(),t:p.desc||'Nalog iz datoteke',cp:p.name,
       iban:p.iban?fmtIban(p.iban):p.othr,city:p.town||undefined,ctry:p.ctry||undefined,ref:p.refDisp||undefined,kind,amt:-p.eur,fee:p.fee,st,acc:a.id,ic:'file-import',
       exec:'Standardno',costOpt:p.costOpt,purpose:p.purp||null,purposeCat:p.ctgy||null,audit,balAfter:null,src:imp.file,impId,reqDate:g.reqDate,sepa:p.sepa};
     if(fx){t.orig=`${nf.format(p.amt)} ${p.ccy}`;t.fx=rateTxt(p.ccy);}

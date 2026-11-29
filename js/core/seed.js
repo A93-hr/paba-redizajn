@@ -67,6 +67,25 @@ export const ORDER_KINDS=['SEPA Inst','SEPA','Nacionalni','Hitni','Devizni','Sku
 export const isOrder=t=>t.amt<0&&ORDER_KINDS.includes(t.kind); // nalog koji je zadao korisnik
 export const PURPOSE={SALA:'Plaća',TAXS:'Porez',VATX:'PDV',SUPP:'Plaćanje dobavljaču',ELEC:'Električna energija',PHON:'Telefon',WTER:'Voda',RENT:'Najam',INTC:'Prijenos unutar tvrtke'};
 export const SUPPLIERS=['Metalis d.o.o.','Links d.o.o.','Elipso d.o.o.','Studio Dizajn j.d.o.o.','Studio Dizajn','Bauhaus Zagreb','Pevex d.d.'];
+// Entry channel of an order (t.via): set by the flow that created it and never overwritten by later edits
+export const VIA_LABEL={quick:'Brzo',adv:'Novo plaćanje',tpl:'Predložak',file:'Datoteka',slip:'Uplatnica',transfer:'Prijenos'};
+export function viaOf(t){
+  if(t.via)return t.via;
+  const e=entryOf(t);
+  if(e&&e.a==='UVOZ DATOTEKE')return 'file';
+  if(e&&e.a==='UNOS S UPLATNICE (PDF417)')return 'slip';
+  if(t.kind==='Interni')return 'transfer';
+  return t.adv?'adv':'quick';
+}
+// Seed channels: salaries and contributions from pain.001 files, utilities from templates, suppliers from Novo plaćanje, QA tests from quick pay
+const UTIL_CP=['HEP-Opskrba d.o.o.','A1 Hrvatska d.o.o.','Zagrebački holding d.o.o.','Nekretnine Zagreb d.o.o.','Leasing d.d.'];
+function seedVia(t){
+  if(t.kind==='Interni')return 'transfer';
+  if(/^QA /.test(t.t))return 'quick';
+  if(t.kind==='Skupni'||/^(Plaće|Doprinosi)/.test(t.t))return 'file';
+  if(UTIL_CP.includes(t.cp))return 'tpl';
+  return 'adv';
+}
 export const entryOf=t=>(t.audit||[]).find(x=>x.a==='UNOS'||x.a==='UVOZ DATOTEKE'||x.a==='UNOS S UPLATNICE (PDF417)');
 // Naknada naloga po vrsti (mock tarifa FEE); istu funkciju koriste brzo plaćanje, Novo plaćanje, uvoz pain.001, uplatnica i potpis
 export function feeForKind(kind){return kind==='SEPA Inst'?FEE.inst:kind==='Interni'?0:kind==='Devizni'||kind==='Hitni'?FEE.fx:FEE.nat;}
@@ -188,9 +207,19 @@ export function seedData(){
     t.costOpt=t.orig&&isOrder(t)?'SHA':null;
     const p=purposeOf(t);t.purpose=p?p[0]:null;t.purposeCat=p?p[1]:null;
     t.audit=auditOf(t);
+    if(isOrder(t))t.via=seedVia(t);
   });
   return{accounts:A,tx:T};
 }
+
+// Bank notices (mock API): id, title, date, text (no HTML; blank line = paragraph, "- " = list item, shown through infoHTML)
+export const NOTICES=[
+  {id:'n-2026-11-redizajn',date:'2026-11-26',title:'Novi izgled internetskog bankarstva',
+    text:'Poštovani, internetsko bankarstvo ima novi izgled. Sve dosadašnje funkcije su dostupne, a dodali smo:\n- Pregled naloga sa svim statusima na jednom mjestu\n- Mjenjačnicu za konverziju između računa i deviznih podračuna\n- Zahtjeve prema banci s potpisom\n\nZa pomoć se obratite svom savjetniku ili poslovnici.'},
+  {id:'n-2026-11-blagdani',date:'2026-11-24',title:'Radno vrijeme za blagdane',
+    text:'Nalozi zadani 24. i 31. prosinca do 12:00 izvršavaju se isti dan. Nalozi zadani nakon 12:00 i na neradne dane izvršavaju se prvi sljedeći radni dan.\n\nSEPA instant plaćanja rade bez prekida, 24 sata dnevno.'},
+  {id:'n-2026-11-sigurnost',date:'2026-11-18',title:'Upozorenje na lažne poruke',
+    text:'Banka nikada ne traži lozinke, PIN ni odgovore tokena putem e-maila, SMS-a ili telefona.\n\nAko primite takvu poruku:\n- ne otvarajte poveznice i privitke\n- ne upisujte podatke za prijavu\n- javite se banci'}];
 
 // Početne vrste zahtjeva (u radu ih čita i mijenja store, kao da dolaze s API-ja banke): id, naslov, info, aktivna, redoslijed, zadnja izmjena.
 // Vrste su generičke, pa nemaju kategoriju ni ikonu. Info tekst: odlomci i retci s "- " kao popis.

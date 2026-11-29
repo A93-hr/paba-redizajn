@@ -1,13 +1,12 @@
 /* Pregled naloga (ruta #/pregled-naloga, ?status=nepotpisani|u-obradi|u-najavi|izvrseni|odbijeni, ?datoteka=<id učitane datoteke>).
    Nalozi koje je zadao korisnik (isOrder), svih statusa. Odabir računa i razdoblja su iste komponente kao u prometu (router ih premješta
    u traku ovog ekrana; filter je zajednički s prometom), a klik na red otvara isti panel s detaljima naloga (#aside, select).
-   Nepotpisani i nalozi u najavi uvijek su prikazani, bez obzira na razdoblje. */
-import {ST,entryOf,isOrder} from '../core/seed.js';
+   Nepotpisani i nalozi u najavi uvijek su prikazani, bez obzira na razdoblje; za ostale razdoblje se odnosi na datum unosa. */
+import {ST,VIA_LABEL,entryOf,isOrder,viaOf} from '../core/seed.js';
 import {TX,acc,getImports,getTx,removeTx,state,subscribe,updateOrderStatus,visible} from '../core/store.js';
 import {$,TODAY,USER,money,nf,nowTs,r2} from '../core/util.js';
 import {dHR,makeConfirmations,makeXlsx,stmtAccounts,txNo} from '../lib/docs.js';
 import {curView,openEditOrder,openNewPayment} from '../router.js';
-import {vopBadge} from './brzo-placanje.js';
 import {canReuse,select} from './detalji.js';
 import {openSignDrafts} from './potpis.js';
 import {inPeriod,periodRange,renderAsideDefault} from './promet.js';
@@ -15,26 +14,27 @@ import {bindResp,checkResp,closeModal,confirmAction,esc,makeChallenge,onModalClo
 const ORD_TABS=[['all','Svi'],['draft','Nepotpisani'],['pend','U obradi'],['sched','U najavi'],['ok','Izvršeni'],['rej','Odbijeni']];
 const SLUG={draft:'nepotpisani',pend:'u-obradi',sched:'u-najavi',ok:'izvrseni',rej:'odbijeni'};
 const ORD_PAGE=100;
-const ov={tab:'all',q:'',file:null,picked:new Set(),limit:ORD_PAGE,flash:[],pending:null};
+const ov={tab:'all',q:'',file:null,picked:new Set(),limit:ORD_PAGE,flash:[],pending:null,sort:{k:'entry',dir:'desc'},menuId:null,menuBtn:null};
 const ORD_HASH='#/pregled-naloga';
 
-// Način unosa iz povijesti naloga
-function entryMode(t){
-  const e=entryOf(t);
-  if(e&&e.a==='UVOZ DATOTEKE')return 'Nalozi iz datoteke';
-  if(e&&e.a==='UNOS S UPLATNICE (PDF417)')return 'Uplatnica';
-  if(t.kind==='Interni')return 'Prijenos';
-  return t.adv?'Novo plaćanje':'Brzo plaćanje';
+const entryMode=t=>VIA_LABEL[viaOf(t)];
+// Entry timestamp from the order history (UNOS, file import or payment slip); fallback is the booking time
+const entryTs=t=>{const e=entryOf(t);return e?e.ts:`${t.d} ${t.tm}:00`;};
+const execDate=t=>t.st==='draft'?'':t.d;
+// Default newest entry first; ties by id descending
+const SORTS={entry:t=>entryTs(t),exec:t=>`${execDate(t)} ${entryTs(t)}`,amt:t=>Math.abs(t.amt)};
+function cmpOrders(a,b){
+  const f=SORTS[ov.sort.k],x=f(a),y=f(b),d=ov.sort.dir==='asc'?1:-1;
+  const c=typeof x==='number'?x-y:String(x).localeCompare(String(y));
+  return c*d||b.id-a.id;
 }
-const entryDate=t=>{const e=entryOf(t);return e?e.ts.slice(0,10):t.d;};
-const execDate=t=>t.st==='draft'?(t.reqDate||''):t.d;
 const amtTxt=t=>t.orig?'−'+t.orig.replace('+',''):money(t.amt);
 // Nalozi prema računu, razdoblju i datoteci (bez kartice statusa i pretrage)
 function base(){
   const ids=visible().map(a=>a.id);
   return TX.filter(t=>isOrder(t)&&(state.acc==='all'?ids.includes(t.acc):t.acc===state.acc)
-    &&(t.st==='draft'||t.st==='sched'||inPeriod(t.d))&&(!ov.file||t.impId===ov.file))
-    .sort((a,b)=>(b.d+b.tm).localeCompare(a.d+a.tm)||b.id-a.id);
+    &&(t.st==='draft'||t.st==='sched'||inPeriod(entryTs(t).slice(0,10)))&&(!ov.file||t.impId===ov.file))
+    .sort(cmpOrders);
 }
 function matchQ(t){
   const q=ov.q.trim().toLowerCase();if(!q)return true;
@@ -60,40 +60,78 @@ function renderBulk(){
     <button type="button" class="btn" data-bulk="xlsx" style="height:30px"><i class="ti ti-table-export" aria-hidden="true"></i>Excel</button>
     <button type="button" class="ghost" data-bulk="clear" style="height:30px">Poništi odabir</button>`;
 }
+// Primary action by status as an icon button; the rest in the ⋯ menu (visible on hover and focus, always on touch)
+function menuItems(t){
+  if(t.st==='draft')return[['edit','pencil','Uredi'],['del','trash','Obriši']];
+  return (t.st==='sched'?[['pdf','file-type-pdf','Potvrda']]:[]).concat(canReuse(t)?[['reuse','copy','Novi iz postojećeg']]:[]);
+}
 function actions(t){
   const b=(a,i,l)=>`<button type="button" class="ghost ia" data-act="${a}" data-id="${t.id}" aria-label="${l}: ${esc(t.cp)}" title="${l}"><i class="ti ti-${i}" aria-hidden="true"></i></button>`;
-  if(t.st==='draft')return b('sign','signature','Potpiši')+b('edit','pencil','Uredi')+b('del','trash','Obriši');
-  if(t.st==='sched')return b('revoke','ban','Opozovi');
-  return (canReuse(t)?b('reuse','copy','Novi iz postojećeg'):'')+b('pdf','file-type-pdf','Potvrda');
+  const main=t.st==='draft'?b('sign','signature','Potpiši'):t.st==='sched'?b('revoke','ban','Opozovi'):b('pdf','file-type-pdf','Potvrda');
+  const more=menuItems(t).length?`<button type="button" class="ghost ia" data-menu="${t.id}" aria-haspopup="menu" aria-expanded="false" aria-label="Ostale akcije: ${esc(t.cp)}" title="Ostale akcije"><i class="ti ti-dots" aria-hidden="true"></i></button>`:'';
+  return main+more;
+}
+const VOP_WARN=['Ne podudara se','Djelomično podudaranje'];
+function sortTh(k,label,cls){
+  const on=ov.sort.k===k,dir=on?ov.sort.dir:null;
+  return `<th scope="col" class="${cls||''}" aria-sort="${on?(dir==='asc'?'ascending':'descending'):'none'}"><button type="button" class="thsort" data-sort="${k}" title="Sortiraj: ${label}">${label}<i class="ti ti-${on?(dir==='asc'?'arrow-up':'arrow-down'):'arrows-sort'}" aria-hidden="true"></i></button></th>`;
+}
+function renderNote(){
+  $('#ordNote').textContent=ov.tab==='sched'?'Prikazani su svi nalozi u najavi, neovisno o odabranom razdoblju.'
+    :ov.tab==='draft'?'Nepotpisani nalozi prikazuju se neovisno o odabranom razdoblju.'
+    :'Razdoblje se odnosi na datum unosa naloga; nepotpisani i nalozi u najavi prikazuju se uvijek.';
 }
 function render(){
+  closeRowMenu();
   const all=base();
   [...ov.picked].forEach(id=>{if(!all.some(t=>t.id===id))ov.picked.delete(id);});
   const inQ=all.filter(matchQ);
-  renderTabs(inQ);renderChip();renderBulk();
-  const l=inQ.filter(t=>ov.tab==='all'||t.st===ov.tab),page=l.slice(0,ov.limit);
+  renderTabs(inQ);renderChip();renderBulk();renderNote();
+  const l=inQ.filter(t=>ov.tab==='all'||t.st===ov.tab),page=l.slice(0,ov.limit),showAcc=state.acc==='all';
   if(!l.length){
     $('#ordList').innerHTML=`<div class="stmt-empty">${ov.q?'Nijedan nalog ne odgovara pretrazi.':ov.tab==='draft'?'Nema nepotpisanih naloga.':'Nema naloga za odabrani račun, razdoblje i status.'}</div>`;return;
   }
   const allPicked=page.every(t=>ov.picked.has(t.id));
   $('#ordList').innerHTML=`<table class="stmt-table ord-table">
-    <thead><tr><th scope="col" class="c-sel"><input type="checkbox" class="cb-all" id="ordAll" aria-label="Označi sve naloge u prikazu" ${allPicked?'checked':''}></th><th scope="col">Unos</th><th scope="col" class="c-exec">Izvršenje</th><th scope="col">Primatelj</th><th scope="col" class="c-desc">Opis</th><th scope="col" class="c-acc">Račun</th><th scope="col" class="r">Iznos</th><th scope="col">Status</th><th scope="col" class="c-mode">Način unosa</th><th scope="col" class="c-act"><span class="vh">Akcije</span></th></tr></thead>
+    <thead><tr><th scope="col" class="c-sel"><input type="checkbox" class="cb-all" id="ordAll" aria-label="Označi sve naloge u prikazu" ${allPicked?'checked':''}></th>${sortTh('entry','Unos')}${sortTh('exec','Izvršenje','c-exec')}<th scope="col">Primatelj</th><th scope="col" class="c-desc">Opis</th>${showAcc?'<th scope="col" class="c-acc">Račun</th>':''}${sortTh('amt','Iznos','r')}<th scope="col">Status</th><th scope="col" class="c-mode">Način unosa</th><th scope="col" class="c-act"><span class="vh">Akcije</span></th></tr></thead>
     <tbody>${page.map(t=>{
-      const a=acc(t.acc),pk=ov.picked.has(t.id),ex=execDate(t);
+      const a=acc(t.acc),pk=ov.picked.has(t.id),ex=execDate(t),en=entryTs(t),warn=VOP_WARN.includes(t.vop);
       return `<tr class="st-row${pk?' picked':''}${state.sel===t.id?' selected':''}${ov.flash.includes(t.id)?' flash':''}" data-id="${t.id}" tabindex="0" aria-label="${esc(t.cp)}, ${amtTxt(t)}, ${ST[t.st][0]}">
         <td class="c-sel"><input type="checkbox" class="st-cb" data-pick="${t.id}" aria-label="Označi nalog: ${esc(t.cp)}" ${pk?'checked':''}></td>
-        <td>${dHR(entryDate(t))}.</td>
-        <td class="c-exec">${ex?`${dHR(ex)}.`:''}${t.st==='draft'&&ex?'<div class="sub">planirano</div>':''}</td>
+        <td>${dHR(en.slice(0,10))}.<div class="sub">${en.slice(11,16)}</div></td>
+        <td class="c-exec">${ex?`${dHR(ex)}.`:'<span class="muted">—</span>'}</td>
         <td class="tp-wrap">${esc(t.cp)}${t.iban?`<div class="sub">${esc(t.iban)}</div>`:''}</td>
         <td class="c-desc tp-wrap">${esc(t.t)}</td>
-        <td class="c-acc">${a?esc(a.name):''}</td>
+        ${showAcc?`<td class="c-acc">${a?esc(a.name):''}</td>`:''}
         <td class="r"><b>${amtTxt(t)}</b>${t.orig?`<div class="sub">≈ ${money(t.amt)}</div>`:''}</td>
-        <td><span class="badge ${ST[t.st][1]}">${ST[t.st][0]}</span>${t.st==='draft'&&t.vop?`<div class="ord-vop">${vopBadge(t.vop)}</div>`:''}</td>
+        <td class="c-st"><span class="badge ${ST[t.st][1]}">${ST[t.st][0]}</span>${warn?`<span class="ord-warn" role="img" aria-label="Provjera primatelja: ${t.vop}" title="Provjera primatelja: ${t.vop}"><i class="ti ti-alert-triangle" aria-hidden="true"></i></span>`:''}</td>
         <td class="c-mode">${entryMode(t)}</td>
         <td class="c-act"><span class="ord-acts">${actions(t)}</span></td>
       </tr>`;}).join('')}</tbody></table>
     ${l.length>page.length?`<div class="ord-more"><button type="button" class="btn" id="ordMore">Prikaži još (${l.length-page.length})</button></div>`:''}`;
 }
+/* ---- Row menu ⋯ (one shared menu) ---- */
+function openRowMenu(btn){
+  closeRowMenu();
+  const t=getTx(+btn.dataset.menu);if(!t)return;
+  const m=$('#ordRowMenu'),r=btn.getBoundingClientRect();
+  m.innerHTML=menuItems(t).map(([a,i,l])=>`<button type="button" role="menuitem" data-mact="${a}"><i class="ti ti-${i}" aria-hidden="true"></i>${l}</button>`).join('');
+  ov.menuId=t.id;ov.menuBtn=btn;btn.setAttribute('aria-expanded','true');m.classList.add('open');
+  m.style.top=Math.min(r.bottom+4,innerHeight-m.offsetHeight-8)+'px';m.style.left=Math.max(8,r.right-m.offsetWidth)+'px';
+  m.querySelector('button').focus();
+}
+function closeRowMenu(){$('#ordRowMenu').classList.remove('open');if(ov.menuBtn)ov.menuBtn.setAttribute('aria-expanded','false');ov.menuId=null;}
+$('#ordRowMenu').addEventListener('click',e=>{
+  const b=e.target.closest('[data-mact]');if(!b)return;
+  const t=getTx(ov.menuId),btn=ov.menuBtn;closeRowMenu();if(btn)btn.focus();if(t)rowAct(b.dataset.mact,t);
+});
+$('#ordRowMenu').addEventListener('keydown',e=>{
+  if(e.key==='Escape'){e.stopPropagation();const b=ov.menuBtn;closeRowMenu();if(b)b.focus();return;}
+  if(!['ArrowDown','ArrowUp'].includes(e.key))return;e.preventDefault();
+  const bs=[...$('#ordRowMenu').querySelectorAll('button')],i=bs.indexOf(document.activeElement);bs[(i+(e.key==='ArrowDown'?1:-1)+bs.length)%bs.length].focus();
+});
+document.addEventListener('click',e=>{if(curView==='orders'&&!e.target.closest('#ordRowMenu')&&!e.target.closest('[data-menu]'))closeRowMenu();});
+addEventListener('scroll',()=>{if(ov.menuId)closeRowMenu();},true);
 function writeHash(){
   const p=new URLSearchParams();if(ov.tab!=='all')p.set('status',SLUG[ov.tab]);if(ov.file)p.set('datoteka',ov.file);
   const h=ORD_HASH+(p.toString()?'?'+p.toString():'');
@@ -134,7 +172,7 @@ function rowAct(a,t){
   else if(a==='del')delDraft(t);
   else if(a==='revoke')openRevoke(t);
   else if(a==='reuse')openNewPayment(t);
-  else if(a==='pdf')makeConfirmations([t.id]);
+  else if(a==='pdf')makeConfirmations([t.id],true);
 }
 
 /* ---- Događaji ---- */
@@ -149,6 +187,8 @@ $('#ordList').addEventListener('change',e=>{
 });
 $('#ordList').addEventListener('click',e=>{
   if(e.target.closest('#ordMore')){ov.limit+=ORD_PAGE;render();return;}
+  const srt=e.target.closest('[data-sort]');if(srt){const k=srt.dataset.sort;ov.sort=ov.sort.k===k?{k,dir:ov.sort.dir==='desc'?'asc':'desc'}:{k,dir:'desc'};render();const n=$(`#ordList [data-sort="${k}"]`);if(n)n.focus();return;}
+  const mb=e.target.closest('[data-menu]');if(mb){e.stopPropagation();if(ov.menuBtn===mb&&$('#ordRowMenu').classList.contains('open'))closeRowMenu();else openRowMenu(mb);return;}
   const act=e.target.closest('[data-act]');if(act){const t=getTx(+act.dataset.id);if(t)rowAct(act.dataset.act,t);return;}
   if(e.target.closest('input'))return;
   // Promašaj kućice (klik u njenoj ćeliji) označava nalog umjesto otvaranja detalja
