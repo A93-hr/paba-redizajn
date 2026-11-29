@@ -1,40 +1,45 @@
-const OWNER_ADDR={street:'UL. HRV. BRANITELJA',no:'1',zip:'42000',city:'VARAŽDIN',county:'Varaždinska',country:'HR'};
-const OWNERS={firma:Object.assign({name:'FIRMA D.O.O.'},OWNER_ADDR),osoba:Object.assign({name:'MARKO HORVAT'},OWNER_ADDR)};
-const ownerOf=a=>OWNERS[(a&&a.owner)||'firma'];
-const COUNTRIES={HR:'Hrvatska',SI:'Slovenija',AT:'Austrija',DE:'Njemačka',IT:'Italija',BA:'Bosna i Hercegovina',RS:'Srbija',HU:'Mađarska'};
-const ctryName=c=>c?(COUNTRIES[c]||c):'';
-const ownerParty=(iban,a)=>{const O=ownerOf(a);return{iban,name:O.name,street:O.street,no:O.no,zip:O.zip,town:O.city,county:O.county,ctry:O.country};};
-const addrOf=p=>p.addr||[p.street,p.no].filter(Boolean).join(' ');
-const townOf=p=>[p.zip,p.town].filter(Boolean).join(' ');
-const BANK={name:'PARTNER BANKA D.D. ZAGREB',bic:'PAZGHR2XXXX',bic8:'PAZGHR2X',iban:'HR94 2408 0021 0000 0287 0',street:'VONČININA',no:'2',zip:'10000',town:'ZAGREB',ctry:'HR'};
-const BANKS={'2408002':['PAZGHR2XXXX','PARTNER BANKA D.D. ZAGREB'],'2340009':['PBZGHR2XXXX','PRIVREDNA BANKA ZAGREB D.D.'],'2360000':['ZABAHR2XXXX','ZAGREBAČKA BANKA D.D.'],'2484008':['RZBHHR2XXXX','RAIFFEISENBANK AUSTRIA D.D.'],'2500009':['HAABHR22XXX','ADDIKO BANK D.D.'],'2402006':['ESBCHR22XXX','ERSTE&STEIERMÄRKISCHE BANK D.D.'],'2330003':['SOGEHR22XXX','OTP BANKA D.D.'],'2390001':['HPBZHR2XXXX','HRVATSKA POŠTANSKA BANKA D.D.'],'1001005':['NBHRHR2XXXX','HRVATSKA NARODNA BANKA']};
-const bankOf=i=>{const b=BANKS[(i||'').replace(/\s/g,'').slice(4,11)];return b?{bic:b[0],name:b[1]}:{bic:'',name:''};};
-const txNo=t=>t.no||String(999000+t.id);
-const dHR=s=>s?s.split('-').reverse().join('.'):'';
-const issued=()=>`${dHR(TODAY)} ${nowHM()}h`;
-const fmtN=n=>(n<0?'-':'')+nf.format(Math.abs(n));
+import {ST,ST_PDF,entryOf} from '../core/seed.js';
+import {TX,acc,ibanRaw,state,visible} from '../core/store.js';
+import {fmtCcy} from '../core/tecaj.js';
+import {TODAY,addDays,fromIso,nf,nowHM,r2} from '../core/util.js';
+import {toast} from '../ui/common.js';
+export const OWNER_ADDR={street:'UL. HRV. BRANITELJA',no:'1',zip:'42000',city:'VARAŽDIN',county:'Varaždinska',country:'HR'};
+export const OWNERS={firma:Object.assign({name:'FIRMA D.O.O.'},OWNER_ADDR),osoba:Object.assign({name:'MARKO HORVAT'},OWNER_ADDR)};
+export const ownerOf=a=>OWNERS[(a&&a.owner)||'firma'];
+export const COUNTRIES={HR:'Hrvatska',SI:'Slovenija',AT:'Austrija',DE:'Njemačka',IT:'Italija',BA:'Bosna i Hercegovina',RS:'Srbija',HU:'Mađarska'};
+export const ctryName=c=>c?(COUNTRIES[c]||c):'';
+export const ownerParty=(iban,a)=>{const O=ownerOf(a);return{iban,name:O.name,street:O.street,no:O.no,zip:O.zip,town:O.city,county:O.county,ctry:O.country};};
+export const addrOf=p=>p.addr||[p.street,p.no].filter(Boolean).join(' ');
+export const townOf=p=>[p.zip,p.town].filter(Boolean).join(' ');
+export const BANK={name:'PARTNER BANKA D.D. ZAGREB',bic:'PAZGHR2XXXX',bic8:'PAZGHR2X',iban:'HR94 2408 0021 0000 0287 0',street:'VONČININA',no:'2',zip:'10000',town:'ZAGREB',ctry:'HR'};
+export const BANKS={'2408002':['PAZGHR2XXXX','PARTNER BANKA D.D. ZAGREB'],'2340009':['PBZGHR2XXXX','PRIVREDNA BANKA ZAGREB D.D.'],'2360000':['ZABAHR2XXXX','ZAGREBAČKA BANKA D.D.'],'2484008':['RZBHHR2XXXX','RAIFFEISENBANK AUSTRIA D.D.'],'2500009':['HAABHR22XXX','ADDIKO BANK D.D.'],'2402006':['ESBCHR22XXX','ERSTE&STEIERMÄRKISCHE BANK D.D.'],'2330003':['SOGEHR22XXX','OTP BANKA D.D.'],'2390001':['HPBZHR2XXXX','HRVATSKA POŠTANSKA BANKA D.D.'],'1001005':['NBHRHR2XXXX','HRVATSKA NARODNA BANKA']};
+export const bankOf=i=>{const b=BANKS[(i||'').replace(/\s/g,'').slice(4,11)];return b?{bic:b[0],name:b[1]}:{bic:'',name:''};};
+export const txNo=t=>t.no||String(999000+t.id);
+export const dHR=s=>s?s.split('-').reverse().join('.'):'';
+export const issued=()=>`${dHR(TODAY)} ${nowHM()}h`;
+export const fmtN=n=>(n<0?'-':'')+nf.format(Math.abs(n));
 
-function parties(t){
+export function parties(t){
   const a=acc(t.acc),own=ownerParty(a.iban,a);
   let o;
   if(t.cp==='Partner banka')o={iban:BANK.iban,name:BANK.name,street:BANK.street,no:BANK.no,zip:BANK.zip,town:BANK.town,ctry:BANK.ctry};
   else if(/vlastiti/.test(t.cp))o=ownerParty(t.iban||'',a);
-  else o={iban:t.iban||'',name:(t.cp||'').toUpperCase(),town:t.city?t.city.toUpperCase():'',ctry:t.ctry||(t.city?'HR':'')};
+  else o={iban:t.iban||'',name:(t.cp||'').toUpperCase(),street:t.street?t.street.toUpperCase():'',zip:t.zip||'',town:t.city?t.city.toUpperCase():'',ctry:t.ctry||(t.city?'HR':'')};
   if(t.kind==='Konverzija')return{payer:own,payee:own};
   return t.amt<0?{payer:own,payee:o}:{payer:o,payee:own};
 }
-function dl(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);}
+export function dl(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);}
 
 /* ---- PDF osnova ---- */
-let fontP=null;
-function loadFonts(){
+export let fontP=null;
+export function loadFonts(){
   if(fontP)return fontP;
   const base='https://cdn.jsdelivr.net/npm/dejavu-fonts-ttf@2.37.3/ttf/';
   const get=f=>fetch(base+f).then(r=>{if(!r.ok)throw new Error();return r.arrayBuffer();}).then(b=>{const u=new Uint8Array(b);let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s);});
   fontP=Promise.all([get('DejaVuSans.ttf'),get('DejaVuSans-Bold.ttf')]).catch(()=>null);
   return fontP;
 }
-async function newDoc(){
+export async function newDoc(){
   if(!window.jspdf)throw new Error('jsPDF nije učitan (provjerite internetsku vezu).');
   const doc=new window.jspdf.jsPDF({unit:'mm',format:'a4'});
   const f=await loadFonts();
@@ -43,14 +48,14 @@ async function newDoc(){
   doc.setFont(doc.FONT,'normal');
   return doc;
 }
-const W=(doc,s)=>{s=String(s??'');return doc.FONT==='DV'?s:s.replace(/[čć]/g,'c').replace(/[ČĆ]/g,'C').replace(/đ/g,'d').replace(/Đ/g,'D').replace(/[−–]/g,'-').replace(/→/g,'->').replace(/…/g,'...');};
-function pdfHeader(doc,title){
+export const W=(doc,s)=>{s=String(s??'');return doc.FONT==='DV'?s:s.replace(/[čć]/g,'c').replace(/[ČĆ]/g,'C').replace(/đ/g,'d').replace(/Đ/g,'D').replace(/[−–]/g,'-').replace(/→/g,'->').replace(/…/g,'...');};
+export function pdfHeader(doc,title){
   doc.setFillColor(181,18,27);doc.rect(0,0,14,22,'F');
   doc.setFillColor(183,180,171);doc.rect(14,0,56,22,'F');
   doc.setTextColor(255);doc.setFont(doc.FONT,'bold');doc.setFontSize(12);doc.text('PARTNER BANKA',24,13.5);
   doc.setTextColor(26);doc.setFontSize(15);doc.text(W(doc,title),195,40,{align:'right'});
 }
-function pdfFooter(doc){
+export function pdfFooter(doc){
   const y=276;
   doc.setFont(doc.FONT,'bold');doc.setFontSize(7);doc.setTextColor(90);
   doc.text('PARTNER BANKA - Hrvatska banka kojoj vjerujete',15,y);doc.text('www.paba.hr',170,y,{align:'right'});
@@ -58,13 +63,13 @@ function pdfFooter(doc){
   ['Partner banka d.d., Vončinina 2, 10000 Zagreb, SWIFT: PAZGHR2X, OIB: 71221608291, MBS Zagreb: 080003730, MB: 3726177, IBAN: HR94 2408 0021 0000 0287 0','Temeljni kapital Banke 11.583.000,00 eura, uplaćen u cijelosti i podijeljen na 891.000 dionica, svaka nominalne vrijednosti od 13,00 eura po dionici','Uprava Banke: Petar Repušić (predsjednik), Luka Čulo (član), predsjednik Nadzornog odbora: Božo Čulo'].forEach((l,i)=>doc.text(W(doc,l),15,y+4+i*2.6));
   doc.setFillColor(183,180,171);doc.rect(178,268,17,10,'F');doc.setFillColor(181,18,27);doc.rect(178,278,17,6,'F');
 }
-function pdfSec(doc,l,r,y){
+export function pdfSec(doc,l,r,y){
   doc.setFont(doc.FONT,'normal');doc.setFontSize(12);doc.setTextColor(26);
   doc.text(W(doc,l),15,y);if(r)doc.text(W(doc,r),110,y);
   doc.setDrawColor(181,18,27);doc.setLineWidth(.4);doc.line(15,y+2,195,y+2);
   return y+8;
 }
-function pdfKV(doc,label,val,x,y,bold){
+export function pdfKV(doc,label,val,x,y,bold){
   doc.setFont(doc.FONT,'normal');doc.setFontSize(6.5);doc.setTextColor(60);
   doc.text(doc.splitTextToSize(W(doc,label),23),x,y);
   doc.setFont(doc.FONT,bold?'bold':'normal');doc.setFontSize(9);doc.setTextColor(20);
@@ -75,7 +80,7 @@ function pdfKV(doc,label,val,x,y,bold){
 }
 
 /* ---- PDF potvrda o nalogu ---- */
-function drawConfirmation(doc,t){
+export function drawConfirmation(doc,t){
   pdfHeader(doc,'Informacija o platnom nalogu');
   const {payer,payee}=parties(t),bk=bankOf(payee.iban),a=acc(t.acc);
   doc.setFont(doc.FONT,'normal');doc.setFontSize(10);doc.setTextColor(40);doc.text('Referencija',15,58);
@@ -93,7 +98,7 @@ function drawConfirmation(doc,t){
   y+=pdfKV(doc,'SWIFT/BIC',bk.bic,110,y)+2.7;
   y+=pdfKV(doc,'Naziv banke',bk.name,110,y)+6;
   pair('Model i PNB zaduženja','','Model i PNB odobrenja',t.ref||'');
-  const amount=t.orig?t.orig.replace('+',''):`${nf.format(Math.abs(t.amt))} EUR`;
+  const cv=t.conv,amount=cv?`${fmtCcy(cv.sold,cv.from)} → ${fmtCcy(cv.bought,cv.to)}`:t.orig?t.orig.replace('+',''):`${nf.format(Math.abs(t.amt))} EUR`;
   pair('Opis plaćanja',t.desc||t.t,'Iznos',amount,0,1);
   y=pdfSec(doc,'Dodatni podaci',null,y+8);
   const un=entryOf(t);
@@ -103,8 +108,14 @@ function drawConfirmation(doc,t){
   pair('Oznaka posla','','Datum izdavanja',issued());
   y=pdfSec(doc,'Pokriće i naknade',null,y+8);
   const notes=[];
-  if(t.kind==='Konverzija')notes.push(`Pokriće: terećeno ${nf.format(Math.abs(t.amt))} EUR s računa ${a.iban}`);
-  if(t.fx)notes.push(`Tečaj: ${t.fx}`);
+  if(cv){
+    notes.push(`Prodano: ${fmtCcy(cv.sold,cv.from)} · kupljeno: ${fmtCcy(cv.bought,cv.to)}`);
+    (cv.rates||[]).forEach(r=>notes.push(`Tečaj: ${r}`));
+    notes.push(`Protuvrijednost: ${nf.format(cv.eur)} EUR · ${cv.list||''}`);
+  }else{
+    if(t.kind==='Konverzija')notes.push(`Pokriće: terećeno ${nf.format(Math.abs(t.amt))} EUR s računa ${a.iban}`);
+    if(t.fx)notes.push(`Tečaj: ${t.fx}`);
+  }
   if(t.fee!=null)notes.push(`Naknada: ${nf.format(t.fee)} EUR${t.st==='ok'?'':' (naplaćuje se pri izvršenju)'}`);
   if(t.st==='rej'&&t.why)notes.push(`Razlog odbijanja: ${t.why}`);
   doc.setFont(doc.FONT,'normal');doc.setFontSize(9);doc.setTextColor(20);
@@ -112,7 +123,7 @@ function drawConfirmation(doc,t){
   doc.setDrawColor(225);doc.setLineWidth(.2);doc.line(15,y+Math.max(notes.length,1)*5,195,y+Math.max(notes.length,1)*5);
   pdfFooter(doc);
 }
-async function makeConfirmations(ids,silent){
+export async function makeConfirmations(ids,silent){
   const list=TX.filter(t=>ids.includes(t.id)).sort((a,b)=>(a.d+a.tm).localeCompare(b.d+b.tm));
   if(!list.length)return;
   if(!silent)toast('Pripremam PDF…');
@@ -125,14 +136,14 @@ async function makeConfirmations(ids,silent){
 }
 
 /* ---- CSV i Excel ---- */
-const EXP_HEAD=['Referencija','Datum knjiženja','Datum valute','Vrijeme','Račun','IBAN računa','Opis','Protustrana','IBAN protustrane','Poziv na broj','Vrsta','Iznos (EUR)','Originalni iznos','Stanje nakon (EUR)','Status'];
-const sortAsc=l=>[...l].sort((a,b)=>(a.d+a.tm).localeCompare(b.d+b.tm)||a.id-b.id);
-function makeCsv(list,name){
+export const EXP_HEAD=['Referencija','Datum knjiženja','Datum valute','Vrijeme','Račun','IBAN računa','Opis','Protustrana','IBAN protustrane','Poziv na broj','Vrsta','Iznos (EUR)','Originalni iznos','Stanje nakon (EUR)','Status'];
+export const sortAsc=l=>[...l].sort((a,b)=>(a.d+a.tm).localeCompare(b.d+b.tm)||a.id-b.id);
+export function makeCsv(list,name){
   const rows=[EXP_HEAD];
   sortAsc(list).forEach(t=>{const a=acc(t.acc);rows.push([txNo(t),dHR(t.d),dHR(t.vd||t.d),t.tm,a.name,a.iban,t.desc||t.t,t.cp,t.iban||'',t.ref||'',t.kind,t.amt.toFixed(2).replace('.',','),(t.orig||'').replace('+',''),t.balAfter!=null?t.balAfter.toFixed(2).replace('.',','):'',ST[t.st][0]]);});
   dl(new Blob(['\ufeff'+rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}),name);
 }
-function makeXlsx(list,f,t,accs,name){
+export function makeXlsx(list,f,t,accs,name){
   if(!window.XLSX)throw new Error('Biblioteka za Excel nije učitana (provjerite internetsku vezu).');
   const aoa=[['Partner banka · Izvoz prometa'],[`Razdoblje: ${dHR(f)} - ${dHR(t)}`],[`Računi: ${accs.map(a=>`${a.name} (${a.iban})`).join(', ')}`],[`Izrađeno: ${issued()}`],[],EXP_HEAD];
   const hr=aoa.length;
@@ -151,15 +162,22 @@ function makeXlsx(list,f,t,accs,name){
 }
 
 /* ---- Izvod: zajedničko ---- */
-const balAt=(a,date)=>r2(a.bal-TX.filter(t=>t.acc===a.id&&t.st==='ok'&&t.d>date).reduce((s,t)=>s+t.amt,0));
-const booked=(a,f,t)=>TX.filter(x=>x.acc===a.id&&x.st==='ok'&&x.d>=f&&x.d<=t).sort((x,y)=>(x.d+x.tm).localeCompare(y.d+y.tm));
-const stmtAccounts=()=>state.acc==='all'?visible():[acc(state.acc)];
-const stmtNo=(a,t)=>`${a.id}-${t.replace(/-/g,'')}`;
+export const balAt=(a,date)=>r2(a.bal-TX.filter(t=>t.acc===a.id&&t.st==='ok'&&t.d>date).reduce((s,t)=>s+t.amt,0));
+export const booked=(a,f,t)=>TX.filter(x=>x.acc===a.id&&x.st==='ok'&&x.d>=f&&x.d<=t).sort((x,y)=>(x.d+x.tm).localeCompare(y.d+y.tm));
+export const stmtAccounts=()=>state.acc==='all'?visible():[acc(state.acc)];
+export const stmtNo=(a,t)=>`${a.id}-${t.replace(/-/g,'')}`;
+// Dnevni izvod: redni broj u godini = broj dana s prometom na računu od 1. siječnja do tog dana
+export function stmtSeq(a,day){const y=day.slice(0,4)+'-01-01';return new Set(TX.filter(x=>x.acc===a.id&&x.st==='ok'&&x.d>=y&&x.d<=day).map(x=>x.d)).size;}
+export const stmtFile=(pre,accs,f,t,ext)=>`${pre}_${accs.length===1?ibanRaw(accs[0])+'_':''}${f===t?f:f+'_'+t}.${ext}`;
 
 /* ---- PDF izvod ---- */
-async function stmtPdf(accs,f,t){
+// Dijelovi izvoda: [{a, f, t, seq}], svaki dio na novoj stranici; seq je redni broj dnevnog izvoda u godini
+export const stmtDays=(a,days)=>days.map(d=>({a,f:d,t:d,seq:stmtSeq(a,d)}));
+// opts.seq: redni broj dnevnog izvoda (samo za jedan račun i jedan dan)
+export async function stmtPdf(accs,f,t,opts={}){return stmtPdfParts(accs.map(a=>({a,f,t,seq:opts.seq})),stmtFile('izvod',accs,f,t,'pdf'));}
+export async function stmtPdfParts(parts,file){
   const doc=await newDoc();
-  accs.forEach((a,i)=>{
+  parts.forEach(({a,f,t,seq},i)=>{
     if(i)doc.addPage();
     pdfHeader(doc,'Izvod po računu');
     const rows=booked(a,f,t),ob=balAt(a,addDays(f,-1)),cb=balAt(a,t);
@@ -170,7 +188,7 @@ async function stmtPdf(accs,f,t){
     pair('Vlasnik računa',O.name,'Račun',a.name,1,1);
     pair('Adresa',`${O.street} ${O.no}`,'IBAN',a.iban,0,1);
     pair('Grad',`${O.zip} ${O.city}`,'Valuta','EUR');
-    pair('Broj izvoda',stmtNo(a,t),'Razdoblje',`${dHR(f)} - ${dHR(t)}`,0,1);
+    pair('Broj izvoda',seq?`${seq}/${t.slice(0,4)}`:stmtNo(a,t),f===t?'Datum izvoda':'Razdoblje',f===t?dHR(f):`${dHR(f)} - ${dHR(t)}`,0,1);
     pair('Datum izrade',issued(),'Banka',`${BANK.name} · ${BANK.bic8}`);
     y+=4;
     const box=(x,lbl,val)=>{doc.setFillColor(248,247,246);doc.setDrawColor(231,228,225);doc.setLineWidth(.2);doc.roundedRect(x,y,43.5,15,1.5,1.5,'FD');doc.setFont(doc.FONT,'normal');doc.setFontSize(7);doc.setTextColor(100);doc.text(W(doc,lbl),x+3,y+5);doc.setFont(doc.FONT,'bold');doc.setFontSize(10);doc.setTextColor(20);doc.text(W(doc,val),x+3,y+11.5);};
@@ -189,25 +207,25 @@ async function stmtPdf(accs,f,t){
   });
   const n=doc.getNumberOfPages();
   for(let i=1;i<=n;i++){doc.setPage(i);pdfFooter(doc);doc.setFont(doc.FONT,'normal');doc.setFontSize(7);doc.setTextColor(100);doc.text(`Stranica ${i} / ${n}`,195,292,{align:'right'});}
-  doc.save(accs.length===1?`izvod_${ibanRaw(accs[0])}_${f}_${t}.pdf`:`izvod_${f}_${t}.pdf`);
+  doc.save(file);
 }
 
 /* ---- CAMT.053.001.08 ---- */
-const xe=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');
-const xa=n=>Math.abs(n).toFixed(2);
-const xi=n=>n<0?'DBIT':'CRDT';
-function xBtc(t){
+export const xe=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');
+export const xa=n=>Math.abs(n).toFixed(2);
+export const xi=n=>n<0?'DBIT':'CRDT';
+export function xBtc(t){
   const out=t.amt<0;
   const m={Naknada:['ACMT','MDOP','CHRG'],Kamata:['ACMT','MDOP','INTR'],Kartica:['CCRD','POSD','POSD'],Konverzija:['FORX','SPOT','OTHR'],Interni:['PMNT',out?'ICDT':'RCDT','BOOK'],Skupni:['PMNT','ICDT','SALA']}[t.kind]||['PMNT',out?'ICDT':'RCDT','ESCT'];
   return `<BkTxCd><Domn><Cd>${m[0]}</Cd><Fmly><Cd>${m[1]}</Cd><SubFmlyCd>${m[2]}</SubFmlyCd></Fmly></Domn></BkTxCd>`;
 }
-function xNtry(t){
+export function xNtry(t){
   const {payer,payee}=parties(t),no=txNo(t);
   const p=(tag,x)=>{
     const ad=[x.street?`<StrtNm>${xe(x.street)}</StrtNm>`:'',x.no?`<BldgNb>${xe(x.no)}</BldgNb>`:'',x.zip?`<PstCd>${xe(x.zip)}</PstCd>`:'',x.town?`<TwnNm>${xe(x.town)}</TwnNm>`:'',x.ctry?`<Ctry>${xe(x.ctry)}</Ctry>`:''].join('');
     return `<${tag}><Pty><Nm>${xe(x.name)}</Nm>${ad?`<PstlAdr>${ad}</PstlAdr>`:''}</Pty></${tag}>${x.iban?`<${tag}Acct><Id><IBAN>${x.iban.replace(/\s/g,'')}</IBAN></Id></${tag}Acct>`:''}`;
   };
-  const orig=t.orig?t.orig.replace('+','').trim().split(' '):null;
+  const orig=t.orig?t.orig.replace(/[+−-]/g,'').trim().split(' '):null;
   const amtDtls=orig?`<AmtDtls><InstdAmt><Amt Ccy="${orig[1]}">${orig[0].replace(/\./g,'').replace(',','.')}</Amt></InstdAmt></AmtDtls>`:'';
   const ref=t.ref?t.ref.replace(/\s/g,''):null;
   const rmt=`<RmtInf><Ustrd>${xe((t.desc||t.t).slice(0,140))}</Ustrd>${ref?`<Strd><CdtrRefInf><Tp><CdOrPrtry><Cd>SCOR</Cd></CdOrPrtry></Tp><Ref>${xe(ref)}</Ref></CdtrRefInf></Strd>`:''}</RmtInf>`;
@@ -224,18 +242,20 @@ function xNtry(t){
         <NtryDtls><TxDtls><Refs><AcctSvcrRef>${no}</AcctSvcrRef><EndToEndId>${ref?xe(ref):'NOTPROVIDED'}</EndToEndId></Refs><Amt Ccy="EUR">${xa(t.amt)}</Amt><CdtDbtInd>${xi(t.amt)}</CdtDbtInd>${amtDtls}${xBtc(t)}<RltdPties>${p('Dbtr',payer)}${p('Cdtr',payee)}</RltdPties>${rmt}</TxDtls></NtryDtls>
       </Ntry>`;
 }
-function stmtCamt(accs,f,t){
+export function stmtCamt(accs,f,t,opts={}){return stmtCamtParts(accs.map(a=>({a,f,t,seq:opts.seq})),stmtFile('camt053',accs,f,t,'xml'));}
+export function stmtCamtParts(parts,file){
   const now=`${TODAY}T${nowHM()}:00`,msg=`PABA${TODAY.replace(/-/g,'')}${Date.now().toString().slice(-6)}`;
   const bal=(cd,amt,dt)=>`
       <Bal><Tp><CdOrPrtry><Cd>${cd}</Cd></CdOrPrtry></Tp><Amt Ccy="EUR">${xa(amt)}</Amt><CdtDbtInd>${xi(amt)}</CdtDbtInd><Dt><Dt>${dt}</Dt></Dt></Bal>`;
-  const stmts=accs.map((a,i)=>{
+  const stmts=parts.map(({a,f,t,seq},i)=>{
     const rows=booked(a,f,t),ob=balAt(a,addDays(f,-1)),cb=balAt(a,t);
     const cr=rows.filter(x=>x.amt>0),db=rows.filter(x=>x.amt<0);
     const sum=l=>r2(l.reduce((s,x)=>s+Math.abs(x.amt),0)),net=r2(rows.reduce((s,x)=>s+x.amt,0));
     return `
     <Stmt>
       <Id>${stmtNo(a,t)}</Id>
-      <ElctrncSeqNb>${i+1}</ElctrncSeqNb>
+      <ElctrncSeqNb>${seq||i+1}</ElctrncSeqNb>${seq?`
+      <LglSeqNb>${seq}</LglSeqNb>`:''}
       <CreDtTm>${now}</CreDtTm>
       <FrToDt><FrDtTm>${f}T00:00:00</FrDtTm><ToDtTm>${t}T23:59:59</ToDtTm></FrToDt>
       <Acct><Id><IBAN>${ibanRaw(a)}</IBAN></Id><Ccy>EUR</Ccy><Nm>${xe(a.name)}</Nm><Ownr><Nm>${xe(ownerOf(a).name)}</Nm></Ownr><Svcr><FinInstnId><BICFI>${BANK.bic8}</BICFI><Nm>${xe(BANK.name)}</Nm></FinInstnId></Svcr></Acct>${bal('OPBD',ob,f)}${bal('CLBD',cb,t)}
@@ -249,5 +269,5 @@ function stmtCamt(accs,f,t){
   </BkToCstmrStmt>
 </Document>
 `;
-  dl(new Blob([xml],{type:'application/xml;charset=utf-8'}),accs.length===1?`camt053_${ibanRaw(accs[0])}_${f}_${t}.xml`:`camt053_${f}_${t}.xml`);
+  dl(new Blob([xml],{type:'application/xml;charset=utf-8'}),file);
 }

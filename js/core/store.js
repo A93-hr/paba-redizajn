@@ -1,0 +1,203 @@
+/* Sloj podataka: jedino mjesto koje drži i mijenja stanje aplikacije.
+   - Računi (ACCOUNTS) i transakcije s nalozima (TX) su nizovi ove datoteke; ekrani ih smiju čitati, a mijenjaju ih samo funkcije ove datoteke.
+   - Predlošci, učitane datoteke naloga, vrste zahtjeva i poslani zahtjevi, postavke, brojači, oznake preuzetih izvoda i postavke dostave izvoda drže se ovdje.
+   - Sve se sprema u localStorage pod jednim ključem ('paba-demo') s poljem version; ako se verzija ne poklapa, stanje se generira iznova (seedData).
+   - Promjene se javljaju pretplatnicima (subscribe); promjene iz druge kartice preglednika stižu preko događaja 'storage'.
+   Početne podatke daje core/seed.js (seedData). */
+import {RATE_LIST,REQUEST_TYPES,seedData} from './seed.js';
+import {TODAY,clockElapsed,nowHM,r2,setClock} from './util.js';
+export const ACCOUNTS=[],TX=[];
+export const acc=id=>ACCOUNTS.find(a=>a.id===id);
+export const ibanRaw=a=>a.iban.replace(/\s/g,'');
+// Štednja i kredit primaju samo uplate s vlastitih računa; s njih se ne plaća
+export const depositOnly=a=>a.type==='Štedni'||a.type==='Kredit';
+export const partija=a=>ibanRaw(a).slice(11);
+
+export const STORE_KEY='paba-demo',STORE_VERSION=2;
+// Postavke korisničkog sučelja ostaju i nakon "Vrati demo podatke"
+export const UI_SETTINGS=['theme','density','aside','railCollapsed','cols','detailSecs','subject','mockAccounts','mockAccountsOsoba','stmtAcc','stmtYm','devNav'];
+// Stari zasebni ključevi u localStorageu; jednokratno se prenose u store
+export const LEGACY_STR=['subject','mockAccounts','mockAccountsOsoba','theme','density','aside','railCollapsed','stmtAcc','stmtYm'];
+export const LEGACY_JSON=['cols','detailSecs'];
+export let S=null,storeTimer=null;
+export const storeSubs=new Set();
+
+export function storeRead(){try{return JSON.parse(localStorage.getItem(STORE_KEY)||'null');}catch(e){return null;}}
+export function storeFill(accounts,tx){ACCOUNTS.length=0;ACCOUNTS.push(...accounts);TX.length=0;TX.push(...tx);ACCOUNTS.forEach(recomputeBalances);}
+export function storeFresh(settings){
+  const d=seedData();
+  storeFill(d.accounts,d.tx);
+  S={version:STORE_VERSION,accounts:ACCOUNTS,tx:TX,templates:[],imports:[],requests:[],requestTypes:seedRequestTypes(),rateList:seedRateList(),settings:settings||{},counters:{reqSeq:0,painSeq:0,nextId:900000,nextNo:999600},stmtSeen:[],delivery:{},elapsedMs:0};
+}
+// Jednokratni prijenos starih ključeva (prije uvođenja storea)
+export function storeMigrate(){
+  const ls=k=>{try{return localStorage.getItem(k);}catch(e){return null;}};
+  LEGACY_STR.forEach(k=>{const v=ls(k);if(v!==null)S.settings[k]=v;});
+  LEGACY_JSON.forEach(k=>{const v=ls(k);if(v!==null)try{S.settings[k]=JSON.parse(v);}catch(e){}});
+  try{const t=JSON.parse(ls('payTemplates')||'null');if(Array.isArray(t))S.templates=t;}catch(e){}
+  try{const d=JSON.parse(ls('stmtDelivery')||'null');if(d&&typeof d==='object')S.delivery=d;}catch(e){}
+  try{const s=JSON.parse(ls('stmtSeen')||'null');if(Array.isArray(s))S.stmtSeen=s;}catch(e){}
+  const p=+ls('painSeq');if(p)S.counters.painSeq=p;
+  try{LEGACY_STR.concat(LEGACY_JSON,['payTemplates','stmtDelivery','stmtSeen','painSeq']).forEach(k=>localStorage.removeItem(k));}catch(e){}
+}
+export function storeLoad(){
+  const raw=storeRead();
+  if(raw&&raw.version===STORE_VERSION&&Array.isArray(raw.accounts)&&Array.isArray(raw.tx)){
+    storeFill(raw.accounts,raw.tx);
+    S=Object.assign({templates:[],imports:[],requests:[],settings:{},counters:{},stmtSeen:[],delivery:{},elapsedMs:0},raw,{accounts:ACCOUNTS,tx:TX});
+    S.counters=Object.assign({painSeq:0,nextId:900000,nextNo:999600},S.counters);
+    // Vrste nemaju kategoriju ni ikonu (stariji zapisi ih imaju)
+    S.requestTypes=Array.isArray(S.requestTypes)?S.requestTypes.map(({category,icon,...t})=>t):seedRequestTypes();
+    if(!S.rateList||!Array.isArray(S.rateList.rows))S.rateList=seedRateList();
+  }else{
+    // Nova verzija: zadrži postavke sučelja, sve ostalo iznova
+    const keep={};if(raw&&raw.settings)UI_SETTINGS.forEach(k=>{if(raw.settings[k]!==undefined)keep[k]=raw.settings[k];});
+    storeFresh(keep);
+    if(!raw)storeMigrate();
+    storeSaveNow();
+  }
+  setClock(S.elapsedMs||0);
+}
+export function storeSaveNow(){
+  clearTimeout(storeTimer);storeTimer=null;
+  S.elapsedMs=clockElapsed();
+  try{localStorage.setItem(STORE_KEY,JSON.stringify(S));}catch(e){console.warn('Stanje nije spremljeno:',e);}
+}
+export function storeSave(){if(!storeTimer)storeTimer=setTimeout(storeSaveNow,150);}
+addEventListener('pagehide',()=>{if(storeTimer)storeSaveNow();});
+
+/* ---- Obavijesti ---- */
+// fn(ev): ev.type je 'tx', 'account', 'templates', 'settings', 'delivery', 'seen', 'reset' ili 'external' (druga kartica)
+export function subscribe(fn){storeSubs.add(fn);return()=>storeSubs.delete(fn);}
+export function emit(ev){storeSubs.forEach(fn=>{try{fn(ev);}catch(e){console.error(e);}});}
+export function changed(ev,opts){storeSave();if(!(opts&&opts.silent))emit(ev);}
+addEventListener('storage',e=>{
+  if(e.key!==STORE_KEY||!e.newValue)return;
+  const raw=storeRead();if(!raw||raw.version!==STORE_VERSION)return;
+  storeFill(raw.accounts,raw.tx);
+  S=Object.assign(S,raw,{accounts:ACCOUNTS,tx:TX});
+  emit({type:'external'});
+});
+
+/* ---- Računi ---- */
+export const getAccounts=()=>ACCOUNTS;
+export const getAccount=id=>acc(id);
+export function updateAccount(id,patch,opts){const a=acc(id);if(!a)return null;Object.assign(a,patch);changed({type:'account',id},opts);return a;}
+// Stanje nakon svake izvršene stavke (u pravoj aplikaciji dolazi iz corea)
+export function recomputeBalances(a){let run=a.bal;TX.filter(t=>t.acc===a.id).sort((x,y)=>(y.d+y.tm).localeCompare(x.d+x.tm)||y.id-x.id).forEach(t=>{if(t.st==='ok'){t.balAfter=r2(run);run-=t.amt;}else t.balAfter=null;});}
+
+/* ---- Transakcije i nalozi ---- */
+export const getTx=id=>TX.find(t=>t.id===id);
+// f: {acc, accs:[...], st, from, to, kind}; bez filtera vraća sve
+export function queryTx(f={}){
+  return TX.filter(t=>(!f.acc||t.acc===f.acc)&&(!f.accs||f.accs.includes(t.acc))&&(!f.st||(Array.isArray(f.st)?f.st.includes(t.st):t.st===f.st))
+    &&(!f.from||t.d>=f.from)&&(!f.to||t.d<=f.to)&&(!f.kind||t.kind===f.kind));
+}
+export const nextTxId=()=>{const v=S.counters.nextId++;storeSave();return v;};
+export const nextOrderNo=()=>{const v=S.counters.nextNo++;storeSave();return String(v);};
+// Dodaje transakciju ili nalog (jedan ili više) i preračunava stanja računa
+export function addOrder(...txs){
+  TX.push(...txs);
+  [...new Set(txs.map(t=>t.acc))].forEach(id=>{const a=acc(id);if(a)recomputeBalances(a);});
+  changed({type:'tx',ids:txs.map(t=>t.id)});
+  return txs[0];
+}
+// Mijenja polja naloga; remove: imena polja koja se brišu
+export function updateTx(id,patch,opts={}){
+  const t=getTx(id);if(!t)return null;
+  Object.assign(t,patch);(opts.remove||[]).forEach(k=>delete t[k]);
+  const a=acc(t.acc);if(a&&!opts.noBalances)recomputeBalances(a);
+  changed({type:'tx',ids:[id]},opts);
+  return t;
+}
+export function updateOrderStatus(id,st,patch){return updateTx(id,Object.assign({st},patch||{}));}
+// Briše nalog (samo nepotpisani nalozi; ne utječu na stanje)
+export function removeTx(id){const i=TX.findIndex(t=>t.id===id);if(i<0)return;const a=acc(TX[i].acc);TX.splice(i,1);if(a)recomputeBalances(a);changed({type:'tx',ids:[id]});}
+export function addAudit(id,entry,opts){const t=getTx(id);if(!t)return null;return updateTx(id,{audit:(t.audit||[]).concat(entry)},opts);}
+
+/* ---- Postavke ---- */
+export const getSettings=()=>S.settings;
+export const getSetting=(k,def)=>S.settings[k]!==undefined?S.settings[k]:def;
+export function setSetting(k,v){if(S.settings[k]===v)return;S.settings[k]=v;changed({type:'settings',key:k},{silent:true});}
+
+/* ---- Predlošci ---- */
+export const getTemplates=()=>S.templates.map(t=>JSON.parse(JSON.stringify(t)));
+export function setTemplates(l,max){S.templates=JSON.parse(JSON.stringify(l.slice(0,max||l.length)));changed({type:'templates'});}
+// Isti naziv zamjenjuje sadržaj postojećeg predloška (zadržava id, mjesto i upotrebe); novi ide na vrh
+export function saveTemplate(t,max){
+  const l=S.templates.slice(),i=l.findIndex(x=>x.name.toLowerCase()===t.name.toLowerCase());
+  if(i>=0)l[i]=Object.assign({},t,{id:l[i].id,uses:l[i].uses||0,lastUsed:l[i].lastUsed||null});else l.unshift(t);
+  setTemplates(l,max);
+}
+// Predložak po id-u: zamjenjuje postojeći na istom mjestu ili dodaje novi na vrh
+export function putTemplate(t,max){const l=S.templates.slice(),i=l.findIndex(x=>String(x.id)===String(t.id));if(i>=0)l[i]=t;else l.unshift(t);setTemplates(l,max);}
+// Korištenje predloška u plaćanju: broj upotreba i vrijeme zadnje upotrebe
+export function useTemplate(id){const t=S.templates.find(x=>String(x.id)===String(id));if(!t)return;t.uses=(t.uses||0)+1;t.lastUsed=`${TODAY} ${nowHM()}`;changed({type:'templates'});}
+export function deleteTemplate(id){setTemplates(S.templates.filter(t=>String(t.id)!==String(id)));}
+
+/* ---- Učitane datoteke naloga (pain.001): {id, file, ts, total, count, sum, txIds, discarded} ---- */
+export const getImports=()=>S.imports.slice();
+export function addImport(e){S.imports.unshift(e);changed({type:'imports'});return e;}
+
+/* ---- Exchange rate list (mock bank API) and currency conversion ---- */
+function seedRateList(){return JSON.parse(JSON.stringify(RATE_LIST));}
+export const getRateList=()=>S.rateList;
+// Books an executed conversion: EUR balance (t.amt) and foreign sub-account balances from t.conv {from, to, sold, bought}
+export function bookConversion(t){
+  const a=acc(t.acc),c=t.conv;if(!a||!c)return null;
+  const fx=(a.fx||[]).map(([k,v])=>[k,r2(v-(k===c.from?c.sold:0)+(k===c.to?c.bought:0))]);
+  Object.assign(a,{fx},t.amt?{bal:r2(a.bal+t.amt),avail:r2(a.avail+t.amt)}:{});
+  emit({type:'account',id:a.id});
+  return addOrder(t);
+}
+
+/* ---- Vrste zahtjeva (mock API banke): {id, title, info, active, order, updated} ---- */
+function seedRequestTypes(){return JSON.parse(JSON.stringify(REQUEST_TYPES));}
+export const getRequestTypes=()=>S.requestTypes.map(t=>Object.assign({},t)).sort((a,b)=>a.order-b.order);
+// Sprema vrstu (nova ili izmijenjena) s datumom zadnje izmjene
+export function putRequestType(t){
+  const l=S.requestTypes,i=l.findIndex(x=>x.id===t.id),v=Object.assign({},t,{updated:`${TODAY} ${nowHM()}`});
+  if(i>=0)l[i]=v;else l.push(v);
+  changed({type:'requestTypes'});return v;
+}
+export function deleteRequestType(id){S.requestTypes=S.requestTypes.filter(t=>t.id!==id);changed({type:'requestTypes'});}
+// Novi redoslijed: id-jevi redom
+export function orderRequestTypes(ids){ids.forEach((id,i)=>{const t=S.requestTypes.find(x=>x.id===id);if(t)t.order=i+1;});changed({type:'requestTypes'});}
+
+/* ---- Poslani zahtjevi: {id, ref, type, title, info, msg, ts, status, audit}; naslov i info su kopija iz trenutka slanja ---- */
+export const getRequests=()=>S.requests.slice();
+// Referencija ZHT-gggg-nnnnnn iz brojača
+export function addRequest(r){const n=(S.counters.reqSeq||0)+1;S.counters.reqSeq=n;r.ref=`ZHT-${TODAY.slice(0,4)}-${String(n).padStart(6,'0')}`;S.requests.unshift(r);changed({type:'requests'});return r;}
+
+/* ---- Brojači, oznake preuzetih izvoda, dostava izvoda ---- */
+export const getCounter=k=>S.counters[k]||0;
+export function setCounter(k,v){S.counters[k]=v;changed({type:'counter',key:k},{silent:true});}
+export const isStmtSeen=key=>S.stmtSeen.includes(key);
+export function markStmtSeen(keys){keys.forEach(k=>{if(!S.stmtSeen.includes(k))S.stmtSeen.push(k);});changed({type:'seen'});}
+export const getDelivery=id=>S.delivery[id];
+export function setDelivery(id,v){S.delivery[id]=v;changed({type:'delivery',id});}
+
+/* ---- Vrati demo podatke ---- */
+// Početni računi, promet i nalozi; brišu se predlošci, brojači, oznake izvoda i dostava; postavke sučelja ostaju
+export function resetDemo(){
+  const keep={};UI_SETTINGS.forEach(k=>{if(S.settings[k]!==undefined)keep[k]=S.settings[k];});
+  storeFresh(keep);setClock(0);
+  storeSaveNow();
+  emit({type:'reset'});
+}
+
+storeLoad();
+
+/* ---- Stanje prikaza (nije podatak; ne sprema se, osim postavki preko setSetting) ---- */
+// Broj prikazanih računa (mock postavka) pamti se posebno za firmu i za fizičku osobu
+export const ownAccounts=s=>ACCOUNTS.filter(a=>a.owner===s);
+export const nKey=s=>s==='firma'?'mockAccounts':'mockAccountsOsoba';
+export function loadN(s){const max=ownAccounts(s).length;return Math.min(max,Math.max(1,+(getSetting(nKey(s))||(s==='firma'?2:max))));}
+export const state={subj:getSetting('subject')==='osoba'?'osoba':'firma',cur:{},acc:'A',type:'all',period:'month',from:null,to:null,q:'',sel:null,sort:null,picked:new Set()};
+state.n=loadN(state.subj);
+export const visible=()=>ownAccounts(state.subj).slice(0,state.n);
+export const accN=()=>visible().length;
+export const isVisible=id=>visible().some(a=>a.id===id);
+// Računi s kojih se može plaćati (nisu blokirani, štedni ni kreditni)
+export const payAccounts=()=>visible().filter(a=>!a.blocked&&!depositOnly(a));
+export const totalAvail=()=>visible().filter(a=>!a.blocked).reduce((s,a)=>s+a.avail,0);

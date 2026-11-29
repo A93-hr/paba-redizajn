@@ -1,21 +1,25 @@
 /* pain.001.001.09 (HR shema, uputa v1.9): parser, validator i generator mock datoteke.
    XSD sheme nema, pa se pravila provjeravaju u kodu. Oznake polja (1.1, 2.75…) prate HR uputu. */
-const PAIN_NS='urn:iso:std:iso:20022:tech:xsd:scthr:pain.001.001.09';
-const PAIN_NS_STD='urn:iso:std:iso:20022:tech:xsd:pain.001.001.09';
-const PAIN_UNSTRUCT_FROM='2026-11-15'; // od tog datuma izvršenja nestrukturirana adresa nije dopuštena
-const CHRG_MAP={SLEV:'SHA',SHAR:'SHA',DEBT:'OUR',CRED:'BEN'};
-const BAD_CTGY=['FCOL','INTE','FCIN'];
+import {CP,CP_CITY,EMPLOYEES} from '../core/seed.js';
+import {ibanRaw} from '../core/store.js';
+import {TODAY,fromIso,nowHMS} from '../core/util.js';
+import {BANK,bankOf,ownerOf,xe} from './docs.js';
+export const PAIN_NS='urn:iso:std:iso:20022:tech:xsd:scthr:pain.001.001.09';
+export const PAIN_NS_STD='urn:iso:std:iso:20022:tech:xsd:pain.001.001.09';
+export const PAIN_UNSTRUCT_FROM='2026-11-15'; // od tog datuma izvršenja nestrukturirana adresa nije dopuštena
+export const CHRG_MAP={SLEV:'SHA',SHAR:'SHA',DEBT:'OUR',CRED:'BEN'};
+export const BAD_CTGY=['FCOL','INTE','FCIN'];
 
 /* ---- XML pomoćnici: traže po localName, neovisno o namespaceu ---- */
-const xKids=(el,n)=>el?[...el.children].filter(c=>c.localName===n):[];
-const xKid=(el,n)=>xKids(el,n)[0]||null;
-const xAt=(el,path)=>path.split('/').reduce((e,n)=>e&&xKid(e,n),el);
-const xTxt=(el,path)=>{const e=path?xAt(el,path):el;return e?e.textContent.trim():null;};
+export const xKids=(el,n)=>el?[...el.children].filter(c=>c.localName===n):[];
+export const xKid=(el,n)=>xKids(el,n)[0]||null;
+export const xAt=(el,path)=>path.split('/').reduce((e,n)=>e&&xKid(e,n),el);
+export const xTxt=(el,path)=>{const e=path?xAt(el,path):el;return e?e.textContent.trim():null;};
 
 /* ---- Pravila za tekst, iznose i datume ---- */
-const CH_BASE=/^[A-Za-z0-9 \/\-?:().,'+;]*$/;
-const CH_NAT=/^[A-Za-z0-9 \/\-?:().,'+;ČĆŠŽĐčćšžđ]*$/;
-function painTextErr(v,nat,isId){
+export const CH_BASE=/^[A-Za-z0-9 \/\-?:().,'+;]*$/;
+export const CH_NAT=/^[A-Za-z0-9 \/\-?:().,'+;ČĆŠŽĐčćšžđ]*$/;
+export function painTextErr(v,nat,isId){
   if(v==null||v==='')return null;
   const re=nat?CH_NAT:CH_BASE;
   if(!re.test(v)){
@@ -26,7 +30,7 @@ function painTextErr(v,nat,isId){
   if(isId&&(/^\/|\/$/.test(v)||v.includes('//')))return '„/” ne smije biti na početku ili kraju niti dva puta zaredom';
   return null;
 }
-function painAmtErr(s){
+export function painAmtErr(s){
   if(s==null||s==='')return 'obavezan';
   if(/^-/.test(s))return 'ne smije biti negativan';
   if(/,/.test(s))return 'decimalni separator mora biti točka';
@@ -36,11 +40,11 @@ function painAmtErr(s){
   if(+s===0)return 'mora biti veći od nule';
   return null;
 }
-const painIsDate=s=>/^\d{4}-\d{2}-\d{2}$/.test(s||'')&&!isNaN(new Date(s+'T12:00:00'))&&new Date(s+'T12:00:00').toISOString().slice(0,10)===s;
-const painIsDateTime=s=>/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})?$/.test(s||'')&&painIsDate(s.slice(0,10));
-const BIC_RE=/^[A-Z0-9]{4}[A-Z]{2}[A-Z0-9]{2}([A-Z0-9]{3})?$/;
-const cents=n=>Math.round(n*100);
-function painAddrErr(pa,exDate,nat){
+export const painIsDate=s=>/^\d{4}-\d{2}-\d{2}$/.test(s||'')&&!isNaN(new Date(s+'T12:00:00'))&&new Date(s+'T12:00:00').toISOString().slice(0,10)===s;
+export const painIsDateTime=s=>/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})?$/.test(s||'')&&painIsDate(s.slice(0,10));
+export const BIC_RE=/^[A-Z0-9]{4}[A-Z]{2}[A-Z0-9]{2}([A-Z0-9]{3})?$/;
+export const cents=n=>Math.round(n*100);
+export function painAddrErr(pa,exDate,nat){
   if(!pa)return null;
   const lines=xKids(pa,'AdrLine').map(e=>e.textContent.trim()),town=xTxt(pa,'TwnNm'),ctry=xTxt(pa,'Ctry');
   for(const v of [xTxt(pa,'StrtNm'),xTxt(pa,'BldgNb'),xTxt(pa,'PstCd'),town,...lines]){const e=painTextErr(v,nat);if(e)return e;}
@@ -54,12 +58,12 @@ function painAddrErr(pa,exDate,nat){
   if(lines.some(l=>l.length>70))return 'AdrLine smije imati najviše 70 znakova';
   return null;
 }
-const painRefDisp=s=>s&&/^HR\d{2}/.test(s)?(s.length>4?s.slice(0,4)+' '+s.slice(4):s):s;
+export const painRefDisp=s=>s&&/^HR\d{2}/.test(s)?(s.length>4?s.slice(0,4)+' '+s.slice(4):s):s;
 
 /* ---- Parser i validator ----
    ctx: {today, accounts (računi dopušteni za plaćanje), ibanOk, rates}
    Rezultat: msgErr (odbija se poruka), group.err (odbija se grupa), tx.err (odbija se nalog). */
-function painParse(xml,file,ctx){
+export function painParse(xml,file,ctx){
   const R={file,msgErr:[],warn:[],hdr:{},groups:[]};
   const me=(f,l,m)=>R.msgErr.push({f,m:l?`${l}: ${m}`:m});
   let doc=null;
@@ -231,8 +235,8 @@ function painParse(xml,file,ctx){
 
 /* ---- Generator mock datoteke ----
    o: {acc, n, date, fx, sal, err:'none'|'tx'|'msg', seq}. Koristi globalne mock podatke (CP, CP_CITY, OWNERS, EMPLOYEES). */
-const painTr=s=>String(s).replace(/[ČĆŠŽĐčćšžđ]/g,c=>({Č:'C',Ć:'C',Š:'S',Ž:'Z',Đ:'D',č:'c',ć:'c',š:'s',ž:'z',đ:'d'}[c]));
-function painGen(o){
+export const painTr=s=>String(s).replace(/[ČĆŠŽĐčćšžđ]/g,c=>({Č:'C',Ć:'C',Š:'S',Ž:'Z',Đ:'D',č:'c',ć:'c',š:'s',ž:'z',đ:'d'}[c]));
+export function painGen(o){
   let seed=o.seq*7919+o.n*31+1;
   const R=()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};
   const rf=(a,b)=>Math.round((a+R()*(b-a))*100)/100;

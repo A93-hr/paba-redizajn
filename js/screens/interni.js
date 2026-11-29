@@ -1,0 +1,69 @@
+/* ---------- Interni nalozi: uplata na štednju ili kredit i prijenos između vlastitih računa ---------- */
+import {parseAmt} from '../core/nalog.js';
+import {acc,addOrder,depositOnly,nextOrderNo,nextTxId,partija,payAccounts,state,updateAccount,visible} from '../core/store.js';
+import {$,TODAY,USER,money,nowHM,nowTs,r2} from '../core/util.js';
+import {select} from './detalji.js';
+import {renderAccounts} from './promet-racuni.js';
+import {updateRangeLbl} from './promet-razdoblje.js';
+import {focusTx} from './promet.js';
+import {closeModal,esc,openModal,setSeg} from '../ui/common.js';
+// Bez potpisa i naknade, izvršava se odmah; knjiže se odljev s polaznog i priljev na ciljni račun
+export const depSel=()=>state.acc!=='all'&&depositOnly(acc(state.acc));
+export const accOpt=a=>`<option value="${a.id}">${esc(a.name)} · ${a.iban} · raspoloživo ${money(a.avail)}</option>`;
+export const intTargets=fromId=>visible().filter(a=>!a.blocked&&a.id!==fromId);
+export let intMode=null,depTo=null;
+// mode 'dep': uplata na odabranu štednju ili kredit; 'tr': prijenos s odabranog računa
+export function openInternal(mode){
+  if(mode==='dep'&&!depSel())return;
+  const src=payAccounts(),to=mode==='dep'?acc(state.acc):null;
+  intMode=mode;depTo=to;
+  $('#depTitle').textContent=mode==='tr'?'Prijenos između vlastitih računa':to.type==='Kredit'?'Uplata na kredit':'Uplata na štednju';
+  $('#depInfo').innerHTML=(to?`Na račun <b>${esc(to.name)}</b> · ${to.iban}<br>`:'')+'Interni nalog: bez potpisa i bez naknade, izvršava se odmah.';
+  $('#depFrom').innerHTML=src.map(accOpt).join('');
+  if(mode==='tr'&&src.some(a=>a.id===state.acc))$('#depFrom').value=state.acc;
+  $('#depToWrap').hidden=mode!=='tr';
+  $('#depTo').innerHTML='';if(mode==='tr')fillTargets();
+  const ok=src.length&&(mode!=='tr'||$('#depTo').options.length);
+  $('#depFrom').disabled=$('#depTo').disabled=$('#depGo').disabled=!ok;
+  $('#depAmt').value='';$('#depAmt').removeAttribute('aria-invalid');
+  $('#depErr').textContent=ok?'':mode==='tr'?'Nema vlastitih računa između kojih je moguć prijenos.':'Nema vlastitog računa s kojeg je moguća uplata.';
+  updDep();
+  openModal('depDlg','#depAmt');
+}
+export function fillTargets(){
+  const keep=$('#depTo').value,l=intTargets($('#depFrom').value);
+  $('#depTo').innerHTML=l.map(accOpt).join('');
+  if(l.some(a=>a.id===keep))$('#depTo').value=keep;
+}
+export function updDep(){
+  const a=acc($('#depFrom').value),el=$('#depFee');
+  el.hidden=!a;if(!a)return;
+  const over=parseAmt($('#depAmt').value)>a.avail;
+  el.className='feeline'+(over?' bad':'');
+  el.innerHTML=`Naknada <b>${money(0)}</b> · raspoloživo na polaznom računu ${money(a.avail)}${over?' · iznos premašuje raspoloživo':''}`;
+}
+$('#depAmt').addEventListener('input',()=>{$('#depAmt').removeAttribute('aria-invalid');$('#depErr').textContent='';updDep();});
+$('#depFrom').addEventListener('change',()=>{if(intMode==='tr')fillTargets();updDep();});
+$('#depForm').addEventListener('submit',e=>{
+  e.preventDefault();
+  const from=acc($('#depFrom').value),to=intMode==='tr'?acc($('#depTo').value):depTo,amt=parseAmt($('#depAmt').value),inp=$('#depAmt');
+  const bad=m=>{inp.setAttribute('aria-invalid','true');$('#depErr').textContent=m;inp.focus();};
+  if(!from||!to||from===to)return;
+  if(!(amt>0))return bad('Upišite iznos veći od nule.');
+  if(amt>from.avail)return bad(`Nedovoljno raspoloživih sredstava. Raspoloživo: ${money(from.avail)}.`);
+  const desc=`${depositOnly(to)?'Uplata':'Prijenos'} na ${to.name} - ${partija(to)}`;
+  const ts=nowTs(),base={d:TODAY,tm:nowHM(),t:desc,kind:'Interni',st:'ok',ic:'arrows-right-left',exec:'Instant',costOpt:null,balAfter:null};
+  const out=Object.assign({id:nextTxId(),no:nextOrderNo(),acc:from.id,amt:-amt,cp:`${to.name} (vlastiti)`,iban:to.iban,fee:0,purpose:'INTC',purposeCat:'INTC',audit:[{u:USER,a:'UNOS',ts},{u:USER,a:'IZVRŠENJE',ts}]},base);
+  const inc=Object.assign({id:nextTxId(),acc:to.id,amt,cp:`${from.name} (vlastiti)`,iban:from.iban,fee:null,purpose:null,purposeCat:null,audit:[]},base);
+  updateAccount(from.id,{bal:r2(from.bal-amt),avail:r2(from.avail-amt)},{silent:true});updateAccount(to.id,{bal:r2(to.bal+amt),avail:r2(to.avail+amt)},{silent:true});
+  addOrder(out,inc);
+  state.period='month';state.type='all';state.q='';state.sort=null;$('#q').value='';
+  setSeg('#periodSeg','month');setSeg('#typeSeg','all');updateRangeLbl();
+  closeModal('depDlg');
+  // U detaljima se otvara stavka odabranog računa: priljev na ciljnom, inače odljev
+  const show=state.acc===to.id?inc:out;
+  renderAccounts();select(show.id);focusTx(show.id);
+});
+$('#depCancel').onclick=()=>closeModal('depDlg');
+$('#actDeposit').onclick=()=>openInternal('dep');
+$('#actTransfer').onclick=()=>openInternal('tr');
