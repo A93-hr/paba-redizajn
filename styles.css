@@ -468,7 +468,6 @@ html.drawer-lock,html.drawer-lock body{overflow:hidden}
 .st-row.selected td{background:var(--brand-bg)}
 .st-row:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 .st-row .wd{color:var(--text-3);display:inline-block;width:26px}
-.b-new{background:var(--brand-bg);color:var(--brand)}
 .st-cb,.cb-all{width:16px;height:16px;margin:0;cursor:pointer;accent-color:var(--brand);vertical-align:middle}
 .st-dl{display:inline-flex;gap:4px;opacity:0}
 .st-dl .btn{height:28px;padding:0 8px;font-size:12.5px;gap:4px}
@@ -698,9 +697,6 @@ html.drawer-lock,html.drawer-lock body{overflow:hidden}
 @media (max-width:640px){.req-table .c-desc{display:none}}
 .req-none{padding:24px 0 8px}
 .req-new{margin-bottom:16px}
-.req-new form{display:flex;flex-direction:column;gap:12px;max-width:720px}
-.req-new #reqBody{display:flex;flex-direction:column;gap:12px}
-.req-new textarea{min-height:140px;resize:vertical}
 .req-acts{margin-top:0}
 .cbx{position:relative}
 .cbx input{width:100%;padding-right:32px}
@@ -875,3 +871,31 @@ html.drawer-lock,html.drawer-lock body{overflow:hidden}
 .demo-tag i{font-size:14px}
 .demo-tag .dt-short{display:none}
 @media (max-width:760px){.demo-tag .dt-long{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.demo-tag .dt-short{display:inline}}
+/* Zahtjevi: Novi zahtjev in two columns (form left, quick picks / instructions right) */
+.req-grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);grid-template-areas:"type guide" "quick guide" "msg guide" "acts guide";column-gap:24px;row-gap:12px;align-items:start}
+.req-grid>.req-type-fld{grid-area:type}
+.req-quick{grid-area:quick}
+.req-guide{grid-area:guide;background:var(--surface-2);border-radius:10px;padding:14px 16px;align-self:stretch}
+.req-body{grid-area:msg}
+.req-grid>.req-acts{grid-area:acts;justify-content:flex-start;margin:0}
+.req-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.req-chip{height:auto;min-height:34px;padding:6px 12px;border-radius:999px;font-size:13px;text-align:left;white-space:normal}
+.req-guide-h{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);margin-bottom:8px}
+.req-guide .stinfo{background:var(--surface);margin:0}
+.req-steps{margin:0;padding:0;list-style:none;counter-reset:rs;display:flex;flex-direction:column;gap:12px}
+.req-steps li{counter-increment:rs;display:grid;grid-template-columns:26px minmax(0,1fr);column-gap:10px;font-size:13px;line-height:1.45}
+.req-steps li::before{content:counter(rs);grid-row:1/span 2;width:24px;height:24px;border-radius:50%;background:var(--brand-bg);color:var(--brand);font-weight:700;font-size:12px;display:grid;place-items:center}
+.req-steps li span{color:var(--text-2)}
+.req-body textarea{min-height:180px;resize:vertical}
+.req-side-n{display:flex;align-items:baseline;gap:8px;margin:0 0 12px}
+.req-side-n b{font-size:26px;font-variant-numeric:tabular-nums}
+.req-side-n span{color:var(--text-2);font-size:13px}
+.req-side-list{list-style:none;margin:0 0 10px;padding:0;display:flex;flex-direction:column;gap:4px}
+.req-side-it{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;width:100%;text-align:left;background:none;border:0;border-radius:8px;padding:8px;cursor:pointer;color:var(--text);font-size:13px}
+.req-side-it:hover{background:var(--surface-2)}
+.req-side-it b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.req-side-it .sub{grid-column:1}
+.req-side-it .badge{grid-column:2;grid-row:1/span 2;align-self:center}
+.req-side-p{margin:0;font-size:12.5px;color:var(--text-2);line-height:1.5}
+@media (max-width:900px){.req-grid{grid-template-columns:minmax(0,1fr);grid-template-areas:"type" "quick" "guide" "msg" "acts"}}
+.sg-w100{width:100%}

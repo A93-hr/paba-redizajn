@@ -7,7 +7,7 @@ import {$,USER,nowTs,plural} from '../core/util.js';
 import {dHR} from '../lib/docs.js';
 import {curView} from '../router.js';
 import {bindResp,checkResp,closeModal,confirmAction,esc,infoHTML,makeChallenge,norm,onModalClose,openModal,openModalId,registerModal} from '../ui/common.js';
-const REQ_MAX=2000,CBX_MIN=11;
+const REQ_MAX=2000,CBX_MIN=11,QUICK_MAX=6;
 // title and info are copied when the type is chosen and stored with the request
 const rq={type:null,title:'',info:'',ch:null,done:null,sel:null,list:[],opts:[],act:-1};
 const reqType=id=>getRequestTypes().find(t=>t.id===id);
@@ -28,6 +28,8 @@ function renderTypes(){
   if(rq.type&&!act.some(t=>t.id===rq.type)){if(reqDirty())act.push({id:rq.type,title:rq.title});else applyType(null);}
   rq.list=act;
   $('#reqNone').hidden=!!act.length;$('#reqForm').hidden=!act.length;
+  $('#reqChips').innerHTML=act.slice(0,QUICK_MAX).map(t=>`<button type="button" class="btn req-chip" data-rt="${esc(t.id)}">${esc(t.title)}</button>`).join('');
+  $('#reqQuick').hidden=!!rq.type||!act.length;
   const cbx=useCbx();
   $('#reqTypeSel').hidden=cbx;$('#reqCbx').hidden=!cbx;
   $('#reqTypeL').htmlFor=cbx?'reqTypeIn':'reqTypeSel';
@@ -44,6 +46,8 @@ function applyType(id){
   const t=id?reqType(id):null;
   rq.type=t?t.id:null;rq.title=t?t.title:'';rq.info=t?t.info:'';
   $('#reqBody').hidden=!t;$('#reqInfo').innerHTML=t?infoHTML(t.info):'';
+  // Without a type: quick picks and how-to steps; with a type: its instructions next to the message
+  $('#reqInfoBox').hidden=!t;$('#reqSteps').hidden=!!t;$('#reqQuick').hidden=!!t||!rq.list.length;
   $('#reqMsg').value='';['reqType','reqMsg'].forEach(clearErr);reqCount();
   syncCtl();
 }
@@ -91,6 +95,7 @@ $('#reqTypeIn').addEventListener('blur',()=>{cbxClose();syncCtl();});
 $('#reqTypeList').addEventListener('mousedown',e=>{e.preventDefault();const li=e.target.closest('[data-i]');if(li)cbxPick(+li.dataset.i);});
 
 /* ---- Form ---- */
+$('#reqChips').addEventListener('click',e=>{const b=e.target.closest('[data-rt]');if(b)selectType(b.dataset.rt,true);});
 $('#reqTypeSel').addEventListener('change',()=>{clearErr('reqType');selectType($('#reqTypeSel').value,false);});
 $('#reqMsg').addEventListener('input',()=>{clearErr('reqMsg');reqCount();});
 $('#reqCancel').addEventListener('click',()=>{
@@ -153,9 +158,19 @@ function renderList(){
 const reqDrawerMq=matchMedia('(max-width:1280px)');
 function reqSyncDrawer(){const on=reqDrawerMq.matches&&$('#reqAside').classList.contains('open');document.documentElement.classList.toggle('drawer-lock',on);$('#reqAsideBack').hidden=!on;}
 reqDrawerMq.addEventListener('change',()=>{if(!reqDrawerMq.matches)$('#reqAside').classList.remove('open');reqSyncDrawer();});
+// Default right column: summary of sent requests instead of an empty placeholder
+function asideSummary(){
+  const l=getRequests(),last=l.slice(0,3);
+  if(!l.length)return '<div class="card panel"><h3>Vaši zahtjevi</h3><p class="req-side-p">Još niste poslali nijedan zahtjev. Poslani zahtjevi, njihov status i cijela poruka prikazuju se ovdje i u tablici Poslani zahtjevi.</p></div>';
+  return `<div class="card panel"><h3>Vaši zahtjevi</h3>
+    <div class="req-side-n"><b>${l.length}</b><span>${plural(l.length,'poslan zahtjev','poslana zahtjeva','poslanih zahtjeva')}</span></div>
+    <div class="req-guide-h">Zadnje poslano</div>
+    <ul class="req-side-list">${last.map(x=>`<li><button type="button" class="req-side-it" data-req-open="${x.id}"><b>${esc(sentTitle(x))}</b><span class="sub">${fmtTs(x.ts)} · ${x.ref}</span><span class="badge b-ok">${esc(x.status)}</span></button></li>`).join('')}</ul>
+    <p class="req-side-p">Klik na zahtjev u tablici ili ovdje prikazuje cijelu poruku i povijest.</p></div>`;
+}
 function renderAside(){
   const as=$('#reqAside'),r=rq.sel?getRequests().find(x=>x.id===rq.sel):null;
-  if(!r){rq.sel=null;as.classList.remove('detail','open');as.innerHTML='<div class="card panel"><h3>Poruka zahtjeva</h3><div class="sub" style="white-space:normal">Odaberite poslani zahtjev za prikaz cijele poruke.</div></div>';reqSyncDrawer();return;}
+  if(!r){rq.sel=null;as.classList.remove('detail','open');as.innerHTML=asideSummary();reqSyncDrawer();return;}
   as.classList.add('detail');
   as.innerHTML=`<div class="card panel">
     <h3 class="dhead"><span>${esc(sentTitle(r))}</span><button type="button" class="ghost" id="reqCloseD" aria-label="Zatvori poruku zahtjeva"><i class="ti ti-x" aria-hidden="true"></i></button></h3>
@@ -180,7 +195,7 @@ $('#reqList').addEventListener('keydown',e=>{
   if(e.key==='Enter'){e.preventDefault();openReq(+r.dataset.req,true);}
   else if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();const rs=[...document.querySelectorAll('[data-req]')],n=rs[rs.indexOf(r)+(e.key==='ArrowDown'?1:-1)];if(n){n.focus();if(rq.sel)openReq(+n.dataset.req,false);}}
 });
-$('#reqAside').addEventListener('click',e=>{if(e.target.closest('#reqCloseD'))closeReqAside();});
+$('#reqAside').addEventListener('click',e=>{if(e.target.closest('#reqCloseD'))return closeReqAside();const o=e.target.closest('[data-req-open]');if(o)openReq(+o.dataset.reqOpen,true);});
 $('#reqAsideBack').addEventListener('click',closeReqAside);
 document.addEventListener('keydown',e=>{if(curView==='req'&&e.key==='Escape'&&rq.sel&&!openModalId())closeReqAside();});
 subscribe(ev=>{

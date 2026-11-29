@@ -221,8 +221,9 @@
     <div class="aside-back" id="stAsideBack" hidden></div>
   </div>
   <div class="content" id="ordView" hidden>
-    <div class="head ord-head">
+    <div class="head st-top ord-head">
       <div class="st-title"><h1 id="ordTitle" tabindex="-1">Pregled naloga</h1><p class="lead">Nalozi koje ste zadali, svih statusa. Nepotpisane naloge označite i potpišite; klik na nalog prikazuje njegove detalje.</p></div>
+      <div class="st-ctl ord-acc"><span id="ordPickSlot" hidden></span></div>
     </div>
     <main id="ordMain">
       <section class="card" aria-labelledby="ordListH">
@@ -230,7 +231,7 @@
         <div class="toolbar ord-tools">
           <div class="seg ord-tabs" id="ordTabs" role="group" aria-label="Status naloga"></div>
           <div class="ord-filters">
-            <span id="ordPickSlot" hidden></span><span id="ordRangeSlot" hidden></span>
+            <span id="ordRangeSlot" hidden></span>
             <span class="chip-flt" id="ordFileChip" hidden></span>
             <label class="filter ord-filter"><i class="ti ti-filter" aria-hidden="true"></i><input id="ordQ" placeholder="Primatelj, IBAN, opis, iznos ili referencija" aria-label="Filtriraj naloge" autocomplete="off"></label>
           </div>
@@ -395,7 +396,7 @@
       <section class="card panel req-new" aria-labelledby="reqNewH">
         <h2 id="reqNewH">Novi zahtjev</h2>
         <div class="stmt-empty req-none" id="reqNone" hidden>Trenutno nema dostupnih zahtjeva.</div>
-        <form id="reqForm" novalidate>
+        <form id="reqForm" class="req-grid" novalidate>
           <div class="fld req-type-fld"><label class="flab" for="reqTypeSel" id="reqTypeL">Vrsta zahtjeva</label>
             <select id="reqTypeSel" aria-describedby="reqType_e"></select>
             <div class="cbx" id="reqCbx" hidden>
@@ -405,9 +406,23 @@
             </div>
             <span class="ferr" id="reqType_e"></span>
           </div>
-          <div id="reqBody" hidden>
-            <div class="stinfo" id="reqInfo"></div>
-            <label class="fld"><span class="flab">Poruka<span class="cnt" id="reqMsg_c" aria-hidden="true"></span></span><textarea id="reqMsg" rows="7" maxlength="2000" aria-describedby="reqInfo reqMsg_e"></textarea><span class="ferr" id="reqMsg_e"></span></label>
+          <div class="req-quick" id="reqQuick">
+            <div class="flab" id="reqQuickL">Brzi odabir</div>
+            <div class="req-chips" id="reqChips" role="group" aria-labelledby="reqQuickL"></div>
+          </div>
+          <div class="req-guide">
+            <div id="reqSteps">
+              <div class="req-guide-h">Kako poslati zahtjev</div>
+              <ol class="req-steps">
+                <li><b>Odaberite vrstu zahtjeva</b><span>Uz svaku vrstu prikazuje se uputa što treba navesti.</span></li>
+                <li><b>Upišite poruku</b><span>Najviše 2000 znakova.</span></li>
+                <li><b>Potpišite i pošaljite</b><span>Zahtjev se šalje banci tek nakon potpisa tokenom ili mTokenom; status pratite u tablici Poslani zahtjevi.</span></li>
+              </ol>
+            </div>
+            <div id="reqInfoBox" hidden><div class="req-guide-h">Uputa</div><div class="stinfo" id="reqInfo"></div></div>
+          </div>
+          <div class="req-body" id="reqBody" hidden>
+            <label class="fld"><span class="flab">Poruka<span class="cnt" id="reqMsg_c" aria-hidden="true"></span></span><textarea id="reqMsg" rows="9" maxlength="2000" aria-describedby="reqInfo reqMsg_e"></textarea><span class="ferr" id="reqMsg_e"></span></label>
           </div>
           <div class="dlg-actions req-acts"><button type="button" class="btn" id="reqCancel">Odustani</button><button type="submit" class="btn primary"><i class="ti ti-signature" aria-hidden="true"></i>Potpiši i pošalji</button></div>
         </form>

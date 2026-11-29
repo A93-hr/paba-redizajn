@@ -3,7 +3,7 @@
    Dostava izvoda, a klik na izvod zamjenjuje ih pregledom izvoda.
    Ruta #/izvodi na index.html; račun i mjesec se pamte u ruti (#/izvodi?racun=A&mjesec=2026-11) i u postavkama (store.js). Preuzimanje PDF ili CAMT.053.001.08
    pojedinačno, za odabrane ili za cijeli mjesec (stmtPdfParts, stmtCamtParts i stmtDays iz docs.js). */
-import {TX,acc,ibanRaw,isStmtSeen,loadN,markStmtSeen,state,subscribe,visible} from '../core/store.js';
+import {TX,acc,ibanRaw,loadN,state,subscribe,visible} from '../core/store.js';
 import {$,TODAY,addDays,fromIso,lastDay,money,nf,pad,plural,r2} from '../core/util.js';
 import {balAt,booked,dHR,stmtCamt,stmtCamtParts,stmtDays,stmtPdf,stmtPdfParts,stmtSeq} from '../lib/docs.js';
 import {curView,goToPromet} from '../router.js';
@@ -29,12 +29,6 @@ const nIzv=n=>`${n} ${plural(n,'izvod','izvoda','izvoda')}`;
 const nStav=n=>`${n} ${plural(n,'stavka','stavke','stavki')}`;
 const dateLong=new Intl.DateTimeFormat('hr-HR',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
 
-/* ---- Preuzeti izvodi (oznaka "Novo") ---- */
-// Mock povijest: izvodi stariji od 7 dana smatraju se već preuzetima
-const SEEN_FROM=addDays(TODAY,-7);
-const seenKey=(a,d)=>`${a.id}:${d}`;
-const isNew=(a,d)=>d>=SEEN_FROM&&!isStmtSeen(seenKey(a,d));
-const markSeen=(a,days)=>markStmtSeen(days.map(d=>seenKey(a,d)));
 
 /* ---- Stanje prikaza: hash ima prednost pred spremljenim postavkama ---- */
 function readState(){
@@ -91,7 +85,7 @@ function render(){
       const pk=sv.picked.has(r.d),on=sv.sel===r.d;
       return `<tr class="st-row${pk?' picked':''}${on?' selected':''}" data-d="${r.d}" tabindex="0" aria-label="Izvod ${r.seq}/${r.d.slice(0,4)}, ${dd(r.d)}"${on?' aria-current="true"':''}>
         <td class="c-sel"><input type="checkbox" class="st-cb" data-d="${r.d}" aria-label="Odaberi izvod ${dd(r.d)}" ${pk?'checked':''}></td>
-        <td><span class="wd">${WEEKDAYS[fromIso(r.d).getDay()]}</span> ${dd(r.d)}${isNew(a,r.d)?' <span class="badge b-new">Novo</span>':''}</td>
+        <td><span class="wd">${WEEKDAYS[fromIso(r.d).getDay()]}</span> ${dd(r.d)}</td>
         <td>${r.seq}/${r.d.slice(0,4)}</td>
         <td class="r c-cnt">${r.n}</td>
         <td class="r c-in">${amtCell(r.inS)}</td>
@@ -235,7 +229,6 @@ async function download(fmt,days,file){
       if(one)await stmtPdf([a],days[0],days[0],{seq:parts[0].seq});else await stmtPdfParts(parts,`izvodi_${ibanRaw(a)}_${name}.pdf`);
       toast(one?'PDF izvod preuzet':`PDF preuzet (${nIzv(days.length)})`);
     }
-    markSeen(a,days);rerender();
   }catch(err){toast('Izvod nije generiran: '+err.message);}
 }
 const monthAll=()=>monthDays(acc(sv.acc)).map(r=>r.d);
