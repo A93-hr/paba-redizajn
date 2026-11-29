@@ -12,14 +12,14 @@ export const fmtLong=s=>new Intl.DateTimeFormat('hr-HR',{weekday:'long',day:'num
 export function plural(n,one,few,many){const a=n%10,b=n%100;if(a===1&&b!==11)return one;if(a>=2&&a<=4&&(b<10||b>=20))return few;return many;}
 export const r2=n=>Math.round(n*100)/100;
 
-// Mock "danas" i sat: datum je fiksan, vrijeme kreće od 14:45 i teče stvarno
+// Mock "today" and clock: the date is fixed, the time starts at 14:45 and runs in real time
 export const TODAY='2026-11-27';
-// Početak mock sata; store.js ga pomiče da vrijeme teče dalje i nakon osvježavanja stranice
+// Start of the mock clock; store.js shifts it so time keeps running after a page reload
 let CLOCK0=Date.now();
-// Pomak sata: elapsedMs je vrijeme koje je mock sat već odbrojao (spremljeno u storeu)
+// Clock offset: elapsedMs is the time the mock clock has already counted (saved in the store)
 export function setClock(elapsedMs){CLOCK0=Date.now()-elapsedMs;}
 export const clockElapsed=()=>Date.now()-CLOCK0;
 export const nowHM=()=>{const m=14*60+45+Math.floor((Date.now()-CLOCK0)/60000);return `${pad(Math.floor(m/60)%24)}:${pad(m%60)}`;};
 export const nowHMS=()=>{const s=(14*60+45)*60+Math.floor((Date.now()-CLOCK0)/1000);return `${pad(Math.floor(s/3600)%24)}:${pad(Math.floor(s/60)%60)}:${pad(s%60)}`;};
 export const nowTs=()=>`${TODAY} ${nowHMS()}`;
-export const USER='MARKO HORVAT'; // prijavljeni korisnik (ovlaštena osoba), upisuje se u povijest naloga
+export const USER='MARKO HORVAT'; // signed-in user (authorised person), written to order history

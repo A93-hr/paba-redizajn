@@ -1,8 +1,9 @@
-/* Ulaz aplikacije (index.html, jedna stranica s rutama: promet, Novo plaćanje, predlošci, izvodi): učitava sve module i pokreće prvi prikaz. */
+/* App entry (index.html, one page with routes): imports all modules, then starts the first view and the route. */
 import './core/store.js';
 import './ui/shell.js';
 import './ui/dostava.js';
 import './ui/obavijesti.js';
+import './ui/pojmovi.js';
 import './screens/promet-racuni.js';
 import './screens/promet-razdoblje.js';
 import './screens/promet.js';
@@ -23,6 +24,9 @@ import './screens/zahtjevi-admin.js';
 import './screens/mjenjacnica.js';
 import './dev/dokumentacija.js';
 import './dev/stilski-vodic.js';
+import './dev/axe-provjera.js';
+import './screens/pristupacnost.js';
+import './ui/dogadaji.js';
 import './router.js';
 import {TX,accN,getSetting,getTx,isVisible,state,subscribe,visible} from './core/store.js';
 import {$} from './core/util.js';
@@ -43,7 +47,7 @@ let secs=0;setInterval(()=>{secs+=5;$('#live').textContent=secs<60?`Ažurirano p
 applyAside(getSetting('aside')||'auto');
 setSeg('#typeSeg','all');setSeg('#periodSeg','month');setSeg('#nSeg',state.n);
 if(!isVisible(state.acc))state.acc=visible()[0].id;
-// Poveznica sa stranice Izvodi ("Prikaži u prometu"): #racun=A&od=gggg-mm-dd&do=gggg-mm-dd
+// Link from Izvodi ("Prikaži u prometu"): #racun=A&od=yyyy-mm-dd&do=yyyy-mm-dd
 (function(){
   const h=new URLSearchParams(location.hash.slice(1)),id=h.get('racun'),f=h.get('od'),t=h.get('do')||f;
   if(!id||!/^\d{4}-\d{2}-\d{2}$/.test(f||''))return;
@@ -53,9 +57,9 @@ if(!isVisible(state.acc))state.acc=visible()[0].id;
 })();
 $('#subjSel').value=state.subj;syncSubjUi();
 updateRangeLbl();renderAccounts();renderAsideDefault();renderList();
-// Nalozi koji su bili U obradi kad je stranica zatvorena nastavljaju se izvršavati
+// Orders that were U obradi when the page closed continue executing
 TX.filter(t=>t.st==='pend'&&t.autoExec).forEach((t,i)=>setTimeout(()=>execute(t.id),2500+i*700));
-// Promjena stanja u drugoj kartici preglednika
+// State change in another browser tab
 subscribe(ev=>{if(ev.type!=='external'||openModalId())return;if(state.sel&&!getTx(state.sel))state.sel=null;renderAccounts();renderList();if(state.sel)renderDetail(getTx(state.sel));else renderAsideDefault();});
 initRoute();
 // Bank notices popup on login (once per browser session)

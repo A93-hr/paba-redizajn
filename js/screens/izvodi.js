@@ -1,11 +1,12 @@
-/* Izvodi: dnevni izvodi po računu za dane s prometom (samo izvršene stavke).
-   Raspored kao Računi i promet: glavni stupac i desni stupac (ispod 1280 px ladica). Desno su kartice Mjeseci i
-   Dostava izvoda, a klik na izvod zamjenjuje ih pregledom izvoda.
-   Ruta #/izvodi na index.html; račun i mjesec se pamte u ruti (#/izvodi?racun=A&mjesec=2026-11) i u postavkama (store.js). Preuzimanje PDF ili CAMT.053.001.08
-   pojedinačno, za odabrane ili za cijeli mjesec (stmtPdfParts, stmtCamtParts i stmtDays iz docs.js). */
+/* Izvodi: daily statements per account for days with transactions (executed items only).
+   Layout as Računi i promet: main column and right column (drawer below 1280 px). On the right are the Mjeseci and
+   Dostava izvoda cards; clicking a statement replaces them with the statement preview.
+   Route #/izvodi on index.html; account and month are kept in the route (#/izvodi?racun=A&mjesec=2026-11) and in settings (store.js). Download PDF or CAMT.053.001.08
+   one by one, for the selected ones or for the whole month (stmtPdfParts, stmtCamtParts and stmtDays from docs.js). */
 import {TX,acc,ibanRaw,loadN,state,subscribe,visible} from '../core/store.js';
 import {$,TODAY,addDays,fromIso,lastDay,money,nf,pad,plural,r2} from '../core/util.js';
 import {balAt,booked,dHR,stmtCamt,stmtCamtParts,stmtDays,stmtPdf,stmtPdfParts,stmtSeq} from '../lib/docs.js';
+import {openStatementHTML} from '../lib/docs-html.js';
 import {curView,goToPromet} from '../router.js';
 import {esc,toast} from '../ui/common.js';
 import {DELIV_FMT,DELIV_FREQ,deliveryOf,openDelivery} from '../ui/dostava.js';
@@ -20,7 +21,7 @@ const sv={acc:null,ym:CUR_YM,picked:new Set(),sel:null,popY:+TODAY.slice(0,4),ca
 const ymOf=(y,m)=>`${y}-${pad(m)}`;
 const ymAdd=(ym,n)=>{const d=new Date(+ym.slice(0,4),+ym.slice(5,7)-1+n,1);return ymOf(d.getFullYear(),d.getMonth()+1);};
 const ymLabel=ym=>`${MONTHS[+ym.slice(5,7)-1]} ${ym.slice(0,4)}.`;
-// Zadnji dan mjeseca 'gggg-mm' (lastDay iz core/util.js prima godinu i mjesec od 0)
+// Last day of month 'yyyy-mm' (lastDay from core/util.js takes the year and a zero-based month)
 const ymEnd=ym=>lastDay(+ym.slice(0,4),+ym.slice(5,7)-1);
 const dd=d=>dHR(d)+'.';
 const amtCell=n=>n?nf.format(n):'';
@@ -30,7 +31,7 @@ const nStav=n=>`${n} ${plural(n,'stavka','stavke','stavki')}`;
 const dateLong=new Intl.DateTimeFormat('hr-HR',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
 
 
-/* ---- Stanje prikaza: hash ima prednost pred spremljenim postavkama ---- */
+/* ---- View state: the hash takes precedence over saved settings ---- */
 function readState(){
   const h=new URLSearchParams(location.hash.split('?')[1]||''),l=visible();
   const accId=h.get('racun')||shellGet('stmtAcc'),ym=h.get('mjesec')||shellGet('stmtYm');
@@ -43,7 +44,7 @@ function saveState(){
   if(curView==='stmt')history.replaceState(null,'',`#/izvodi?racun=${encodeURIComponent(sv.acc)}&mjesec=${sv.ym}`);
 }
 
-/* ---- Podaci: iste funkcije kao PDF izvod (balAt, booked) ---- */
+/* ---- Data: same functions as the PDF statement (balAt, booked) ---- */
 const sums=l=>({inS:r2(l.filter(x=>x.amt>0).reduce((s,x)=>s+x.amt,0)),outS:r2(l.filter(x=>x.amt<0).reduce((s,x)=>s-x.amt,0))});
 function monthDays(a,ym){
   ym=ym||sv.ym;const by={};
@@ -74,12 +75,12 @@ function render(){
   renderHead();renderTiles(a,rows);
   $('#stSplit').querySelectorAll('button').forEach(b=>b.disabled=!rows.length);
   $('#stSum').textContent=rows.length?`${a.name} · ${nIzv(rows.length)}`:a.name;
-  // Odabir i pregled vrijede samo za dane prikazanog mjeseca
+  // Selection and preview apply only to days of the shown month
   const ds=new Set(rows.map(r=>r.d));
   [...sv.picked].forEach(d=>{if(!ds.has(d))sv.picked.delete(d);});
   if(sv.sel&&!ds.has(sv.sel))sv.sel=null;
   if(!rows.length)$('#stList').innerHTML=`<div class="stmt-empty">U ${MONTHS_IN[+sv.ym.slice(5,7)-1]} ${sv.ym.slice(0,4)}. na računu ${esc(a.name)} nije bilo prometa.</div>`;
-  else $('#stList').innerHTML=`<table class="stmt-table">
+  else $('#stList').innerHTML=`<table class="stmt-table" aria-label="Dnevni izvodi">
     <thead><tr><th scope="col" class="c-sel"><input type="checkbox" class="cb-all" id="stAll" aria-label="Odaberi sve izvode u mjesecu"></th><th scope="col">Datum</th><th scope="col">Izvod br.</th><th scope="col" class="r c-cnt">Stavki</th><th scope="col" class="r c-in">Priljevi (EUR)</th><th scope="col" class="r c-out">Odljevi (EUR)</th><th scope="col" class="r">Stanje na kraju dana (EUR)</th><th scope="col" class="c-act"><span class="vh">Akcije</span></th></tr></thead>
     <tbody>${rows.map(r=>{
       const pk=sv.picked.has(r.d),on=sv.sel===r.d;
@@ -101,7 +102,7 @@ function renderSel(rows){
   $('#stSelTxt').textContent=n?`Odabrano: ${nIzv(n)}`:'';
   const all=$('#stAll');if(all){all.checked=rows.length>0&&n===rows.length;all.indeterminate=n>0&&n<rows.length;}
 }
-// Ponovno iscrtavanje uz povratak fokusa na isti element (id, redak ili gumb za preuzimanje u retku)
+// Re-render and return focus to the same element (id, row or a download button in the row)
 function rerender(){
   const el=document.activeElement,id=el&&el.id,dl=el&&el.dataset&&el.dataset.dl,fmt=dl&&el.dataset.fmt,row=el&&el.classList&&el.classList.contains('st-row')&&el.dataset.d;
   render();
@@ -109,7 +110,7 @@ function rerender(){
   if(t)t.focus({preventScroll:true});
 }
 
-/* ---- Desni stupac: zadani sadržaj ili pregled izvoda ---- */
+/* ---- Right column: default content or statement preview ---- */
 const drawerMq=matchMedia('(max-width:1280px)');
 function syncDrawer(){
   const on=drawerMq.matches&&$('#stAside').classList.contains('open');
@@ -158,6 +159,7 @@ function previewHTML(a,d){
     <div class="dactions pv-acts">
       <button type="button" class="btn" data-pv="pdf"><i class="ti ti-file-type-pdf" aria-hidden="true"></i>Preuzmi PDF</button>
       <button type="button" class="btn" data-pv="camt"><i class="ti ti-file-code" aria-hidden="true"></i>Preuzmi CAMT.053</button>
+      <button type="button" class="btn" data-pv="html"><i class="ti ti-accessible" aria-hidden="true"></i>Pristupačni prikaz</button>
       <button type="button" class="ghost" data-pv="promet"><i class="ti ti-list-details" aria-hidden="true"></i>Prikaži u prometu</button>
     </div>
     <div class="pv-head sub">Stavke · ${l.length}</div>
@@ -175,7 +177,7 @@ function renderAside(){
   }
   fitSticky();syncDrawer();
 }
-// Sticky bez vlastitog scrolla: ako je panel viši od prozora, lijepi se donjim rubom
+// Sticky without its own scroll: if the panel is taller than the window, it sticks by its bottom edge
 function fitSticky(){
   const as=$('#stAside');as.style.top='';
   if(!as.classList.contains('detail')||getComputedStyle(as).position!=='sticky')return;
@@ -199,7 +201,7 @@ function closeAside(){
   if(back)back.focus({preventScroll:true});
 }
 function openSideDrawer(){sv.sel=null;renderAside();$('#stAside').classList.add('open');syncDrawer();$('#stCloseD').focus();}
-// Susjedni izvod u tablici (gore noviji, dolje stariji)
+// Neighbouring statement in the table (up newer, down older)
 function stepRow(d,dir){const rs=[...document.querySelectorAll('.st-row')],i=rs.findIndex(r=>r.dataset.d===d);return i<0?null:rs[i+dir]||null;}
 
 $('#stAside').addEventListener('click',e=>{
@@ -209,7 +211,9 @@ $('#stAside').addEventListener('click',e=>{
   if(e.target.closest('#stCyNext')){sv.cardY++;renderAside();$('#stCyNext').focus();return;}
   if(e.target.closest('#stDeliv'))return openDelivery(sv.acc,()=>renderAside());
   const pv=e.target.closest('[data-pv]');if(!pv)return;
-  if(pv.dataset.pv==='promet')goToPromet({acc:sv.acc,from:sv.sel,to:sv.sel});else download(pv.dataset.pv,[sv.sel]);
+  if(pv.dataset.pv==='promet')goToPromet({acc:sv.acc,from:sv.sel,to:sv.sel});
+  else if(pv.dataset.pv==='html')openStatementHTML(acc(sv.acc),sv.sel,sv.sel);
+  else download(pv.dataset.pv,[sv.sel]);
 });
 $('#stAsideBack').addEventListener('click',closeAside);
 $('#stSide').addEventListener('click',openSideDrawer);
@@ -233,7 +237,7 @@ async function download(fmt,days,file){
 }
 const monthAll=()=>monthDays(acc(sv.acc)).map(r=>r.d);
 
-/* ---- Odabir računa (kao "Račun:" u prometu, bez "Svi računi") ---- */
+/* ---- Account picker (as "Račun:" in promet, without "Svi računi") ---- */
 let pickIdx=0,pickItems=[];
 function drawPick(){
   const q=$('#stPickIn').value.trim().toLowerCase().replace(/\s/g,'');
@@ -254,7 +258,7 @@ $('#stPickIn').addEventListener('keydown',e=>{
 });
 $('#stPickList').addEventListener('click',e=>{const li=e.target.closest('li[data-i]');if(!li)return;setAcc(pickItems[+li.dataset.i].id);closePick();$('#stPick').focus();});
 
-/* ---- Korak po mjesecima i mreža mjeseci ---- */
+/* ---- Month stepper and month grid ---- */
 function setYm(ym){if(ym>CUR_YM)return;sv.ym=ym;sv.cardY=+ym.slice(0,4);sv.picked.clear();sv.sel=null;$('#stAside').classList.remove('open');saveState();render();}
 $('#stPrev').addEventListener('click',()=>setYm(ymAdd(sv.ym,-1)));
 $('#stNext').addEventListener('click',()=>setYm(ymAdd(sv.ym,1)));
@@ -274,21 +278,21 @@ $('#stYPrev').addEventListener('click',()=>{sv.popY--;drawMonths();});
 $('#stYNext').addEventListener('click',()=>{sv.popY++;drawMonths();});
 $('#stMGrid').addEventListener('click',e=>{const b=e.target.closest('[data-ym]');if(!b||b.disabled)return;setYm(b.dataset.ym);closeMonths();$('#stMonthBtn').focus();});
 
-/* ---- Preuzmi mjesec (split gumb) ---- */
+/* ---- Preuzmi mjesec (split button) ---- */
 function openDlMenu(){closePops();$('#stDlMenu').classList.add('open');$('#stDlMore').setAttribute('aria-expanded','true');$('#stDlMenu button').focus();}
 function closeDlMenu(){$('#stDlMenu').classList.remove('open');$('#stDlMore').setAttribute('aria-expanded','false');}
 $('#stDlMonth').addEventListener('click',()=>download('pdf',monthAll(),sv.ym));
 $('#stDlMore').addEventListener('click',()=>$('#stDlMenu').classList.contains('open')?closeDlMenu():openDlMenu());
 $('#stDlMenu').addEventListener('click',e=>{const b=e.target.closest('[data-month]');if(!b)return;closeDlMenu();$('#stDlMore').focus();download(b.dataset.month,monthAll(),sv.ym);});
 
-// Strelice gore i dolje u izborniku Preuzmi mjesec
+// Up and down arrows in the Preuzmi mjesec menu
 $('#stDlMenu').addEventListener('keydown',e=>{
   if(!['ArrowDown','ArrowUp'].includes(e.key))return;e.preventDefault();e.stopPropagation();
   const bs=[...$('#stDlMenu').querySelectorAll('button')],i=bs.indexOf(document.activeElement);
   bs[(i+(e.key==='ArrowDown'?1:-1)+bs.length)%bs.length].focus();
 });
 
-/* ---- Tablica: odabir, pregled, preuzimanje ---- */
+/* ---- Table: selection, preview, download ---- */
 $('#stList').addEventListener('change',e=>{
   if(e.target.id==='stAll'){const ds=monthAll();if(e.target.checked)ds.forEach(d=>sv.picked.add(d));else sv.picked.clear();rerender();return;}
   const d=e.target.dataset.d;if(!d)return;
@@ -312,7 +316,7 @@ $('#stList').addEventListener('keydown',e=>{
 $('#stSelBar').addEventListener('click',e=>{const b=e.target.closest('[data-sel]');if(b)download(b.dataset.sel,[...sv.picked]);});
 $('#stSelClear').addEventListener('click',()=>{sv.picked.clear();rerender();});
 
-/* ---- Zatvaranje skočnih elemenata i tipkovnica ---- */
+/* ---- Closing popups and keyboard ---- */
 function closePops(){closePick();closeMonths();closeDlMenu();}
 document.addEventListener('click',e=>{
   if(curView!=='stmt')return;
@@ -322,7 +326,7 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('keydown',e=>{
   if(curView!=='stmt')return;
-  // Strelice gore i dolje u pregledu izvoda mijenjaju prikazani izvod
+  // Up and down arrows in the statement preview change the shown statement
   if(sv.sel&&(e.key==='ArrowDown'||e.key==='ArrowUp')&&e.target.closest&&e.target.closest('#stAside')){
     e.preventDefault();const n=stepRow(sv.sel,e.key==='ArrowDown'?1:-1);if(n)openPreview(n.dataset.d,false);return;
   }
@@ -333,5 +337,5 @@ document.addEventListener('keydown',e=>{
 });
 document.addEventListener('subjectchange',e=>{state.subj=e.detail;state.n=loadN(state.subj);shellSet('stmtAcc','');sv.sel=null;sv.picked.clear();$('#stAside').classList.remove('open');if(curView==='stmt'){history.replaceState(null,'','#/izvodi');readState();saveState();render();}});
 subscribe(ev=>{if(ev.type==='external'&&curView==='stmt')render();});
-// Prikaz rute #/izvodi (poziva router.js, i kad se promijene parametri u adresi)
+// Route #/izvodi (called by router.js, also when the address parameters change)
 export function showStmtView(){readState();sv.picked.clear();sv.sel=null;saveState();render();}

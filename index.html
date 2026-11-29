@@ -5,7 +5,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Partner banka – Računi i promet (redizajn 2027)</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.53.0/dist/tabler-icons.min.css">
 <link rel="stylesheet" href="styles.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
@@ -13,6 +13,7 @@
 </head>
 <body data-page="promet" data-search="Traži promet, primatelja ili akciju…" data-density="comfortable">
 <div class="app">
+<a class="skip-link" href="#sadrzaj" id="skipLink">Preskoči na sadržaj</a>
 <nav class="rail" id="rail" aria-label="Glavna navigacija"></nav>
 <div>
   <header class="top" id="top"></header>
@@ -121,12 +122,12 @@
           </section>
           <section class="card panel pay-card np-payee" aria-labelledby="npPayeeH">
             <h2 id="npPayeeH">Primatelj</h2>
-            <label class="fld"><span class="flab">IBAN/račun</span><input id="np_iban" data-k="iban" autocomplete="off" aria-describedby="np_iban_e" list="cpList" spellcheck="false" placeholder="HR12 3456 7890 1234 5678 9"><span class="ferr" id="np_iban_e"></span></label>
+            <label class="fld"><span class="flab"><span><span data-term="IBAN">IBAN</span>/račun</span></span><input id="np_iban" data-k="iban" autocomplete="off" aria-describedby="np_iban_e" list="cpList" spellcheck="false" placeholder="HR12 3456 7890 1234 5678 9"><span class="ferr" id="np_iban_e"></span></label>
             <div class="vop" id="npVop" aria-live="polite"></div>
             <label class="fld"><span class="flab">Naziv</span><input id="np_name" data-k="name" autocomplete="off" aria-describedby="np_name_e" list="cpNames" maxlength="70"><span class="ferr" id="np_name_e"></span></label>
             <label class="fld"><span class="flab">Adresa</span><input id="np_addr" data-k="addr" autocomplete="off" aria-describedby="np_addr_e" maxlength="70"><span class="ferr" id="np_addr_e"></span></label>
             <div class="np-row np-row-2"><label class="fld"><span class="flab">Grad</span><input id="np_city" data-k="city" autocomplete="off" aria-describedby="np_city_e" maxlength="35"><span class="ferr" id="np_city_e"></span></label><label class="fld"><span class="flab">Država</span><select id="np_ctry" data-k="ctry" aria-describedby="np_ctry_e"></select><span class="ferr" id="np_ctry_e"></span></label></div>
-            <div class="np-row np-row-2"><label class="fld"><span class="flab">SWIFT/BIC</span><input id="np_bic" data-k="bic" autocomplete="off" aria-describedby="np_bic_e" spellcheck="false" maxlength="11"><span class="ferr" id="np_bic_e"></span></label><label class="fld"><span class="flab">Banka primatelja</span><input id="np_bank" data-k="bank" autocomplete="off" aria-describedby="np_bank_e" maxlength="70"><span class="ferr" id="np_bank_e"></span></label></div>
+            <div class="np-row np-row-2"><label class="fld"><span class="flab"><span data-term="SWIFT/BIC">SWIFT/BIC</span></span><input id="np_bic" data-k="bic" autocomplete="off" aria-describedby="np_bic_e" spellcheck="false" maxlength="11"><span class="ferr" id="np_bic_e"></span></label><label class="fld"><span class="flab">Banka primatelja</span><input id="np_bank" data-k="bank" autocomplete="off" aria-describedby="np_bank_e" maxlength="70"><span class="ferr" id="np_bank_e"></span></label></div>
             <div class="np-row"><label class="fld np-model"><span class="flab">Model</span><select id="np_cmodel" data-k="cmodel" aria-describedby="np_cmodel_e"></select><span class="ferr" id="np_cmodel_e"></span></label><label class="fld"><span class="flab">Poziv na broj odobrenja</span><input id="np_cref" data-k="cref" autocomplete="off" aria-describedby="np_cref_e" maxlength="22"><span class="ferr" id="np_cref_e"></span></label></div>
             <div class="np-row np-row-amt"><label class="fld"><span class="flab">Iznos</span><input id="np_amt" data-k="amt" autocomplete="off" aria-describedby="np_amt_e" class="amtin" inputmode="decimal" placeholder="0,00"><span class="ferr" id="np_amt_e"></span></label><label class="fld np-cur"><span class="flab">Valuta</span><select id="np_cur" data-k="cur" aria-describedby="np_cur_e"><option>EUR</option><option>USD</option><option>GBP</option><option>CZK</option><option>BAM</option><option>CHF</option></select><span class="ferr" id="np_cur_e"></span></label></div>
             <label class="fld"><span class="flab">Opis plaćanja<span class="cnt" id="np_desc_c" aria-hidden="true"></span></span><input id="np_desc" data-k="desc" autocomplete="off" aria-describedby="np_desc_e" maxlength="140"><span class="ferr" id="np_desc_e"></span></label>
@@ -183,7 +184,7 @@
   </div>
   <div class="content" id="stmtView" hidden>
     <div class="head st-top">
-      <div class="st-title"><h1>Izvodi</h1><p class="lead">Dnevni izvodi za dane s prometom na računu. Izvod sadrži samo izvršene stavke.</p></div>
+      <div class="st-title"><h1>Izvodi</h1><p class="lead">Dnevni izvodi za dane kad je na računu bilo prometa. Izvod sadrži samo izvršene transakcije.</p></div>
       <div class="st-ctl">
         <span class="pickwrap">
           <button class="btn" id="stPick" aria-haspopup="listbox" aria-expanded="false">Račun: <b></b><i class="ti ti-chevron-down" aria-hidden="true"></i></button>
@@ -204,7 +205,7 @@
         <button type="button" class="btn primary" id="stDlMonth"><i class="ti ti-download" aria-hidden="true"></i>Preuzmi mjesec</button><button type="button" class="btn primary split-tg" id="stDlMore" aria-haspopup="menu" aria-expanded="false" aria-label="Format preuzimanja mjeseca"><i class="ti ti-chevron-down" aria-hidden="true"></i></button>
         <div class="card dlmenu" id="stDlMenu" role="menu">
           <button type="button" role="menuitem" data-month="pdf"><i class="ti ti-file-type-pdf" aria-hidden="true"></i><span><b>PDF (jedan dokument)</b><span class="sub">Svaki dnevni izvod na novoj stranici</span></span></button>
-          <button type="button" role="menuitem" data-month="camt"><i class="ti ti-file-code" aria-hidden="true"></i><span><b>CAMT.053 (jedna datoteka)</b><span class="sub">Jedan Stmt po dnevnom izvodu</span></span></button>
+          <button type="button" role="menuitem" data-month="camt"><i class="ti ti-file-code" aria-hidden="true"></i><span><b><span data-term="CAMT.053">CAMT.053</span> (jedna datoteka)</b><span class="sub">Jedan Stmt po dnevnom izvodu</span></span></button>
         </div>
       </div>
     </div>
@@ -222,7 +223,7 @@
   </div>
   <div class="content" id="ordView" hidden>
     <div class="head st-top ord-head">
-      <div class="st-title"><h1 id="ordTitle" tabindex="-1">Pregled naloga</h1><p class="lead">Nalozi koje ste zadali, svih statusa. Nepotpisane naloge označite i potpišite; klik na nalog prikazuje njegove detalje.</p></div>
+      <div class="st-title"><h1 id="ordTitle" tabindex="-1">Pregled naloga</h1><p class="lead">Svi nalozi koje ste zadali. Označite nepotpisane naloge i potpišite ih. Kliknite nalog da vidite detalje.</p></div>
       <div class="st-ctl ord-acc"><span id="ordPickSlot" hidden></span></div>
     </div>
     <main id="ordMain">
@@ -244,7 +245,7 @@
   </div>
   <div class="content" id="impView" hidden>
     <div class="head imp-head">
-      <div class="st-title"><h1 id="impTitle" tabindex="-1">Nalozi iz datoteke</h1><p class="lead">Uvoz platnih naloga iz datoteke pain.001.001.09 (HR shema): provjera, potpis i izvršenje.</p></div>
+      <div class="st-title"><h1 id="impTitle" tabindex="-1">Nalozi iz datoteke</h1><p class="lead">Učitajte datoteku s nalozima (<span data-term="pain.001">pain.001</span>). Provjerite naloge, potpišite ih i pošaljite banci.</p></div>
       <button type="button" class="btn" id="impSample"><i class="ti ti-file-code" aria-hidden="true"></i>Generator testne datoteke</button>
     </div>
     <main id="impMain">
@@ -273,7 +274,7 @@
     <form id="impStep3" hidden novalidate>
       <div class="stinfo" id="impSignSum"></div>
       <div class="chal"><span class="sub">Challenge – upišite u token ili mToken</span><b id="impChal"></b></div>
-      <label class="fld">Odgovor tokena (response)<input id="impResp" inputmode="numeric" maxlength="8" autocomplete="one-time-code" placeholder="8 znamenki"></label>
+      <label class="fld">Odgovor tokena (response)<input id="impResp" inputmode="numeric" autocomplete="one-time-code" placeholder="8 znamenki"></label>
       <button type="button" class="linkbtn" id="impMock">Popuni mock odgovor</button>
       <div class="err" id="impErr3" role="alert"></div>
       <div class="dlg-actions"><button type="button" class="btn" id="impBack3">Natrag</button><button type="submit" class="btn primary"><i class="ti ti-signature" aria-hidden="true"></i>Potpiši</button></div>
@@ -296,7 +297,7 @@
   </div>
   <div class="content" id="fxView" hidden>
     <div class="head st-top">
-      <div class="st-title"><h1 id="fxTitle" tabindex="-1">Mjenjačnica</h1><p class="lead">Konverzija između EUR računa i njegovih deviznih podračuna po tečajnoj listi banke.</p></div>
+      <div class="st-title"><h1 id="fxTitle" tabindex="-1">Mjenjačnica</h1><p class="lead">Zamijenite novac između računa u eurima i deviznih podračuna istog računa. Vrijedi tečajna lista banke.</p></div>
       <div class="st-ctl" id="fxCtl">
         <span class="pickwrap">
           <button class="btn" id="fxPick" aria-haspopup="listbox" aria-expanded="false">Račun: <b></b><i class="ti ti-chevron-down" aria-hidden="true"></i></button>
@@ -336,7 +337,7 @@
         <div id="fxHist"></div>
       </section>
     </main>
-    <div class="fx-aside">
+    <div class="fx-aside" role="complementary" aria-label="Tečajna lista i devizni podračuni">
       <section class="card panel" aria-labelledby="fxRatesH">
         <h3 id="fxRatesH">Tečajna lista</h3>
         <p class="fx-list-lbl" id="fxListLbl"></p>
@@ -373,9 +374,30 @@
       <div class="dev-doc sg-body" id="sgBody"></div>
     </main>
   </div>
+  <div class="content one-col" id="a11yView" hidden>
+    <div class="head st-top"><div class="st-title"><h1 tabindex="-1">Izjava o pristupačnosti</h1><p class="lead">Koliko je internetsko bankarstvo pristupačno, što još ne radi i kako nam možete prijaviti problem.</p></div></div>
+    <main class="a11y-main" id="a11yBody"></main>
+  </div>
+  <div class="content one-col dev-view" id="devA11yView" hidden>
+    <div class="head st-top"><div class="st-title"><h1 tabindex="-1">Pristupačnost <span class="badge b-neu">Dev</span></h1><p class="lead">Automatska provjera alatom axe-core (WCAG 2.2, razine A i AA). Ne zamjenjuje ručnu provjeru tipkovnicom i čitačem ekrana.</p></div></div>
+    <main>
+      <section class="card panel" aria-labelledby="axCtlH">
+        <h2 id="axCtlH">Provjera</h2>
+        <div class="ax-ctl">
+          <label class="fld"><span class="flab">Ekran</span><select id="axRoute"></select></label>
+          <label class="switch"><input type="checkbox" id="axThemes" checked><span class="sw" aria-hidden="true"></span>Svijetla i tamna tema</label>
+          <button type="button" class="btn" id="axRun"><i class="ti ti-player-play" aria-hidden="true"></i>Provjeri ekran</button>
+          <button type="button" class="btn primary" id="axAll"><i class="ti ti-list-check" aria-hidden="true"></i>Provjeri sve ekrane</button>
+          <button type="button" class="btn" id="axDl" disabled><i class="ti ti-download" aria-hidden="true"></i>Preuzmi nalaze (JSON)</button>
+        </div>
+        <p class="sub ax-status" id="axStatus" role="status" aria-live="polite"></p>
+      </section>
+      <div id="axOut"></div>
+    </main>
+  </div>
   <div class="content one-col" id="raView" hidden>
     <div class="head ra-head">
-      <div class="st-title"><h1 id="raTitle" tabindex="-1">Administracija zahtjeva <span class="badge b-sched">Demo</span></h1><p class="lead">Simulacija bankovnog sučelja: banka ovdje upravlja vrstama zahtjeva koje korisnici vide na ekranu Zahtjevi. Izmjene se odmah vide kod korisnika.</p></div>
+      <div class="st-title"><h1 id="raTitle" tabindex="-1">Administracija zahtjeva <span class="badge b-sched">Demo</span></h1><p class="lead">Simulacija sučelja banke. Ovdje banka uređuje vrste zahtjeva koje korisnici vide na ekranu Zahtjevi. Izmjene se odmah vide.</p></div>
       <button type="button" class="btn primary" id="raNew"><i class="ti ti-plus" aria-hidden="true"></i>Nova vrsta zahtjeva</button>
     </div>
     <main id="raMain">
@@ -391,7 +413,7 @@
     </main>
   </div>
   <div class="content" id="reqView" hidden>
-    <div class="head"><div class="st-title"><h1 id="reqTitle" tabindex="-1">Zahtjevi</h1><p class="lead">Zahtjevi prema banci. Odaberite vrstu zahtjeva, upišite poruku i potpišite je; zahtjev se šalje tek nakon potpisa.</p></div></div>
+    <div class="head"><div class="st-title"><h1 id="reqTitle" tabindex="-1">Zahtjevi</h1><p class="lead">Pošaljite zahtjev banci. Odaberite vrstu zahtjeva, upišite poruku i potpišite je. Zahtjev se šalje tek nakon potpisa.</p></div></div>
     <main id="reqMain">
       <section class="card panel req-new" aria-labelledby="reqNewH">
         <h2 id="reqNewH">Novi zahtjev</h2>
@@ -437,7 +459,7 @@
   </div>
   <div class="content" id="tplListView" hidden>
     <div class="head tp-head">
-      <div class="st-title"><h1>Predlošci</h1><p class="lead">Spremljeni primatelji i podaci naloga za brže plaćanje.</p></div>
+      <div class="st-title"><h1>Predlošci</h1><p class="lead">Spremljeni primatelji i podaci naloga. S predloškom brže zadajete plaćanje.</p></div>
       <label class="filter tp-filter"><i class="ti ti-filter" aria-hidden="true"></i><input id="tpQ" placeholder="Naziv, primatelj, IBAN ili opis" aria-label="Filtriraj predloške" autocomplete="off"></label>
       <button type="button" class="btn primary" id="tpNew" aria-describedby="tpLimit"><i class="ti ti-plus" aria-hidden="true"></i>Novi predložak</button>
       <span class="sub tp-limit" id="tpLimit"></span>
@@ -474,7 +496,7 @@
     <h3 id="stmtTitle">Preuzmi izvod</h3>
     <div class="stinfo" id="stmtInfo"></div>
     <label class="opt"><input type="radio" name="fmt" value="pdf" checked><span><b>PDF izvod</b><span class="sub">Za ispis i arhivu. Svaki račun počinje na novoj stranici.</span></span></label>
-    <label class="opt"><input type="radio" name="fmt" value="camt"><span><b>CAMT.053 (XML)</b><span class="sub">ISO 20022 · camt.053.001.08 · za uvoz u knjigovodstvene programe</span></span></label>
+    <label class="opt"><input type="radio" name="fmt" value="camt"><span><b><span data-term="CAMT.053">CAMT.053</span> (XML)</b><span class="sub">ISO 20022 · camt.053.001.08 · za uvoz u knjigovodstvene programe</span></span></label>
     <div class="err" id="stmtErr" role="alert"></div>
     <div class="dlg-actions"><button type="button" class="btn" id="stmtCancel">Odustani</button><button type="submit" class="btn primary" id="stmtGo"><i class="ti ti-download" aria-hidden="true"></i>Preuzmi</button></div>
   </form>
@@ -498,8 +520,10 @@
         <label class="fld">Iznos<input id="pAmt" class="amtin" inputmode="decimal" placeholder="0,00" autocomplete="off"></label>
         <label class="fld">Valuta<select id="pCur"><option>EUR</option><option>USD</option><option>GBP</option><option>CZK</option><option>BAM</option></select></label>
         <div class="feeline" id="pFee" aria-live="polite"></div>
-        <label class="fld full">IBAN primatelja<input id="pIban" list="cpList" placeholder="HR12 3456 7890 1234 5678 9" autocomplete="off" spellcheck="false"></label>
+        <label class="fld full"><span><span data-term="IBAN">IBAN</span> primatelja</span><input id="pIban" list="cpList" placeholder="HR12 3456 7890 1234 5678 9" autocomplete="off" spellcheck="false"></label>
         <label class="fld full">Ime primatelja<input id="pName" list="cpNames" autocomplete="off"></label>
+        <label class="fld">Ulica<input id="pStreet" autocomplete="off" maxlength="70"></label>
+        <label class="fld">Kućni broj<input id="pBno" autocomplete="off" maxlength="16"></label>
         <label class="fld">Grad<input id="pCity" autocomplete="off"></label>
         <label class="fld">Država<select id="pCountry"><option value="HR">Hrvatska</option><option value="SI">Slovenija</option><option value="AT">Austrija</option><option value="DE">Njemačka</option><option value="IT">Italija</option><option value="BA">Bosna i Hercegovina</option><option value="RS">Srbija</option><option value="HU">Mađarska</option></select></label>
         <div class="vop" id="pVop" aria-live="polite"></div>
@@ -514,7 +538,7 @@
       <ul class="solist" id="sList" aria-label="Nalozi za potpis"></ul>
       <div class="stot" id="sTot" aria-live="polite"></div>
       <div class="chal"><span class="sub">Challenge – upišite u token ili mToken</span><b id="sChal"></b></div>
-      <label class="fld">Odgovor tokena (response)<input id="sResp" inputmode="numeric" maxlength="8" autocomplete="one-time-code" placeholder="8 znamenki"></label>
+      <label class="fld">Odgovor tokena (response)<input id="sResp" inputmode="numeric" autocomplete="one-time-code" placeholder="8 znamenki"></label>
       <button type="button" class="linkbtn" id="sMock">Popuni mock odgovor</button>
       <div class="err" id="sErr" role="alert"></div>
       <div class="dlg-actions"><button type="button" class="btn" id="sBack">Natrag</button><button type="submit" class="btn primary" id="sGo"><i class="ti ti-signature" aria-hidden="true"></i><span>Potpiši</span></button></div>
@@ -575,7 +599,7 @@
     <h3 id="revokeTitle">Opozvati nalog u najavi?</h3>
     <div class="stinfo" id="revokeSum"></div>
     <div class="chal"><span class="sub">Challenge – upišite u token ili mToken</span><b id="revokeChal"></b></div>
-    <label class="fld">Odgovor tokena (response)<input id="revokeResp" inputmode="numeric" maxlength="8" autocomplete="one-time-code" placeholder="8 znamenki"></label>
+    <label class="fld">Odgovor tokena (response)<input id="revokeResp" inputmode="numeric" autocomplete="one-time-code" placeholder="8 znamenki"></label>
     <button type="button" class="linkbtn" id="revokeMock">Popuni mock odgovor</button>
     <div class="err" id="revokeErr" role="alert"></div>
     <div class="dlg-actions"><button type="button" class="btn" id="revokeNo">Odustani</button><button type="submit" class="btn primary"><i class="ti ti-ban" aria-hidden="true"></i>Opozovi nalog</button></div>
@@ -605,7 +629,7 @@
       <h3 id="fxDlgTitle">Potpis konverzije</h3>
       <div class="stinfo" id="fxSignSum"></div>
       <div class="chal"><span class="sub">Challenge – upišite u token ili mToken</span><b id="fxChal"></b></div>
-      <label class="fld">Odgovor tokena (response)<input id="fxResp" inputmode="numeric" maxlength="8" autocomplete="one-time-code" placeholder="8 znamenki"></label>
+      <label class="fld">Odgovor tokena (response)<input id="fxResp" inputmode="numeric" autocomplete="one-time-code" placeholder="8 znamenki"></label>
       <button type="button" class="linkbtn" id="fxMock">Popuni mock odgovor</button>
       <div class="err" id="fxSignErr" role="alert"></div>
       <div class="dlg-actions"><button type="button" class="btn" id="fxBack">Natrag</button><button type="submit" class="btn primary"><i class="ti ti-signature" aria-hidden="true"></i>Potpiši</button></div>
@@ -625,14 +649,14 @@
     <div class="dlg-actions"><button type="button" class="btn" id="sgDlgClose">Zatvori</button></div>
   </div>
 </div>
-<template id="sgChalTpl"><div class="chal"><span class="sub">Challenge – upišite u token ili mToken</span><b data-sg-chal></b></div><label class="fld">Odgovor tokena (response)<input data-sg-resp inputmode="numeric" maxlength="8" autocomplete="off" placeholder="8 znamenki"></label><button type="button" class="linkbtn" data-sg-mock>Popuni mock odgovor</button><div class="err" role="alert" data-sg-err></div><div class="dlg-actions"><button type="button" class="btn primary" data-sg-sign><i class="ti ti-signature" aria-hidden="true"></i>Potpiši (demo)</button></div></template>
+<template id="sgChalTpl"><div class="chal"><span class="sub">Challenge – upišite u token ili mToken</span><b data-sg-chal></b></div><label class="fld">Odgovor tokena (response)<input data-sg-resp inputmode="numeric" autocomplete="one-time-code" placeholder="8 znamenki"></label><button type="button" class="linkbtn" data-sg-mock>Popuni mock odgovor</button><div class="err" role="alert" data-sg-err></div><div class="dlg-actions"><button type="button" class="btn primary" data-sg-sign><i class="ti ti-signature" aria-hidden="true"></i>Potpiši (demo)</button></div></template>
 <div class="overlay" id="reqDlg">
   <div class="card dlg" role="dialog" aria-modal="true" aria-labelledby="reqDlgTitle" style="width:min(560px,94vw)">
     <form id="reqSign" novalidate>
       <h3 id="reqDlgTitle">Potpis zahtjeva</h3>
       <div class="stinfo" id="reqSignSum"></div>
       <div class="chal"><span class="sub">Challenge – upišite u token ili mToken</span><b id="reqChal"></b></div>
-      <label class="fld">Odgovor tokena (response)<input id="reqResp" inputmode="numeric" maxlength="8" autocomplete="one-time-code" placeholder="8 znamenki"></label>
+      <label class="fld">Odgovor tokena (response)<input id="reqResp" inputmode="numeric" autocomplete="one-time-code" placeholder="8 znamenki"></label>
       <button type="button" class="linkbtn" id="reqMock">Popuni mock odgovor</button>
       <div class="err" id="reqErr" role="alert"></div>
       <div class="dlg-actions"><button type="button" class="btn" id="reqBack">Natrag</button><button type="submit" class="btn primary"><i class="ti ti-signature" aria-hidden="true"></i>Potpiši i pošalji</button></div>
@@ -663,12 +687,13 @@
           <b>Povucite uplatnicu ovdje</b>
           <span class="sub">ili</span>
           <span class="btn" aria-hidden="true"><i class="ti ti-folder-open" aria-hidden="true"></i>Odaberi datoteku</span>
-          <span class="sub" id="slipDropHint">PNG, JPG ili PDF s 2D barkodom HUB-3 (PDF417). Enter ili razmak otvara odabir datoteke.</span>
+          <span class="sub" id="slipDropHint">PNG, JPG ili PDF s 2D barkodom <span data-term="HUB-3">HUB-3</span> (PDF417). Enter ili razmak otvara odabir datoteke.</span>
         </div>
         <input type="file" id="slipFile" accept="image/png,image/jpeg,application/pdf,.png,.jpg,.jpeg,.pdf" hidden>
         <div class="sub" id="slipFileMsg" role="status" aria-live="polite" style="white-space:normal;min-height:18px"></div>
       </div>
       <div class="err" id="slipErr1" role="alert"></div>
+      <p class="slip-manual">Nemate uplatnicu pri ruci ili se kod ne može pročitati? <button type="button" class="linkbtn" id="slipManual">Unesi ručno</button></p>
       <div class="dlg-actions"><button type="button" class="btn" id="slipCancel1">Odustani</button></div>
     </div>
     <form id="slipStep2" hidden novalidate>
@@ -686,7 +711,7 @@
         </div>
         <div class="hub-r">
           <div class="hubrow"><label class="fld hub-ccy"><span class="flab">Valuta</span><input id="sl_ccy" data-k="ccy" autocomplete="off" spellcheck="false" aria-describedby="sl_ccy_e"><span class="ferr" id="sl_ccy_e"></span></label><label class="fld"><span class="flab">Iznos</span><input id="sl_amt" data-k="amt" autocomplete="off" spellcheck="false" aria-describedby="sl_amt_e" class="amtin" inputmode="decimal" placeholder="0,00"><span class="ferr" id="sl_amt_e"></span></label></div>
-          <label class="fld"><span class="flab">IBAN primatelja</span><input id="sl_iban" data-k="iban" autocomplete="off" spellcheck="false" aria-describedby="sl_iban_e"><span class="ferr" id="sl_iban_e"></span></label>
+          <label class="fld"><span class="flab"><span><span data-term="IBAN">IBAN</span> primatelja</span></span><input id="sl_iban" data-k="iban" autocomplete="off" spellcheck="false" aria-describedby="sl_iban_e"><span class="ferr" id="sl_iban_e"></span></label>
           <div class="hubrow"><label class="fld hub-model"><span class="flab">Model</span><input id="sl_model" data-k="model" autocomplete="off" spellcheck="false" aria-describedby="sl_model_e"><span class="ferr" id="sl_model_e"></span></label><label class="fld"><span class="flab">Poziv na broj primatelja</span><input id="sl_ref" data-k="ref" autocomplete="off" spellcheck="false" aria-describedby="sl_ref_e"><span class="ferr" id="sl_ref_e"></span></label></div>
           <div class="hubrow"><label class="fld hub-purp"><span class="flab">Šifra namjene</span><input id="sl_purp" data-k="purp" autocomplete="off" spellcheck="false" aria-describedby="sl_purp_e"><span class="ferr" id="sl_purp_e"></span></label><span></span></div>
           <label class="fld"><span class="flab">Opis plaćanja</span><input id="sl_desc" data-k="desc" autocomplete="off" spellcheck="false" aria-describedby="sl_desc_e"><span class="ferr" id="sl_desc_e"></span></label>
@@ -701,7 +726,7 @@
       <div class="stinfo" id="slipSignSum"></div>
       <label class="so-ack" id="slipAckWrap" hidden><input type="checkbox" id="slipAck">Razumijem rizik i želim potpisati unatoč neusklađenom nazivu primatelja</label>
       <div class="chal"><span class="sub">Challenge – upišite u token ili mToken</span><b id="slipChal"></b></div>
-      <label class="fld">Odgovor tokena (response)<input id="slipResp" inputmode="numeric" maxlength="8" autocomplete="one-time-code" placeholder="8 znamenki"></label>
+      <label class="fld">Odgovor tokena (response)<input id="slipResp" inputmode="numeric" autocomplete="one-time-code" placeholder="8 znamenki"></label>
       <button type="button" class="linkbtn" id="slipMock">Popuni mock odgovor</button>
       <div class="err" id="slipErr3" role="alert"></div>
       <div class="dlg-actions"><button type="button" class="btn" id="slipBack3">Natrag</button><button type="submit" class="btn primary"><i class="ti ti-signature" aria-hidden="true"></i>Potpiši</button></div>
@@ -762,7 +787,9 @@
   </div>
 </div>
 <datalist id="cpList"></datalist><datalist id="cpNames"></datalist><datalist id="purpList"></datalist><datalist id="catList"></datalist>
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+<div class="vh" id="srLive" aria-live="polite" aria-atomic="true"></div>
+<div class="vh" id="srAlert" role="alert" aria-atomic="true"></div>
 
 <script type="module" src="js/main-index.js"></script>
 </body>

@@ -22,11 +22,12 @@ export function devLib(k){
   });
   return libP[k];
 }
-// Code highlighting theme follows the app theme (both stylesheets are loaded, one is disabled)
+// Code highlighting theme follows the app theme. Both stylesheets stay loaded and the inactive one gets media="not all"
+// (the disabled property is unreliable on a <link> whose sheet has not loaded yet, and then the dark colours land on the light theme)
 function hljsTheme(){
   Object.entries(HLJS_CSS).forEach(([k,href])=>{if(!document.getElementById('hljs-'+k)){const l=document.createElement('link');l.rel='stylesheet';l.href=href;l.id='hljs-'+k;document.head.appendChild(l);}});
   const dark=document.documentElement.dataset.theme==='dark';
-  $('#hljs-light').disabled=dark;$('#hljs-dark').disabled=!dark;
+  $('#hljs-light').media=dark?'not all':'all';$('#hljs-dark').media=dark?'all':'not all';
 }
 new MutationObserver(()=>{if(document.getElementById('hljs-light'))hljsTheme();}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 // Highlights code blocks inside el when highlight.js is available (failures leave plain monospace code)
@@ -66,8 +67,10 @@ async function openDoc(path){
     <div class="dev-doc-acts"><button type="button" class="btn" id="ddCopy"><i class="ti ti-copy" aria-hidden="true"></i>Kopiraj Markdown</button><a class="btn" href="${encodeURI(path)}" target="_blank" rel="noopener"><i class="ti ti-external-link" aria-hidden="true"></i>Otvori izvornu datoteku</a></div></div>
     <div class="dev-doc-grid"><nav class="dev-toc" id="ddToc" aria-label="Sadržaj datoteke"></nav><div class="md-body" id="ddBody">${html}</div></div>`;
   const body=$('#ddBody'),used={};
+  // One h1 per screen: Markdown headings are shifted down one level (# → h2, ## → h3 …)
+  [...body.querySelectorAll('h6,h5,h4,h3,h2,h1')].forEach(h=>{const n=Math.min(6,+h.tagName[1]+1),x=document.createElement('h'+n);x.innerHTML=h.innerHTML;h.replaceWith(x);});
   // Heading ids for the table of contents; in-page links scroll instead of changing the route
-  body.querySelectorAll('h1,h2,h3,h4').forEach(h=>{let id='md-'+slug(h.textContent);if(used[id])id+='-'+(++used[id]);else used[id]=1;h.id=id;h.tabIndex=-1;});
+  body.querySelectorAll('h2,h3,h4,h5').forEach(h=>{let id='md-'+slug(h.textContent);if(used[id])id+='-'+(++used[id]);else used[id]=1;h.id=id;h.tabIndex=-1;});
   body.querySelectorAll('a[href]').forEach(a=>{
     const href=a.getAttribute('href');
     if(href.startsWith('#'))a.dataset.slug='md-'+slug(decodeURIComponent(href.slice(1)));
@@ -75,8 +78,8 @@ async function openDoc(path){
     else if(/\.md(#.*)?$/i.test(href))a.setAttribute('href',`${DOCS_HASH}/${encodeURI(resolvePath(path,href.replace(/#.*$/,'')))}`);
     else a.setAttribute('href',encodeURI(resolvePath(path,href)));
   });
-  const hs=[...body.querySelectorAll('h2,h3')];
-  $('#ddToc').innerHTML=hs.length?`<div class="dev-toc-h">Sadržaj</div><ul>${hs.map(h=>`<li class="${h.tagName==='H3'?'l3':''}"><button type="button" class="linkbtn" data-slug="${h.id}">${esc(h.textContent)}</button></li>`).join('')}</ul>`:'';
+  const hs=[...body.querySelectorAll('h3,h4')];
+  $('#ddToc').innerHTML=hs.length?`<div class="dev-toc-h">Sadržaj</div><ul>${hs.map(h=>`<li class="${h.tagName==='H4'?'l3':''}"><button type="button" class="linkbtn" data-slug="${h.id}">${esc(h.textContent)}</button></li>`).join('')}</ul>`:'';
   $('#ddToc').hidden=!hs.length;
   highlightIn(body);
 }

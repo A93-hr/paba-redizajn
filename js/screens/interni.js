@@ -1,4 +1,4 @@
-/* ---------- Interni nalozi: uplata na štednju ili kredit i prijenos između vlastitih računa ---------- */
+/* ---------- Internal orders: payment to savings or a loan, and transfers between own accounts ---------- */
 import {parseAmt} from '../core/nalog.js';
 import {acc,addOrder,depositOnly,nextOrderNo,nextTxId,partija,payAccounts,state,updateAccount,visible} from '../core/store.js';
 import {$,TODAY,USER,money,nowHM,nowTs,r2} from '../core/util.js';
@@ -7,12 +7,12 @@ import {renderAccounts} from './promet-racuni.js';
 import {updateRangeLbl} from './promet-razdoblje.js';
 import {focusTx} from './promet.js';
 import {closeModal,esc,openModal,setSeg} from '../ui/common.js';
-// Bez potpisa i naknade, izvršava se odmah; knjiže se odljev s polaznog i priljev na ciljni račun
+// No signature or fee, executed at once; books an outflow on the source and an inflow on the target account
 export const depSel=()=>state.acc!=='all'&&depositOnly(acc(state.acc));
 export const accOpt=a=>`<option value="${a.id}">${esc(a.name)} · ${a.iban} · raspoloživo ${money(a.avail)}</option>`;
 export const intTargets=fromId=>visible().filter(a=>!a.blocked&&a.id!==fromId);
 export let intMode=null,depTo=null;
-// mode 'dep': uplata na odabranu štednju ili kredit; 'tr': prijenos s odabranog računa
+// mode 'dep': payment to the selected savings or loan account; 'tr': transfer from the selected account
 export function openInternal(mode){
   if(mode==='dep'&&!depSel())return;
   const src=payAccounts(),to=mode==='dep'?acc(state.acc):null;
@@ -60,7 +60,7 @@ $('#depForm').addEventListener('submit',e=>{
   state.period='month';state.type='all';state.q='';state.sort=null;$('#q').value='';
   setSeg('#periodSeg','month');setSeg('#typeSeg','all');updateRangeLbl();
   closeModal('depDlg');
-  // U detaljima se otvara stavka odabranog računa: priljev na ciljnom, inače odljev
+  // Details open the item of the selected account: the inflow on the target, otherwise the outflow
   const show=state.acc===to.id?inc:out;
   renderAccounts();select(show.id);focusTx(show.id);
 });

@@ -1,7 +1,7 @@
-/* Novo plaćanje: ruta #/novo-placanje na index.html (sva polja naloga).
-   Ista forma u načinu "predložak" (pf.mode='tpl', rute #/predlosci/...) služi za novi predložak i uređivanje; vidi predlozak-forma.js.
-   Ista stranica kao Računi i promet, pa nalozi odmah ulaze u promet, a potpis koristi zajednički modal (startSign).
-   Rute i napuštanje ekrana su u router.js. */
+/* Novo plaćanje: route #/novo-placanje on index.html (all order fields).
+   The same form in template mode (pf.mode='tpl', routes #/predlosci/...) creates and edits templates; see predlozak-forma.js.
+   Same page as Računi i promet, so orders go straight into promet and signing uses the shared modal (startSign).
+   Routes and leaving the screen are in router.js. */
 import {CATEGORY_CODES,HR_COUNTIES,KNOWN,MODELS,PAY_COUNTRIES,PURPOSE_CODES,SEPA_CC,TPL_MAX,bicOk,fmtIban,ibanOk,oibOk,parseAmt,refOk,tplAll,tplSave} from '../core/nalog.js';
 import {CP,CP_CITY,feeForKind,viaOf} from '../core/seed.js';
 import {TX,acc,addOrder,ibanRaw,isVisible,nextOrderNo,nextTxId,payAccounts,state,updateTx,useTemplate} from '../core/store.js';
@@ -21,8 +21,8 @@ export const NP_ORDER=['dmodel','dref','iban','name','addr','city','ctry','bic',
 export const NP_SEC={upid:'npdUltPayer',upname:'npdUltPayer',ueid:'npdUltPayee',uename:'npdUltPayee',purp:'npdPurp',cat:'npdPurp'};
 export const pf={mode:'order',fromTpl:false,tplId:null,acc:null,extra:[],snap:'',savedId:null,tried:false,pending:null,autoBank:false,pendingTpl:null};
 
-/* ---- Način rada: nalog ili predložak ---- */
-// Predložak nema datuma izvršenja, Hitno ni Instant; umjesto Sažetka naloga je kartica Predložak
+/* ---- Mode: order or template ---- */
+// A template has no execution date, Hitno or Instant; the Predložak card replaces the order summary
 export function npSetMode(mode){
   pf.mode=mode;const tpl=mode==='tpl';
   $('#payView').classList.toggle('tpl-mode',tpl);
@@ -32,12 +32,12 @@ export function npSetMode(mode){
   else $('#payTitle').textContent='Novo plaćanje';
 }
 
-/* ---- Pomoćne provjere ---- */
+/* ---- Helper checks ---- */
 export const isWeekend=d=>{const w=fromIso(d).getDay();return w===0||w===6;};
 export const nextWorkday=d=>{let x=d;while(isWeekend(x))x=addDays(x,1);return x;};
 export const npEl=k=>$('#np_'+k);
 
-/* ---- Inicijalno popunjavanje odabira ---- */
+/* ---- Initial filling of the select lists ---- */
 $('#np_dmodel').innerHTML=$('#np_cmodel').innerHTML=MODELS.map(m=>`<option>${m}</option>`).join('');
 $('#np_ctry').innerHTML=Object.entries(PAY_COUNTRIES).map(([c,n])=>`<option value="${c}">${n} (${c})</option>`).join('');
 $('#purpList').innerHTML=Object.entries(PURPOSE_CODES).map(([c,n])=>`<option value="${c}">${c} · ${n}</option>`).join('');
@@ -59,7 +59,7 @@ export function ownerExtra(a){
   const O=ownerOf(a);
   return[['Kućni broj platitelja',O.no],['Poštanski broj platitelja',O.zip],['Županija platitelja',O.county]].filter(x=>x[1]).map(([type,value])=>({type,value:String(value)}));
 }
-// Vrsta plaćanja iz IBAN-a, valute i načina izvršenja
+// Payment type from IBAN, currency and execution mode
 export function payKind(d){
   const cc=ibanCc(d),hr=cc==='HR',fx=d.cur!=='EUR',sepa=SEPA_CC.has(cc);
   if(fx||!sepa)return{kind:'Devizni',label:'Devizno (non SEPA)',sepa:false,exec:d.urgent?'Hitno':'Standardno',fee:feeForKind('Devizni')};
@@ -68,7 +68,7 @@ export function payKind(d){
   if(hr)return{kind:'Nacionalni',label:'SEPA nacionalno',sepa:true,exec:'Standardno',fee:feeForKind('Nacionalni')};
   return{kind:'SEPA',label:'SEPA prekogranično',sepa:true,exec:'Standardno',fee:feeForKind('SEPA')};
 }
-// Instant: SEPA nalog u eurima (nacionalni ili prekogranični), i s budućim datumom (u najavi)
+// Instant: SEPA order in euro (domestic or cross-border), also with a future date (U najavi)
 export const ibanCc=d=>{const raw=d.iban.replace(/\s/g,'');return /^[A-Z]{2}/.test(raw)?raw.slice(0,2):d.ctry;};
 export const instantAllowed=d=>d.cur==='EUR'&&SEPA_CC.has(ibanCc(d));
 export function npAmounts(d){const n=parseAmt(d.amt);const ok=n>0;return{n:ok?n:0,eur:ok?payEur(n,d.cur):0,fx:d.cur!=='EUR'};}
@@ -85,7 +85,7 @@ export function npValidate(d,forSign){
   if(d.bic&&!bicOk(d.bic))e.bic='SWIFT/BIC ima 8 ili 11 znakova (npr. PAZGHR2X).';
   else if(foreign&&!d.bic)e.bic='Za strani IBAN SWIFT/BIC je obavezan.';
   if(d.cmodel!=='HR99'){if(!d.cref)e.cref='Upišite poziv na broj odobrenja ili odaberite model HR99.';else if(!refOk(d.cref))e.cref='Poziv na broj su znamenke u grupama odvojenim crticom, najviše 22 znaka.';}
-  // Predložak: iznos (zadani) i opis nisu obavezni, nema datuma izvršenja
+  // Template: amount (default) and description are optional, no execution date
   const tpl=pf.mode==='tpl',n=parseAmt(d.amt);
   if(!d.amt){if(!tpl)e.amt='Upišite iznos.';}else if(isNaN(n))e.amt='Iznos nije ispravan broj.';else if(n<=0)e.amt='Iznos mora biti veći od nule.';else if(n>999999999.99)e.amt='Iznos je prevelik.';
   else if(forSign&&a&&r2(am.eur+k.fee)>a.avail)e.amt=`Nedovoljno raspoloživih sredstava za iznos i naknadu (${money(k.fee)}). Raspoloživo: ${money(a.avail)}.`;
@@ -99,7 +99,7 @@ export function npValidate(d,forSign){
   else if(npEl('tplOn').checked){const m=tplNameErr(npEl('tplName').value.trim(),null,true);if(m)e.tplName=m;}
   return e;
 }
-// Naziv predloška: obavezan i jedinstven; replace: isti naziv zamjenjuje postojeći (Spremi kao predložak)
+// Template name: required and unique; replace: the same name replaces the existing one (Spremi kao predložak)
 export function tplNameErr(name,selfId,replace){
   if(!name)return 'Upišite naziv predloška.';
   const all=tplAll(),same=all.find(t=>t.name.toLowerCase()===name.toLowerCase());
@@ -116,14 +116,14 @@ export function npShowErrors(e,d){
   });
 }
 
-/* ---- Osvježavanje prikaza (nakon svake izmjene) ---- */
+/* ---- Refreshing the view (after every change) ---- */
 export function npRefresh(){
-  // Polja dodatnih podataka ovise o državi primatelja i vlasniku računa platitelja
+  // Extra data fields depend on the payee's country and the payer account's owner
   if(pf.xKey!==npEl('ctry').value+'|'+pf.acc)npDrawExtra();
   const a=acc(pf.acc),d0=npData();
-  // Model HR99: poziv na broj je prazan i onemogućen
+  // Model HR99: payment reference is empty and disabled
   [['dmodel','dref'],['cmodel','cref']].forEach(([m,r])=>{const off=npEl(m).value==='HR99';npEl(r).disabled=off;if(off)npEl(r).value='';});
-  // Instant samo za nacionalni EUR nalog s datumom danas; Hitno i Instant se isključuju
+  // Instant only for SEPA orders in euro; Hitno and Instant exclude each other
   const ia=instantAllowed(d0);
   npEl('instant').disabled=!ia;if(!ia)npEl('instant').checked=false;
   const d=npData(),k=payKind(d);
@@ -133,21 +133,21 @@ export function npRefresh(){
   else if(d.date>TODAY)hint.push('Nalog s budućim datumom bit će u najavi do datuma izvršenja.');
   $('#np_exec_hint').textContent=hint.join(' ');
   $('#np_exec_hint').classList.toggle('warn',!!(d.date&&isWeekend(d.date)));
-  // Troškovna opcija: SEPA fiksno SHA
+  // Charges option: fixed SHA for SEPA
   document.querySelectorAll('input[name=np_cost]').forEach(r=>{r.disabled=k.sepa;if(k.sepa)r.checked=r.value==='SHA';});
   const cost=k.sepa?'SHA':d.cost;
   $('#np_cost_desc').textContent={SHA:'Dijeljeni troškovi: svaka strana plaća naknade svoje banke.',OUR:'Sve troškove plaća platitelj.',BEN:'Sve troškove plaća primatelj.'}[cost];
   $('#np_cost_hint').textContent=k.sepa?'Za SEPA plaćanja troškovna opcija je uvijek SHA.':'Za non SEPA plaćanja odaberite tko plaća troškove.';
-  // Platitelj (samo za čitanje)
+  // Payer (read-only)
   if(a){const O=ownerOf(a);$('#npPayer').innerHTML=`<dt>IBAN/račun</dt><dd>${a.iban}</dd><dt>Naziv</dt><dd>${esc(O.name)}</dd><dt>Adresa</dt><dd>${esc([O.street,O.no].filter(Boolean).join(' '))}</dd><dt>Grad i država</dt><dd>${esc(`${O.zip} ${O.city}`)}, ${esc(ctryName(O.country))}</dd><dt>Raspoloživo</dt><dd><b>${money(a.avail)}</b></dd>`;}
   $('#payPick b').textContent=a?a.name:'—';
-  // Brojač opisa
+  // Description counter
   const dl=npEl('desc').value.length;$('#np_desc_c').textContent=`${dl}/140`;$('#np_desc_c').classList.toggle('over',dl>140);
-  // Provjera primatelja (VoP)
+  // Payee verification (VoP)
   const vop=npVop(d),el=$('#npVop');
   el.className='vop'+(vop?' '+vop.cls:'');
   el.innerHTML=vop?`<i class="ti ti-${vop.cls==='ok'?'circle-check':vop.cls==='bad'?'alert-triangle':'info-circle'}" aria-hidden="true" style="font-size:16px"></i><span>${esc(vop.txt)}${vop.sugg?` <button type="button" class="linkbtn" data-sugg="${esc(vop.sugg)}">Koristi točan naziv</button>`:''}</span>`:'';
-  // Sažeci u naslovima sklopivih sekcija
+  // Summaries in the headers of collapsible sections
   const pt=p=>[p.name,p.id].filter(Boolean).join(' · ');
   $('#npdUltPayerH').textContent=pt({name:d.upname,id:d.upid});
   $('#npdUltPayeeH').textContent=pt({name:d.uename,id:d.ueid});
@@ -178,11 +178,11 @@ export function npSummary(d,k,vop){
   $('#pbTo').textContent=d.name?`→ ${d.name}`:'Primatelj nije upisan';
 }
 
-/* ---- Dodatni podaci naloga ---- */
-// Država adrese na koju se podatak odnosi: platitelj je vlasnik računa, primatelj iz polja Država
+/* ---- Extra order data (Dodatni podaci naloga) ---- */
+// Country of the address the field refers to: the payer is the account owner, the payee from the Država field
 const xPayer=type=>/platitelja$/.test(type);
 export function extraCtry(type){return xPayer(type)?((pf.acc&&ownerOf(acc(pf.acc)).country)||'HR'):npEl('ctry').value;}
-// Polje prema tipu: županija u Hrvatskoj je odabir s popisa, poštanski broj u Hrvatskoj i OIB su brojčani
+// Field by type: county in Croatia is a list, Croatian postcode and OIB are numeric
 function xControl(x,i){
   const hr=extraCtry(x.type)==='HR',base=`id="np_x${i}" data-x="${i}" aria-label="${x.type}" aria-describedby="np_x${i}_e"`;
   if(/^Županija/.test(x.type)&&hr)return `<select ${base}><option value="">Odaberite županiju</option>${HR_COUNTIES.map(z=>`<option${z===x.value?' selected':''}>${z}</option>`).join('')}</select>`;
@@ -196,7 +196,7 @@ export function npDrawExtra(){
     :'<tr><td colspan="3" class="sub">Nema dodatnih podataka.</td></tr>';
   $('#npExtraAdd').disabled=!freeTypes().length;
 }
-// Provjera dodatnih podataka (poruke uz polje)
+// Checks of extra order data (messages next to the field)
 export function extraErr(x){
   const hr=extraCtry(x.type)==='HR',v=x.value,county=/^Županija/.test(x.type);
   if(!v)return county&&hr?'Odaberite županiju ili uklonite red.':'Upišite podatak ili uklonite red.';
@@ -205,7 +205,7 @@ export function extraErr(x){
   if(county)return hr?(HR_COUNTIES.includes(v)?'':'Odaberite županiju s popisa.'):(v.length>35?'Najviše 35 znakova.':'');
   return v.length>16?'Najviše 16 znakova.':'';
 }
-// Izbornik "Dodaj podatak": samo tipovi koji još nisu dodani, grupirani na platitelja i primatelja
+// "Dodaj podatak" menu: only types not added yet, grouped by payer and payee
 function xMenuOpen(){
   const free=freeTypes();if(!free.length)return;
   const grp=(label,list)=>list.length?`<div role="group" aria-label="${label}"><div class="xm-h" aria-hidden="true">${label}</div>${list.map(t=>`<button type="button" role="menuitem" data-xadd="${t}">${t.replace(/ (platitelja|primatelja)$/,'')}</button>`).join('')}</div>`:'';
@@ -230,7 +230,7 @@ $('#npExtraMenu').addEventListener('keydown',e=>{
 });
 document.addEventListener('click',e=>{if(!e.target.closest('.np-addwrap'))xMenuClose();});
 
-/* ---- Punjenje i pražnjenje forme ---- */
+/* ---- Filling and clearing the form ---- */
 export function npSetCost(v){document.querySelectorAll('input[name=np_cost]').forEach(r=>r.checked=r.value===(v||'SHA'));}
 export function npOpenSections(d,defExtra){
   $('#npdUltPayer').open=!!(d.upid||d.upname);
@@ -253,7 +253,7 @@ export function npReset(keepAcc){
   npRefresh();pf.snap=npSnap();
 }
 export const splitRef=r=>{const m=/^(HR\d{2})\s*(.*)$/.exec(r||'');return m?[m[1],m[2]]:['HR99',''];};
-// src: nalog (Novi iz postojećeg) ili predložak (sva polja osim datuma; iznos je zadani iznos)
+// src: order (Novi iz postojećeg) or template (all fields except date; amount is the default amount)
 export function npFill(src,fromTpl){
   npReset(false);
   pf.fromTpl=!!fromTpl;
@@ -265,7 +265,7 @@ export function npFill(src,fromTpl){
   }else{
     const t=src,o=t.orig?t.orig.replace('+','').trim().split(' '):null,[cm,cr]=splitRef(t.ref),[dm,dr]=splitRef(t.debtRef);
     if(payAccounts().some(a=>a.id===t.acc))pf.acc=t.acc;
-    npEl('iban').value=t.iban||'';npEl('name').value=t.cp||'';npEl('addr').value=t.street||'';
+    npEl('iban').value=t.iban||'';npEl('name').value=t.cp||'';npEl('addr').value=[t.street,t.bno].filter(Boolean).join(' ');
     npEl('city').value=[t.zip,t.city].filter(Boolean).join(' ');
     const cc=(t.iban||'').replace(/\s/g,'').slice(0,2);npEl('ctry').value=PAY_COUNTRIES[t.ctry]?t.ctry:PAY_COUNTRIES[cc]?cc:'HR';
     npEl('bic').value=t.bic||'';npEl('bank').value=t.bank||'';
@@ -282,17 +282,17 @@ export function npFill(src,fromTpl){
   npBankFromIban();npDrawExtra();
   const d=npData();npOpenSections(d,pf.acc?ownerExtra(acc(pf.acc)):[]);
   npRefresh();
-  // Popunjena forma je nova izmjena: napuštanje traži potvrdu
+  // A filled form is a new change: leaving asks for confirmation
   pf.snap='';
 }
-// Uređivanje nepotpisanog naloga (Pregled naloga → Uredi): spremanje i potpis mijenjaju isti nalog
+// Editing a draft (Pregled naloga → Uredi): saving and signing change the same order
 export function npEditLoaded(t){
   pf.savedId=t.id;
   npEl('date').value=t.reqDate&&t.reqDate>=TODAY?t.reqDate:TODAY;
   $('#payTitle').textContent=`Uredi nalog ${txNo(t)}`;
   npRefresh();pf.snap=npSnap();
 }
-// Hrvatski IBAN: SWIFT/BIC i banka iz tablice banaka; strani IBAN: država iz IBAN-a
+// Croatian IBAN: SWIFT/BIC and bank from the bank table; foreign IBAN: country from the IBAN
 export function npBankFromIban(){
   const raw=npEl('iban').value.replace(/\s/g,'').toUpperCase();
   if(raw.length>=2&&/^[A-Z]{2}/.test(raw)&&PAY_COUNTRIES[raw.slice(0,2)])npEl('ctry').value=raw.slice(0,2);
@@ -300,7 +300,7 @@ export function npBankFromIban(){
   else if(pf.autoBank){npEl('bic').value='';npEl('bank').value='';pf.autoBank=false;}
 }
 
-/* ---- Događaji forme ---- */
+/* ---- Form events ---- */
 export const npForm=$('#payFormAdv');
 npForm.addEventListener('submit',e=>e.preventDefault());
 npForm.addEventListener('input',e=>{
@@ -331,7 +331,7 @@ $('#npVop').addEventListener('click',e=>{const b=e.target.closest('[data-sugg]')
 npEl('tplOn').addEventListener('change',()=>{const on=npEl('tplOn').checked;$('#np_tplName').closest('.fld').hidden=!on;if(on)npEl('tplName').focus();npRefresh();});
 npEl('tplName').addEventListener('input',npRefresh);
 
-/* ---- Odabir računa platitelja (kao "Račun:" u prometu; bez blokiranih i štednih) ---- */
+/* ---- Payer account picker (as "Račun:" in promet; no blocked or savings accounts) ---- */
 export let ppIdx=0,ppItems=[];
 export function ppDraw(){
   const q=$('#payPickIn').value.trim().toLowerCase().replace(/\s/g,'');
@@ -352,7 +352,7 @@ $('#payPickIn').addEventListener('keydown',e=>{
 });
 $('#payPickList').addEventListener('click',e=>{const li=e.target.closest('li[data-i]');if(li)ppSet(ppItems[+li.dataset.i].id);});
 
-/* ---- Predlošci (store.js; nalog.js: tplAll, tplSave) ---- */
+/* ---- Templates (store.js; nalog.js: tplAll, tplSave) ---- */
 export function tplDraw(){
   const l=tplAll();
   $('#tplMenu').innerHTML=(l.length?l.map(t=>`<button type="button" role="menuitem" data-tpl="${t.id}"><i class="ti ti-template" aria-hidden="true"></i><span><b>${esc(t.name)}</b><span class="sub">${esc(t.f.name||'')}${t.f.iban?' · '+esc(t.f.iban):''}</span></span></button>`).join('')
@@ -378,8 +378,8 @@ document.addEventListener('click',e=>{
   if(!e.target.closest('#tplWrap'))tplClose();
 });
 
-/* ---- Spremanje i potpis ---- */
-// keep: postojeći nepotpisani nalog koji se ažurira (zadržava broj i povijest)
+/* ---- Saving and signing ---- */
+// keep: existing draft being updated (keeps number and history)
 export function npBuild(d,k,st,signedAudit,keep){
   const a=acc(pf.acc),am=npAmounts(d),raw=d.iban.replace(/\s/g,''),town=/^(\d{5})\s+(.+)$/.exec(d.city),vop=npVop(d),fut=st==='sched';
   const t={id:keep?keep.id:nextTxId(),no:keep?keep.no:nextOrderNo(),d:fut?d.date:TODAY,tm:fut?'08:00':nowHM(),t:d.desc,cp:d.name,iban:fmtIban(raw),street:d.addr||undefined,zip:town?town[1]:undefined,city:(town?town[2]:d.city)||undefined,ctry:d.ctry,
@@ -391,7 +391,7 @@ export function npBuild(d,k,st,signedAudit,keep){
   if(am.fx){t.orig=`${nf.format(am.n)} ${d.cur}`;t.fx=rateTxt(d.cur);}
   return t;
 }
-// Fokus na prvo neispravno polje (sklopljena sekcija se otvara)
+// Focus the first invalid field (a collapsed section opens)
 export function npFocusFirst(e,d){
   const k=npKeys(d).find(x=>e[x]);if(!k)return;
   if(NP_SEC[k])$('#'+NP_SEC[k]).open=true;
@@ -407,7 +407,7 @@ export function npCheck(forSign){
   return d;
 }
 export function npTpl(d){if(npEl('tplOn').checked){tplSave(npEl('tplName').value.trim(),d,pf.acc);return true;}return false;}
-// Spremi: Nepotpisan; ponovno spremanje istog naloga ažurira isti nepotpisani nalog
+// Spremi: Nepotpisan; saving the same order again updates the same draft
 export function npSave(andNew){
   const d=npCheck(false);if(!d)return;
   const k=payKind(d),old=pf.savedId&&TX.find(t=>t.id===pf.savedId&&t.st==='draft');
@@ -435,7 +435,7 @@ export function npSign(){
   startSign([o],'adv');
   openModal('payDlg','#sResp');
 }
-// Poziva completeSign kad je potpisan nalog s ovog ekrana
+// Called by completeSign when an order from this screen is signed
 export function payAfterSign(txs){
   if(pf.pendingTpl){tplSave(pf.pendingTpl.name,pf.pendingTpl.d,pf.pendingTpl.acc);pf.pendingTpl=null;}
   npReset(true);
@@ -443,7 +443,7 @@ export function payAfterSign(txs){
   $('#payMsg').className='pay-msg ok';
   $('#payMsg').innerHTML=`Nalog ${txNo(t)} je potpisan. <button type="button" class="linkbtn" data-show="${t.id}">Prikaži u prometu</button>`;
 }
-// Nakon zatvaranja ekrana rezultata: prvo polje forme (forma je već ispražnjena, račun platitelja ostaje)
+// After closing the result screen: first form field (the form is already cleared, the payer account stays)
 export function payFocusStart(){if(curView!=='pay')return;const f=focusables($('#payFormAdv'))[0];if(f)f.focus();}
 document.querySelectorAll('[data-pact]').forEach(b=>b.addEventListener('click',()=>{const a=b.dataset.pact;a==='sign'?npSign():a==='save'?npSave(false):npSave(true);}));
 $('#payMsg').addEventListener('click',e=>{const b=e.target.closest('[data-show]');if(b)goToPromet({ids:[+b.dataset.show]});});

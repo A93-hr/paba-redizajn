@@ -1,8 +1,9 @@
 /* ---------- Tablica prometa ---------- */
 import {OPEN_ST,ST} from '../core/seed.js';
-import {TX,acc,accN,getSetting,isVisible,setSetting,state,visible} from '../core/store.js';
+import {TX,acc,accN,getSetting,getTx,isVisible,setSetting,state,visible} from '../core/store.js';
 import {$,TODAY,addDays,eur,fromIso,lastDay,money,nf,plural,r2,shortDate,toIso} from '../core/util.js';
 import {booked,makeConfirmations,makeCsv,makeXlsx,stmtAccounts,stmtCamt,stmtPdf} from '../lib/docs.js';
+import {openConfirmationHTML} from '../lib/docs-html.js';
 import {curView,goToPromet,openNewPayment} from '../router.js';
 import {openPay,vopBadge} from './brzo-placanje.js';
 import {canReuse,closeDetail,select,toggleAllSecs} from './detalji.js';
@@ -11,7 +12,7 @@ import {closePal,openPal} from './postavke.js';
 import {closeNew,openSignDrafts,signAll} from './potpis.js';
 import {accAction,closeAccMenus,closePick,closeRename,curIdx,openAccMenu,openPick,perView,pickItems,renameId,renderAccounts,scrollToIdx,setAcc} from './promet-racuni.js';
 import {cancelRange,closeRange,rangeLabel,updateRangeLbl} from './promet-razdoblje.js';
-import {closeModal,openModal,openModalId,setSeg,toast} from '../ui/common.js';
+import {announce,closeModal,copyWithFeedback,openModal,openModalId,scrollBehavior,setSeg,toast} from '../ui/common.js';
 import {closeRail} from '../ui/shell.js';
 export const COLS=[{id:'time',l:'Vrijeme',w:84,min:0,opt:true},{id:'desc',l:'Opis'},{id:'cp',l:'Protustrana',w:230,min:860,opt:true},{id:'ref',l:'Poziv na broj',w:150,min:1150,opt:true},{id:'kind',l:'Vrsta',w:116,min:1000,opt:true},{id:'amt',l:'Iznos',w:140},{id:'bal',l:'Stanje nakon',w:140,min:940,opt:true},{id:'act',l:'Akcije',w:80}];
 export const colPref=Object.assign({},getSetting('cols',{}));
@@ -36,7 +37,7 @@ export const periodText=()=>state.period==='custom'?rangeLabel(state.from,state.
 export function filtered(){
   const q=state.q.trim().toLowerCase(),qn=q.replace(/\s/g,''),ids=visible().map(a=>a.id);
   return TX.filter(t=>{
-    // Nepotpisani nalozi ne utječu na stanje i nisu promet; prikazuju se na ekranu Nalozi
+    // Drafts do not affect the balance and are not transactions; they are shown on Pregled naloga
     if(t.st==='draft')return false;
     if(state.acc==='all'?!ids.includes(t.acc):t.acc!==state.acc)return false;
     if(state.type==='pend'){if(!OPEN_ST.includes(t.st))return false;if(t.st!=='sched'&&!inPeriod(t.d))return false;}
@@ -53,10 +54,10 @@ export function filtered(){
 }
 export const cmpDesc=(a,b)=>(b.d+b.tm).localeCompare(a.d+a.tm)||b.id-a.id;
 export function thHTML(c){
-  if(c.id==='amt'){const ic=state.sort==='desc'?'arrow-down':state.sort==='asc'?'arrow-up':'arrows-sort';return `<th class="num" aria-sort="${state.sort==='desc'?'descending':state.sort==='asc'?'ascending':'none'}"><button class="thsort" data-sort="amt" title="Sortiraj po iznosu">Iznos<i class="ti ti-${ic}" aria-hidden="true"></i></button></th>`;}
-  if(c.id==='time')return `<th aria-sort="${state.sort?'none':'descending'}"><button class="thsort" data-sort="time" title="Sortiraj po vremenu">Vrijeme${state.sort?'':'<i class="ti ti-arrow-down" aria-hidden="true"></i>'}</button></th>`;
-  if(c.id==='act')return '<th><span class="sr">Akcije</span></th>';
-  return `<th class="${c.id==='bal'?'num':''}">${c.l}</th>`;
+  if(c.id==='amt'){const ic=state.sort==='desc'?'arrow-down':state.sort==='asc'?'arrow-up':'arrows-sort';return `<th scope="col" class="num" aria-sort="${state.sort==='desc'?'descending':state.sort==='asc'?'ascending':'none'}"><button class="thsort" data-sort="amt" title="Sortiraj po iznosu">Iznos<i class="ti ti-${ic}" aria-hidden="true"></i></button></th>`;}
+  if(c.id==='time')return `<th scope="col" aria-sort="${state.sort?'none':'descending'}"><button class="thsort" data-sort="time" title="Sortiraj po vremenu">Vrijeme${state.sort?'':'<i class="ti ti-arrow-down" aria-hidden="true"></i>'}</button></th>`;
+  if(c.id==='act')return '<th scope="col"><span class="sr">Akcije</span></th>';
+  return `<th scope="col" class="${c.id==='bal'?'num':''}">${c.l}</th>`;
 }
 export function cellHTML(id,t,x){
   switch(id){
@@ -103,10 +104,10 @@ export function renderList(){
       const g=groups[d].sort(cmpDesc);
       const net=g.filter(t=>t.st==='ok'||t.st==='pend').reduce((s,t)=>s+t.amt,0);
       const last=state.acc!=='all'?g.find(t=>t.balAfter!=null):null;
-      return `<tr class="grp"><th colspan="${span}" scope="colgroup"><div class="grpin"><span>${dayLabel(d)}</span><span>${d>TODAY?'':'neto '+eur(net)}${last?` · stanje na kraju dana <b>${money(last.balAfter)}</b>`:''}</span></div></th></tr>`+g.map(rowHTML).join('');
+      return `<tr class="grp"><th colspan="${span}" scope="rowgroup"><div class="grpin"><span>${dayLabel(d)}</span><span>${d>TODAY?'':'neto '+eur(net)}${last?` · stanje na kraju dana <b>${money(last.balAfter)}</b>`:''}</span></div></th></tr>`+g.map(rowHTML).join('');
     }).join('');
   }
-  $('#list').innerHTML=`<table class="tbl"><colgroup><col style="width:40px">${cols.map(c=>`<col${c.w?` style="width:${c.w}px"`:''}>`).join('')}</colgroup><thead><tr><th class="c-sel"><input type="checkbox" id="pickAll" aria-label="Odaberi sve prikazane"></th>${cols.map(thHTML).join('')}</tr></thead><tbody>${body}</tbody></table>`;
+  $('#list').innerHTML=`<table class="tbl" aria-label="Promet"><colgroup><col style="width:40px">${cols.map(c=>`<col${c.w?` style="width:${c.w}px"`:''}>`).join('')}</colgroup><thead><tr><th scope="col" class="c-sel"><input type="checkbox" id="pickAll" aria-label="Odaberi sve prikazane"></th>${cols.map(thHTML).join('')}</tr></thead><tbody>${body}</tbody></table>`;
   updatePickUI();
 }
 export function updatePickUI(){
@@ -152,10 +153,10 @@ export function renderInsights(rows){
   };
   el.innerHTML=`<h3>Najveći platitelji i primatelji</h3><div class="sub" style="margin:-6px 0 4px;white-space:normal">${ctx}</div>${block('Platitelji','arrow-down-left',topCp(rows,1),1)}${block('Primatelji','arrow-up-right',topCp(rows,-1),-1)}`;
 }
-// Promjena računa ili razdoblja (iste komponente koriste promet i Pregled naloga)
+// Account or period change (promet and Pregled naloga use the same components)
 export function filtersChanged(){renderList();document.dispatchEvent(new Event('filterchange'));}
 export function renderAsideDefault(){
-  // Na Pregledu naloga desni stupac (isti #aside) bez odabranog naloga prikazuje uputu
+  // On Pregled naloga the right column (same #aside) shows a hint when no order is selected
   if(curView==='orders'){$('#aside').classList.remove('detail');$('#aside').innerHTML='<div class="card panel"><h3>Detalji naloga</h3><div class="sub" style="white-space:normal">Odaberite nalog u popisu za prikaz svih podataka naloga. Nepotpisane naloge označite i potpišite iz trake iznad popisa.</div></div>';return;}
   const drafts=TX.filter(t=>t.st==='draft'&&isVisible(t.acc)).sort(cmpDesc);
   const sched=TX.filter(t=>t.st==='sched'&&isVisible(t.acc)).sort((a,b)=>a.d.localeCompare(b.d));
@@ -171,7 +172,7 @@ export function renderAsideDefault(){
   $('#aside').classList.remove('detail');$('#aside').style.top='';
   renderInsights();
 }
-export function focusTx(id){const row=document.querySelector(`.trow[data-id="${id}"]`);if(row){row.scrollIntoView({block:'center',behavior:'smooth'});row.focus({preventScroll:true});}}
+export function focusTx(id){const row=document.querySelector(`.trow[data-id="${id}"]`);if(row){row.scrollIntoView({block:'center',behavior:scrollBehavior()});row.focus({preventScroll:true});}}
 
 
 export function openStmt(){
@@ -215,9 +216,9 @@ $('#expCancel').onclick=()=>closeModal('expDlg');
 $('#actExport').onclick=openExport;
 
 
-/* ---------- Globalni događaji ---------- */
+/* ---------- Global events ---------- */
 document.addEventListener('change',e=>{
-  if(e.target.matches('.cb')){const id=+e.target.dataset.pick;e.target.checked?state.picked.add(id):state.picked.delete(id);updatePickUI();}
+  if(e.target.matches('.cb')){const id=+e.target.dataset.pick;e.target.checked?state.picked.add(id):state.picked.delete(id);updatePickUI();announce(`Odabrano stavki: ${state.picked.size}`);}
   else if(e.target.id==='pickAll'){const on=e.target.checked;filtered().forEach(t=>on?state.picked.add(t.id):state.picked.delete(t.id));document.querySelectorAll('.cb').forEach(c=>c.checked=on);updatePickUI();}
   else if(e.target.matches('[data-col]')){colPref[e.target.dataset.col]=e.target.checked;setSetting('cols',Object.assign({},colPref));renderList();drawColPop();const c=$(`[data-col="${e.target.dataset.col}"]`);if(c)c.focus();}
 });
@@ -236,6 +237,7 @@ document.addEventListener('click',e=>{
   if(e.target.closest('#colBtn')){const p=$('#colPop');if(p.classList.contains('open'))closeColPop();else{drawColPop();p.classList.add('open');$('#colBtn').setAttribute('aria-expanded','true');}return;}
   if(e.target.closest('#colPop'))return;
   const pdf=e.target.closest('[data-pdf]');if(pdf){makeConfirmations([+pdf.dataset.pdf]);return;}
+  const ad=e.target.closest('[data-a11ydoc]');if(ad){const t=getTx(+ad.dataset.a11ydoc);if(t)openConfirmationHTML(t);return;}
   const ru=e.target.closest('[data-reuse]');if(ru){openNewPayment(TX.find(t=>t.id===+ru.dataset.reuse));return;}
   if(e.target.closest('#secAll')){toggleAllSecs();return;}
   const sg=e.target.closest('[data-sign]');if(sg){openSignDrafts(TX.filter(t=>t.id===+sg.dataset.sign));return;}
@@ -256,7 +258,7 @@ document.addEventListener('click',e=>{
   if(pli){setAcc(pickItems[+pli.dataset.i].id);closePick();return;}
   if(!e.target.closest('#pickWrap'))closePick();
   const cp=e.target.closest('[data-copy]');
-  if(cp){if(navigator.clipboard)navigator.clipboard.writeText(cp.dataset.copy).catch(()=>{});return toast('IBAN kopiran');}
+  if(cp)return void copyWithFeedback(cp,cp.dataset.copy,true);
   const cu=e.target.closest('[data-cur]');if(cu){state.cur[cu.closest('[data-acc]').dataset.acc]=cu.dataset.cur;renderAccounts();return;}
   if(e.target.closest('.ibanrow'))return;
   const tr=e.target.closest('.trow');if(tr&&!e.target.closest('input,button'))return select(+tr.dataset.id);
@@ -285,7 +287,7 @@ document.addEventListener('keydown',e=>{
   const typing=['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName)&&e.target.type!=='checkbox'&&e.target.type!=='radio';
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();openPal();}
   else if(e.key==='Escape'&&$('#overlay').classList.contains('open')){closePal();}
-  // Prečaci / (pretraga prometa) i N (brzo plaćanje) rade na svim ekranima
+  // Shortcuts / (search transactions) and N (quick payment) work on every screen
   else if(!typing&&e.key==='/'&&!e.ctrlKey&&!e.metaKey){e.preventDefault();goToPromet({focusSearch:true});}
   else if(!typing&&e.key.toLowerCase()==='n'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();depSel()&&document.body.dataset.page==='promet'?openInternal('dep'):openPay();}
   else if(document.body.dataset.page!=='promet')return;

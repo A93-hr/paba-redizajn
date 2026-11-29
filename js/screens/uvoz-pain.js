@@ -1,6 +1,6 @@
-/* ---------- Nalozi iz datoteke (pain.001), ruta #/nalozi-iz-datoteke ----------
-   Gore učitavanje (povlačenje ili odabir), ispod koraci pregleda i provjere, potpisa i rezultata; dolje popis učitanih datoteka (store: imports).
-   Klik na učitanu datoteku prikazuje njene naloge u desnom stupcu (ispod 1280 px ladica). */
+/* ---------- Nalozi iz datoteke (pain.001), route #/nalozi-iz-datoteke ----------
+   Upload on top (drag and drop or pick), below it the review and check, signing and result steps; at the bottom the list of imported files (store: imports).
+   Clicking an imported file shows its orders in the right column (drawer below 1280 px). */
 import {fmtIban,ibanOk} from '../core/nalog.js';
 import {ST,feeForKind} from '../core/seed.js';
 import {acc,addImport,addOrder,getCounter,getImports,getTx,nextOrderNo,nextTxId,payAccounts,setCounter,state,subscribe,updateAccount} from '../core/store.js';
@@ -12,23 +12,23 @@ import {curView,goToPromet} from '../router.js';
 import {vopBadge,vopFor} from './brzo-placanje.js';
 import {dash} from './detalji.js';
 import {scheduleExec} from './potpis.js';
-import {bindResp,checkResp,closeModal,esc,makeChallenge,openModal,setSeg} from '../ui/common.js';
+import {announce,bindResp,checkResp,closeModal,esc,makeChallenge,openModal,setSeg,showChallenge} from '../ui/common.js';
 export let imp=null; // {file,res,sel:Set,noCover:Set,grpNoCover:Set,ch,done}
 export const impTxs=()=>imp.res.groups.flatMap(g=>g.txs);
 export const impGroupOk=g=>!imp.res.msgErr.length&&!g.err.length&&!imp.grpNoCover.has(g.i);
 export const IMP_STEPS=['','Odabir datoteke','Pregled i provjera','Potpis','Rezultat'];
-// Zona za učitavanje (korak 1) uvijek je vidljiva; koraci 2–4 prikazuju se ispod nje
+// The upload zone (step 1) is always visible; steps 2–4 appear below it
 export function impStep(n){
   [2,3,4].forEach(i=>$('#impStep'+i).hidden=i!==n);
   $('#impStepLbl').textContent=`· korak ${n} od 4: ${IMP_STEPS[n]}`;
 }
 export function impReset(){imp=null;$('#impFile').value='';$('#impErr1').textContent='';impStep(1);}
-// Učitana, a neuvezena datoteka bilježi se kao odbačena
+// A file that was loaded but not imported is recorded as discarded
 function impDiscardOpen(){
   if(!imp||imp.done)return;
   addImport({id:Date.now(),file:imp.file,ts:nowTs(),total:impTxs().length,count:0,sum:0,txIds:[],discarded:true});
 }
-// Novo plaćanje → Uvoz datoteke naloga i Ctrl K: prelazak na ekran (na ekranu: nova datoteka)
+// Novo plaćanje → Uvoz datoteke naloga and Ctrl K: go to the screen (on the screen: new file)
 export function openImport(){
   if(curView!=='imp'){location.hash='#/nalozi-iz-datoteke';return;}
   impDiscardOpen();impReset();$('#impDrop').focus();
@@ -39,7 +39,7 @@ export async function impLoadFile(f){
   if(f.size>5e6){$('#impErr1').textContent='Datoteka je prevelika (najviše 5 MB).';return;}
   try{impLoadText(await f.text(),f.name);}catch(e){$('#impErr1').textContent='Datoteku nije moguće pročitati.';}
 }
-// Vrsta naloga iz datoteke: SEPA (nacionalni ili prekogranični), devizni ili ostali EUR (nacionalni)
+// Order kind from the file: SEPA (domestic or cross-border), foreign-currency or other EUR (domestic)
 export const impKind=p=>p.sepa?(p.nat?'Nacionalni':'SEPA'):(p.ccy&&p.ccy!=='EUR'?'Devizni':'Nacionalni');
 export function impLoadText(xml,name){
   impDiscardOpen();
@@ -53,10 +53,11 @@ export function impLoadText(xml,name){
   impCoverage(true);
   $('#impErr2').textContent='';
   drawImp();impStep(2);
+  {const all=res.groups.flatMap(g=>g.txs),bad=all.filter(t=>!t.ok).length;announce(res.msgErr&&res.msgErr.length?`Datoteka ${name} je odbijena: poruka ima greške.`:`Datoteka ${name} je učitana: ${all.length} naloga${bad?`, od toga ${bad} s greškom`:''}.`);}
   if(curView!=='imp')location.hash='#/nalozi-iz-datoteke';
   setTimeout(()=>{$('#impHdr').focus();},0);
 }
-// Pokriće: skupno terećenje bez pokrića odbija grupu (pri učitavanju), inače se označavaju pojedinačni nalozi
+// Cover: batch booking without cover rejects the group (on load), otherwise single orders are flagged
 export function impCoverage(initial){
   imp.noCover.clear();
   const left={};payAccounts().forEach(a=>left[a.id]=a.avail);
@@ -98,7 +99,7 @@ export function drawImp(){
       ${g.err.length?`<div class="perr"><b>Odbija se cijela grupa:</b><ul>${g.err.map(e=>`<li><span class="fno">${e.f}</span> ${esc(e.m)}</li>`).join('')}</ul></div>`:''}
       ${imp.grpNoCover.has(g.i)?`<div class="perr"><b>Odbija se cijela grupa:</b> skupno terećenje, a na računu ${g.acc.name} nema dovoljno raspoloživih sredstava (${money(g.acc.avail)}) za sve naloge i naknade.</div>`:''}
       ${g.notes.map(n=>`<div class="pwarn"><i class="ti ti-info-circle" aria-hidden="true"></i>${esc(n)}</div>`).join('')}
-      <div class="ptbl-wrap"><table class="ptbl"><thead><tr><th class="c-sel"><input type="checkbox" data-pgall="${g.i}" ${valid.length&&gok?'':'disabled'} ${selN&&selN===valid.length?'checked':''} aria-label="Označi sve ispravne naloge u grupi ${esc(g.id||'')}"></th><th>Primatelj</th><th>IBAN</th><th class="num">Iznos</th><th class="num">Naknada</th><th>Poziv na broj</th><th>Opis</th><th>Provjera</th></tr></thead><tbody>
+      <div class="ptbl-wrap"><table class="ptbl" aria-label="Nalozi u grupi"><thead><tr><th class="c-sel"><input type="checkbox" data-pgall="${g.i}" ${valid.length&&gok?'':'disabled'} ${selN&&selN===valid.length?'checked':''} aria-label="Označi sve ispravne naloge u grupi ${esc(g.id||'')}"></th><th>Primatelj</th><th>IBAN</th><th class="num">Iznos</th><th class="num">Naknada</th><th>Poziv na broj</th><th>Opis</th><th>Provjera</th></tr></thead><tbody>
       ${g.txs.map(t=>{
         const id=`ptx-${g.i}-${t.j}`,nc=imp.noCover.has(t.key),can=t.ok&&gok;
         const st=!t.ok?`<span class="badge b-rej">${t.err.length?'Greška':'Odbijen'}</span>${t.err.length?`<ul class="perrs">${t.err.map(e=>`<li><span class="fno">${e.f}</span> ${esc(e.m)}</li>`).join('')}</ul>`:`<div class="sub">${rej?'odbijena poruka':'odbijena grupa'}</div>`}`
@@ -149,13 +150,13 @@ $('#impSign').onclick=()=>{
   const nToday=sel.filter(t=>t.sepa&&imp.res.groups[t.g].reqDate<=TODAY).length,nFut=sel.filter(t=>imp.res.groups[t.g].reqDate>TODAY).length,nNon=sel.filter(t=>!t.sepa&&imp.res.groups[t.g].reqDate<=TODAY).length;
   $('#impSignSum').innerHTML=`Potpisujete <b>${sel.length}</b> ${plural(sel.length,'nalog','naloga','naloga')} iz datoteke <b>${esc(imp.file)}</b><br>Iznos: <b>${sumByCcy(sel)}</b> · naknade <b>${money(fees)}</b><br>S ${accs.length===1?'računa':'računa:'} ${accs.join(', ')}<br>${[nToday?`${nToday} SEPA s današnjim datumom izvršava se odmah`:'',nFut?`${nFut} s budućim datumom ide u najavu`:'',nNon?`${nNon} non SEPA ostaje u obradi`:''].filter(Boolean).join(' · ')}`;
   imp.ch=makeChallenge();
-  $('#impChal').textContent=imp.ch.txt;$('#impResp').value='';$('#impResp').removeAttribute('aria-invalid');$('#impErr3').textContent='';
+  showChallenge($('#impChal'),imp.ch,c=>{imp.ch=c;});$('#impResp').value='';$('#impResp').removeAttribute('aria-invalid');$('#impErr3').textContent='';
   impStep(3);$('#impResp').focus();
 };
 bindResp($('#impResp'),$('#impErr3'));
 $('#impMock').onclick=()=>{if(imp&&imp.ch){$('#impResp').value=imp.ch.resp;$('#impResp').focus();}};
 $('#impBack3').onclick=()=>{impStep(2);$('#impSign').focus();};
-$('#impStep3').addEventListener('submit',e=>{e.preventDefault();if(checkResp($('#impResp'),$('#impErr3'),imp.ch.resp))impCommit(true);});
+$('#impStep3').addEventListener('submit',e=>{e.preventDefault();if(checkResp($('#impResp'),$('#impErr3'),imp.ch))impCommit(true);});
 export function impCommit(signed){
   const ts=nowTs(),out=[],impId=Date.now();
   imp.res.groups.forEach(g=>g.txs.forEach(p=>{
@@ -192,11 +193,11 @@ export function renderImpDone(){
   $('#impDoneSum').innerHTML=`Iznos ≈ ${money(sum)} · naknade ${money(fees)}<br>${!signed?'Nalozi čekaju potpis u panelu Čeka potpis.':[cnt.pend&&!allOk?'SEPA nalozi s današnjim datumom izvršavaju se za nekoliko sekundi; non SEPA nalozi ostaju u obradi.':'',cnt.sched?'Nalozi s budućim datumom su u najavi (filter Neizvršeni).':''].filter(Boolean).join('<br>')||'Svi nalozi su izvršeni.'}`;
 }
 $('#impAgain').onclick=()=>{impReset();$('#impDrop').focus();};
-// Prikaži u prometu: svi uvezeni nalozi istaknuti, detalji prvoga
+// Prikaži u prometu: all imported orders highlighted, details of the first
 $('#impClose').onclick=()=>goToPromet({ids:(imp&&imp.done||[]).map(t=>t.id)});
 
-/* ---------- Učitane datoteke ---------- */
-// Stanje datoteke prema statusima uvezenih naloga
+/* ---------- Imported files ---------- */
+// File state from the statuses of its imported orders
 export function impState(e){
   if(e.discarded)return['Odbačeno','b-rej'];
   const ts=e.txIds.map(id=>getTx(id)).filter(Boolean),dr=ts.filter(t=>t.st==='draft').length;
@@ -210,7 +211,7 @@ export function renderImpFiles(){
   const l=getImports();
   $('#impFilesSum').textContent=l.length?`${l.length} ${plural(l.length,'datoteka','datoteke','datoteka')}`:'';
   if(!l.length){$('#impFiles').innerHTML='<div class="stmt-empty">Još nema učitanih datoteka. Učitajte datoteku pain.001 iznad.</div>';renderImpAside();return;}
-  $('#impFiles').innerHTML=`<table class="stmt-table imp-ftable"><thead><tr><th scope="col">Datoteka</th><th scope="col">Učitano</th><th scope="col" class="r">Naloga</th><th scope="col" class="r">Ukupan iznos</th><th scope="col">Stanje</th></tr></thead><tbody>${l.map(e=>{
+  $('#impFiles').innerHTML=`<table class="stmt-table imp-ftable" aria-label="Učitane datoteke"><thead><tr><th scope="col">Datoteka</th><th scope="col">Učitano</th><th scope="col" class="r">Naloga</th><th scope="col" class="r">Ukupan iznos</th><th scope="col">Stanje</th></tr></thead><tbody>${l.map(e=>{
     const [st,cls]=impState(e),on=impSel===e.id;
     return `<tr class="st-row${on?' selected':''}" data-imp="${e.id}" tabindex="0" aria-label="Datoteka ${esc(e.file)}, ${st}"${on?' aria-current="true"':''}>
       <td><i class="ti ti-file-code" aria-hidden="true"></i> ${esc(e.file)}</td><td>${impTs(e.ts)}</td>
@@ -250,10 +251,10 @@ $('#impAside').addEventListener('click',e=>{if(e.target.closest('#impCloseD'))im
 $('#impAsideBack').addEventListener('click',impCloseAside);
 document.addEventListener('keydown',e=>{if(curView==='imp'&&e.key==='Escape'&&impSel)impCloseAside();});
 subscribe(ev=>{if(curView==='imp'&&['imports','tx','executed','external','reset'].includes(ev.type))renderImpFiles();});
-// Prikaz rute #/nalozi-iz-datoteke (poziva router.js); započeti uvoz ostaje
+// Route #/nalozi-iz-datoteke (called by router.js); an import in progress is kept
 export function showImportView(){if(!imp)impReset();renderImpFiles();}
 
-/* ---------- Generator testne pain.001 datoteke (izbornik profila) ---------- */
+/* ---------- Test pain.001 file generator (profile menu) ---------- */
 export const painSeq=()=>getCounter('painSeq');
 export function genOpts(){
   const n=Math.round(+$('#gN').value);

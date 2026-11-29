@@ -8,7 +8,7 @@ import {ccyName,convDesc,decOf,fmtCcy,fmtRate,fxLimit,fxLimitWho,fxQuote,hasRate
 import {$,TODAY,USER,money,nowHM,nowTs,plural} from '../core/util.js';
 import {dHR,makeConfirmations,txNo} from '../lib/docs.js';
 import {curView,goToPromet} from '../router.js';
-import {bindResp,checkResp,closeModal,esc,makeChallenge,norm,onModalClose,openModal,registerModal} from '../ui/common.js';
+import {announce,bindResp,checkResp,closeModal,esc,makeChallenge,norm,onModalClose,openModal,registerModal,showChallenge} from '../ui/common.js';
 const fx={acc:null,from:'EUR',to:null,side:'from',q:null,ch:null,done:null,cash:false};
 export const fxAccounts=()=>visible().filter(a=>a.fx&&a.fx.length&&!a.blocked);
 const ccysOf=a=>['EUR'].concat(a.fx.map(f=>f[0])).filter(hasRate);
@@ -62,7 +62,7 @@ function renderRates(){
   $('#fxNote').textContent=l.note;
   // Middle rate (HNB) is a small grey line under the currency code, so devize columns fit the card; cash columns scroll inside it
   const cash=fx.cash,th=t=>`<th scope="col" class="num">${t}</th>`;
-  $('#fxRates').innerHTML=`<table class="fx-rates${cash?' cash':''}"><thead><tr><th scope="col">Valuta<br><span>srednji HNB</span></th>${cash?th('Kupovni<br><span>efektiva</span>'):''}${th('Kupovni<br><span>devize</span>')}${th('Prodajni<br><span>devize</span>')}${cash?th('Prodajni<br><span>efektiva</span>'):''}</tr></thead><tbody>${l.rows.map(r=>{
+  $('#fxRates').innerHTML=`<table class="fx-rates${cash?' cash':''}" aria-label="Tečajna lista, tečajevi za 1 EUR"><thead><tr><th scope="col">Valuta<br><span>srednji HNB</span></th>${cash?th('Kupovni<br><span>efektiva</span>'):''}${th('Kupovni<br><span>devize</span>')}${th('Prodajni<br><span>devize</span>')}${cash?th('Prodajni<br><span>efektiva</span>'):''}</tr></thead><tbody>${l.rows.map(r=>{
     const on=own.includes(r.ccy)&&(fx.from===r.ccy||fx.to===r.ccy);
     const c=own.includes(r.ccy)?`<button type="button" class="linkbtn" data-ccy="${r.ccy}" aria-label="Kupi ${r.ccy} (postavi u konverziju)">${r.ccy}</button>`:`<span title="Račun nema podračun u ${r.ccy}">${r.ccy}</span>`;
     return `<tr${on?' class="on"':''}><th scope="row">${c}<span class="fx-mid">${rateCell(r.mid)}</span></th>${cash?`<td class="num">${rateCell(r.cashBuy)}</td>`:''}<td class="num">${rateCell(r.buy)}</td><td class="num">${rateCell(r.sell)}</td>${cash?`<td class="num">${rateCell(r.cashSell)}</td>`:''}</tr>`;}).join('')}</tbody></table>`;
@@ -82,7 +82,7 @@ function renderHist(){
   const l=queryTx({acc:fx.acc,kind:'Konverzija',st:'ok'}).sort((x,y)=>(y.d+y.tm).localeCompare(x.d+x.tm)||y.id-x.id).slice(0,10);
   $('#fxHistSum').textContent=l.length?`${l.length} ${plural(l.length,'konverzija','konverzije','konverzija')}`:'';
   if(!l.length){$('#fxHist').innerHTML='<div class="stmt-empty">Na ovom računu još nema konverzija.</div>';return;}
-  $('#fxHist').innerHTML=`<table class="stmt-table fx-hist"><thead><tr><th scope="col">Datum</th><th scope="col" class="num">Prodano</th><th scope="col" class="num">Kupljeno</th><th scope="col" class="c-rate">Tečaj</th><th scope="col">Referencija</th></tr></thead><tbody>${l.map(t=>{const c=convOf(t);
+  $('#fxHist').innerHTML=`<table class="stmt-table fx-hist" aria-label="Zadnje konverzije"><thead><tr><th scope="col">Datum</th><th scope="col" class="num">Prodano</th><th scope="col" class="num">Kupljeno</th><th scope="col" class="c-rate">Tečaj</th><th scope="col">Referencija</th></tr></thead><tbody>${l.map(t=>{const c=convOf(t);
     return `<tr class="st-row" data-fxtx="${t.id}" tabindex="0" aria-label="Konverzija ${c.from} u ${c.to}, ${txNo(t)}, prikaži u prometu"><td>${dHR(t.d)}. ${t.tm}</td><td class="num">${fmtCcy(c.sold,c.from)}</td><td class="num">${fmtCcy(c.bought,c.to)}</td><td class="c-rate tp-wrap">${(c.rates||[]).map(r=>esc(shortRate(r))).join('<br>')}</td><td class="mono">${txNo(t)}</td></tr>`;}).join('')}</tbody></table>`;
 }
 
@@ -174,7 +174,7 @@ $('#fxForm').addEventListener('submit',e=>{
   if(q.eur>fxLimit())return err('Iznos premašuje limit tečajne liste; tečaj se dogovara sa Sektorom riznice.');
   fx.ch=makeChallenge();fx.done=null;
   $('#fxSignSum').innerHTML=`<b>Prodajem ${fmtCcy(q.sold,q.from)} · kupujem ${fmtCcy(q.bought,q.to)}</b><br>${esc(a.name)} · ${a.iban}<br>${quoteRates(q).map(esc).join('<br>')}<br>Protuvrijednost ${money(q.eur)} · naknada ${money(0)}<br>${esc(listLabel())}`;
-  $('#fxChal').textContent=fx.ch.txt;$('#fxResp').value='';$('#fxResp').removeAttribute('aria-invalid');$('#fxSignErr').textContent='';
+  showChallenge($('#fxChal'),fx.ch,c=>{fx.ch=c;});$('#fxResp').value='';$('#fxResp').removeAttribute('aria-invalid');$('#fxSignErr').textContent='';
   $('#fxSign').hidden=false;$('#fxDone').hidden=true;
   openModal('fxDlg','#fxResp');
 });
@@ -187,7 +187,7 @@ $('#fxMock').addEventListener('click',()=>{if(fx.ch){$('#fxResp').value=fx.ch.re
 $('#fxBack').addEventListener('click',()=>closeModal('fxDlg'));
 $('#fxSign').addEventListener('submit',e=>{
   e.preventDefault();
-  if(!fx.ch||!checkResp($('#fxResp'),$('#fxSignErr'),fx.ch.resp))return;
+  if(!fx.ch||!checkResp($('#fxResp'),$('#fxSignErr'),fx.ch))return;
   const a=acc(fx.acc),q=fx.q,rates=quoteRates(q),entered=nowTs();
   // EUR leg changes the account balance; foreign to foreign leaves it unchanged
   const amt=q.from==='EUR'?-q.sold:q.to==='EUR'?q.bought:0;
@@ -201,6 +201,7 @@ $('#fxSign').addEventListener('submit',e=>{
   $('#fxDoneRef').textContent=`Referencija ${txNo(t)} · ${dHR(t.d)}. ${t.tm}`;
   $('#fxDoneSum').innerHTML=`<b>Prodano ${fmtCcy(q.sold,q.from)} · kupljeno ${fmtCcy(q.bought,q.to)}</b><br>${rates.map(esc).join('<br>')}<br>Protuvrijednost ${money(q.eur)} · naknada ${money(0)}<br>Novo stanje: ${[q.from,q.to].map(c=>`${c} ${fmtCcy(balOf(b,c),c).replace(' '+c,'')}`).join(' · ')}`;
   $('#fxSign').hidden=true;$('#fxDone').hidden=false;$('#fxShow').focus();
+  announce(`Konverzija izvršena. Prodano ${fmtCcy(q.sold,q.from)}, kupljeno ${fmtCcy(q.bought,q.to)}.`);
   $('#fxAmtFrom').value='';$('#fxAmtTo').value='';fx.side='from';
   if(curView==='fx')render();
 });

@@ -1,10 +1,10 @@
-/* HUB-3 2D barkod (HUB 3A, specifikacija v6): parser, validator, generator teksta i crtanje PDF417 simbola.
-   Dekodiranje: ZXing (@zxing/library), generiranje: bwip-js, PDF datoteke: pdf.js. Biblioteke se učitavaju tek kad zatrebaju. */
+/* HUB-3 2D barcode (HUB 3A, specification v6): parser, validator, text generator and PDF417 drawing.
+   Decoding: ZXing (@zxing/library), generating: bwip-js, PDF files: pdf.js. Libraries load only when needed. */
 import {ibanOk} from '../core/nalog.js';
 import {nf,plural,r2} from '../core/util.js';
 import {W,newDoc} from './docs.js';
 
-/* ---- Biblioteke (CDN, odgođeno učitavanje) ---- */
+/* ---- Libraries (CDN, lazy loading) ---- */
 export const HUB3_LIBS={
   zxing:{n:'ZXing (čitanje barkoda)',src:'https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js',ok:()=>window.ZXing},
   bwip:{n:'bwip-js (crtanje barkoda)',src:'https://cdn.jsdelivr.net/npm/bwip-js@4.5.1/dist/bwip-js-min.js',ok:()=>window.bwipjs},
@@ -24,7 +24,7 @@ export function hub3Lib(k){
   return hub3LibP[k];
 }
 
-/* ---- Polja barkoda: redoslijed i najveća duljina u znakovima ---- */
+/* ---- Barcode fields: order and maximum length in characters ---- */
 export const HUB3_HDR='HRVHUB30';
 export const HUB3_FIELDS=[
   {k:'hdr',l:'Zaglavlje',max:8},
@@ -43,7 +43,7 @@ export const HUB3_FIELDS=[
   {k:'desc',l:'Opis plaćanja',max:35}];
 export const HUB3_NO=Object.fromEntries(HUB3_FIELDS.map((f,i)=>[f.k,i+1]));
 export const HUB3_MAX=Object.fromEntries(HUB3_FIELDS.map(f=>[f.k,f.max]));
-// Znamenke, 27 slova hrvatske abecede (DŽ, LJ, NJ kao dva znaka), Q W X Y, razmak i , . : - + ? ' / ( )
+// Digits, the 27 letters of the Croatian alphabet (DŽ, LJ, NJ as two characters), Q W X Y, space and , . : - + ? ' / ( )
 export const HUB3_OK=/^[0-9A-Za-zČčĆćĐđŠšŽž ,.:\-+?'/()]$/u;
 export const hub3Len=s=>[...String(s)].length;
 export const hub3BadChars=s=>[...new Set([...String(s)].filter(c=>!HUB3_OK.test(c)))];
@@ -51,7 +51,7 @@ export const hub3Cut=(s,n)=>[...String(s)].slice(0,n).join('');
 export const hub3Cents=eur=>String(Math.round(eur*100)).padStart(15,'0');
 export const hub3Eur=amt=>/^\d{15}$/.test(amt)?r2(parseInt(amt,10)/100):NaN;
 
-/* ---- Kodna stranica: dekoder često vrati UTF-8 bajtove kao ISO-8859-1 ili Windows-1252 ("Å½" umjesto "Ž") ---- */
+/* ---- Code page: decoders often return UTF-8 bytes as ISO-8859-1 or Windows-1252 ("Å½" instead of "Ž") ---- */
 export const CP1252_REV={0x20AC:0x80,0x201A:0x82,0x0192:0x83,0x201E:0x84,0x2026:0x85,0x2020:0x86,0x2021:0x87,0x02C6:0x88,0x2030:0x89,0x0160:0x8A,0x2039:0x8B,0x0152:0x8C,0x017D:0x8E,
   0x2018:0x91,0x2019:0x92,0x201C:0x93,0x201D:0x94,0x2022:0x95,0x2013:0x96,0x2014:0x97,0x02DC:0x98,0x2122:0x99,0x0161:0x9A,0x203A:0x9B,0x0153:0x9C,0x017E:0x9E,0x0178:0x9F};
 export function hub3FixCharset(s){
@@ -61,12 +61,12 @@ export function hub3FixCharset(s){
     const c=ch.codePointAt(0);
     if(c<=0xFF)bytes.push(c);else if(CP1252_REV[c]!==undefined)bytes.push(CP1252_REV[c]);else return s;
   }
-  // fatal: ako bajtovi nisu ispravan UTF-8, tekst je već bio ispravno dekodiran
+  // fatal: if the bytes are not valid UTF-8, the text was already decoded correctly
   try{return new TextDecoder('utf-8',{fatal:true}).decode(new Uint8Array(bytes));}catch(e){return s;}
 }
 
 /* ---- Parser ---- */
-// Vraća {ok, notHub3, msgErr, f}; f su polja kao tekst iz barkoda (bez dopune)
+// Returns {ok, notHub3, msgErr, f}; f are the fields as text from the barcode (without padding)
 export function hub3Parse(raw){
   let s=hub3FixCharset(String(raw??'')).replace(/\r\n?/g,'\n').normalize('NFC');
   if(s.endsWith('\n'))s=s.slice(0,-1);
@@ -79,13 +79,13 @@ export function hub3Parse(raw){
 }
 
 /* ---- Validator ---- */
-// ISO 11649: RF + 2 kontrolne + do 21 znaka, mod 97 = 1
+// ISO 11649: RF + 2 check digits + up to 21 characters, mod 97 = 1
 export function rfOk(s){
   if(!/^RF\d{2}[A-Z0-9]{1,21}$/.test(s))return false;
   let m=0;for(const ch of s.slice(4)+s.slice(0,4)){const v=/\d/.test(ch)?+ch:ch.charCodeAt(0)-55;m=(m*(v>9?100:10)+v)%97;}
   return m===1;
 }
-// Greške formata po polju (opis s brojem polja iz specifikacije)
+// Format errors per field (description with the field number from the specification)
 export function hub3Check(f){
   const e={},P=k=>` (polje ${HUB3_NO[k]})`;
   const text=k=>{
@@ -113,7 +113,7 @@ export function hub3Check(f){
 }
 
 /* ---- Generator teksta ---- */
-// raw: polja se kodiraju kako jesu (namjerne greške); inače se preduga polja skraćuju uz upozorenje
+// raw: fields are encoded as they are (intentional errors); otherwise overlong fields are cut with a warning
 export function hub3Build(f,raw){
   const warns=[],out={};
   HUB3_FIELDS.forEach(d=>{
@@ -125,7 +125,7 @@ export function hub3Build(f,raw){
 }
 export const hub3Show=text=>String(text).split('\n').join('↵\n');
 
-/* ---- PDF417: binarno kodiranje (byte compaction), razina ispravljanja 4, 9 stupaca, omjer modula 3:1 ---- */
+/* ---- PDF417: byte compaction, error correction level 4, 9 columns, module ratio 3:1 ---- */
 export function hub3Codewords(text){
   const b=new TextEncoder().encode(text),cw=[b.length%6===0?924:901];
   let i=0;
@@ -139,15 +139,15 @@ export function hub3Codewords(text){
 }
 export const hub3Latin1=text=>{const b=new TextEncoder().encode(text);let s='';b.forEach(x=>s+=String.fromCharCode(x));return s;};
 export const PDF417_BASE={bcid:'pdf417',columns:9,eclevel:4,rowmult:3};
-// Načini predaje podataka bwip-js-u; prvi koji prođe provjeru čitanjem ostaje zapamćen
+// Ways of passing data to bwip-js; the first one that passes the read-back check is remembered
 export const HUB3_MODES=[
   t=>Object.assign({text:hub3Codewords(t).map(c=>'^'+String(c).padStart(3,'0')).join(''),raw:true},PDF417_BASE),
   t=>Object.assign({text:hub3Latin1(t),binarytext:true},PDF417_BASE),
   t=>Object.assign({text:t},PDF417_BASE)];
 export let hub3Mode=null;
-export const PDF417_W=17*(9+4)+1; // širina simbola u modulima bez zone tišine (start, lijevi i desni indikator, 9 stupaca, stop)
-// Iscrtava simbol s modulom od px piksela i zonom tišine od quiet modula; vraća {canvas, rows, mmW, mmH, verified}.
-// verified: true/false prema provjeri čitanjem (ZXing), null ako čitač nije dostupan
+export const PDF417_W=17*(9+4)+1; // symbol width in modules without the quiet zone (start, left and right indicator, 9 columns, stop)
+// Draws the symbol with a module of px pixels and a quiet zone of quiet modules; returns {canvas, rows, mmW, mmH, verified}.
+// verified: true/false from the read-back check (ZXing), null if the reader is unavailable
 export async function hub3Draw(text,px,quiet){
   await hub3Lib('bwip');
   const zx=await hub3Lib('zxing').then(()=>true,()=>false);
@@ -176,13 +176,13 @@ export function hub3Compose(text,m,px,quiet,verified){
   return{canvas:out,rows:Math.round(hMod/3),mmW:(PDF417_W+2*quiet)*mm,mmH:(hMod+2*quiet)*mm,verified};
 }
 
-/* ---- Čitanje PDF417 sa slike ---- */
+/* ---- Reading PDF417 from an image ---- */
 export function hub3Gray(canvas){
   const g=canvas.getContext('2d',{willReadFrequently:true}),d=g.getImageData(0,0,canvas.width,canvas.height).data,l=new Uint8ClampedArray(canvas.width*canvas.height);
   for(let i=0,j=0;i<d.length;i+=4,j++)l[j]=d[i+3]<128?255:(d[i]*299+d[i+1]*587+d[i+2]*114)/1000;
   return l;
 }
-// Vraća tekst prvog pronađenog PDF417 ili null; rotate pokušava i sliku zakrenutu za 90°
+// Returns the text of the first PDF417 found or null; rotate also tries the image turned by 90°
 export function hub3DecodeCanvas(canvas,rotate){
   const Z=window.ZXing;if(!Z)return null;
   const hints=new Map([[Z.DecodeHintType.TRY_HARDER,true],[Z.DecodeHintType.POSSIBLE_FORMATS,[Z.BarcodeFormat.PDF_417]]]);
@@ -200,7 +200,7 @@ export function hub3DecodeCanvas(canvas,rotate){
   }
   return r;
 }
-// Slika u canvas zadane najveće duljine stranice (preveliko se smanjuje, premalo povećava)
+// Image into a canvas with a given maximum side length (large images are scaled down, small ones up)
 export function hub3Scaled(img,w,h,target){
   const k=target/Math.max(w,h),c=document.createElement('canvas');
   c.width=Math.max(1,Math.round(w*k));c.height=Math.max(1,Math.round(h*k));
@@ -240,19 +240,19 @@ export async function hub3FromPdf(file,onPage){
 /* ---- PDF uplatnica (pojednostavljeni obrazac HUB 3A) ---- */
 export async function hub3SlipPdf(f,file){
   const bc=await hub3Draw(hub3Build(f,true).text,6,2);
-  const doc=await newDoc(),T=s=>W(doc,s),X=10,Y=12,WD=190,H=99;
+  const doc=await newDoc({title:'Uplatnica HUB 3A',subject:'Uplatnica s 2D barkodom',keywords:'uplatnica, HUB-3, PDF417'}),T=s=>W(doc,s),X=10,Y=12,WD=190,H=99;
   const box=(x,y,w,h,label)=>{doc.setDrawColor(120);doc.setLineWidth(.25);doc.rect(x,y,w,h);if(label){doc.setFont(doc.FONT,'normal');doc.setFontSize(6);doc.setTextColor(90);doc.text(T(label),x+1,y-1);}};
   const val=(s,x,y,size,bold,align)=>{doc.setFont(doc.FONT,bold?'bold':'normal');doc.setFontSize(size||9);doc.setTextColor(20);doc.text(T(s||''),x,y,align?{align}:undefined);};
   const eur=hub3Eur(f.amt),amt=isNaN(eur)?f.amt:'='+nf.format(eur);
   doc.setDrawColor(60);doc.setLineWidth(.4);doc.rect(X,Y,WD,H);doc.line(X+150,Y,X+150,Y+H);
   val('NALOG ZA PLAĆANJE',X+146,Y+6,11,true,'right');
   doc.setFont(doc.FONT,'normal');doc.setFontSize(7);doc.setTextColor(90);doc.text(T('HUB 3A'),X+146,Y+10,{align:'right'});
-  // Platitelj i primatelj
+  // Payer and payee
   box(X+3,Y+12,66,20,'PLATITELJ (naziv/ime i adresa)');
   [f.payerName,f.payerStreet,f.payerTown].forEach((s,i)=>val(s,X+5,Y+17+i*5,9));
   box(X+3,Y+38,66,20,'PRIMATELJ (naziv/ime i adresa)');
   [f.payeeName,f.payeeStreet,f.payeeTown].forEach((s,i)=>val(s,X+5,Y+43+i*5,9));
-  // Polje za barkod: 1 mm od lijeve i gornje margine, stvarna širina 58 mm
+  // Barcode field: 1 mm from the left and top margin, actual width 58 mm
   const bx=X+3,by=Y+62,bw=60,bh=Math.max(28,bc.mmH*(58/bc.mmW)+2);
   box(bx,by,bw,bh);
   doc.addImage(bc.canvas.toDataURL('image/png'),'PNG',bx+1,by+1,58,58*bc.canvas.height/bc.canvas.width);
@@ -266,7 +266,7 @@ export async function hub3SlipPdf(f,file){
   box(cx,Y+56,16,7,'Šifra namjene');val(f.purp,cx+2,Y+61,9);
   box(cx,Y+70,72,12,'Opis plaćanja');doc.setFont(doc.FONT,'normal');doc.setFontSize(9);doc.setTextColor(20);doc.text(doc.splitTextToSize(T(f.desc||''),68),cx+2,Y+75);
   box(cx,Y+88,30,7,'Datum izvršenja');
-  // Potvrda za platitelja
+  // Payer's receipt
   const px=X+153;
   doc.setFont(doc.FONT,'bold');doc.setFontSize(7.5);doc.setTextColor(20);doc.text(T('POTVRDA ZA PLATITELJA'),px,Y+6);
   [['Valuta i iznos',`${f.ccy} ${amt}`],['IBAN primatelja',f.iban],['Model i poziv na broj',`${f.model} ${f.ref}`.trim()],['Opis plaćanja',f.desc]].forEach(([l,v],i)=>{

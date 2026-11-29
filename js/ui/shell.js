@@ -1,14 +1,14 @@
-/* Zajednička ljuska svih stranica: navigacijska traka (rail), gornja traka (subjekt, obavijesti, profil), tema i gustoća prikaza.
-   Stranica zadaje:
-   - <nav class="rail" id="rail"> i <header class="top" id="top"> kao prazna mjesta koja se ovdje popunjavaju,
-   - <body data-page="..."> (id aktivne stavke iz SHELL_NAV) i po želji data-search="tekst" za gumb pretrage (Ctrl K, id openPal),
-   - <template id="menuExtra"> sa stavkama izbornika profila koje vrijede samo za tu stranicu.
-   Promjena subjekta sprema se u store (postavka 'subject') i šalje događaj 'subjectchange' (detail: 'firma' | 'osoba').
-   Modul se izvršava pri uvozu i odmah iscrtava ljusku, pa ga ulazni modul stranice uvozi prije ekrana. */
+/* Shared shell of all pages: navigation rail, top bar (subject, notifications, bank notices, profile), theme and density.
+   The page provides:
+   - <nav class="rail" id="rail"> and <header class="top" id="top"> as empty slots filled here,
+   - <body data-page="..."> (id of the active item from SHELL_NAV) and optionally data-search="text" for the search button (Ctrl K, id openPal),
+   - <template id="menuExtra"> with profile menu items that apply only to that page.
+   A subject change is saved in the store (setting 'subject') and dispatches 'subjectchange' (detail: 'firma' | 'osoba').
+   The module runs on import and renders the shell at once, so the page entry module imports it before the screens. */
 import {TX,getSetting,isVisible,resetDemo,setSetting,subscribe} from '../core/store.js';
 import {plural} from '../core/util.js';
 import {registerModal,trackOpen} from './common.js';
-// Stavke izbornika; grupa (Plaćanja) je oznaka s uvučenim podstavkama i uvijek je otvorena; badge 'drafts' broji nepotpisane naloge
+// Menu items; a group (Plaćanja) is a label with indented sub-items and is always open; badge 'drafts' counts drafts
 export const SHELL_NAV=[
   {id:'promet',l:'Računi i promet',i:'layout-dashboard',href:'#/'},
   {id:'izvodi',l:'Izvodi',i:'file-text',href:'#/izvodi'},
@@ -25,15 +25,16 @@ export const SHELL_NAV=[
 // Dev group (documentation and style guide) sits at the bottom of the rail, above Sklopi; setting 'devNav' (default on)
 export const SHELL_DEV={group:'Dev',gid:'navGrpDev',items:[
   {id:'devdocs',l:'Dokumentacija',i:'book-2',href:'#/dev/docs'},
-  {id:'devstil',l:'Stilski vodič',i:'palette',href:'#/dev/stil'}]};
+  {id:'devstil',l:'Stilski vodič',i:'palette',href:'#/dev/stil'},
+  {id:'deva11y',l:'Pristupačnost',i:'accessible',href:'#/dev/a11y'}]};
 export const SHELL_SUBJECTS=[['firma','Firma d.o.o.'],['osoba','Marko Horvat (osobno)']];
-// Postavke ljuske čuvaju se u store.js
+// Shell settings are kept in store.js
 export const shellGet=k=>{const v=getSetting(k);return v===undefined?null:v;};
 export const shellSet=(k,v)=>setSetting(k,v);
 export const shellSeg=(id,v)=>document.querySelectorAll(id+' button[data-v]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===String(v)));
 export const shellEl=id=>document.getElementById(id);
 
-// Stavka izbornika; title daje oznaku i u sklopljenom izborniku (samo ikone)
+// Menu item; title also gives the label in the collapsed rail (icons only)
 function navLink(n,page,sub){
   const on=n.id===page,cls=[sub?'sub':'',on?'on':'',n.href?'':'soon'].filter(Boolean).join(' ');
   return `<a href="${n.href||'#'}" data-nav="${n.id}" title="${n.href?n.l:n.l+' (u izradi)'}"${cls?` class="${cls}"`:''}${on?' aria-current="page"':''}${n.href?'':' aria-disabled="true"'}><i class="ti ti-${n.i}" aria-hidden="true"></i><span class="lbl">${n.l}</span>${n.badge?`<span class="nav-badge" data-badge="${n.badge}" hidden></span>`:''}</a>`;
@@ -41,18 +42,18 @@ function navLink(n,page,sub){
 (function renderShell(){
   const B=document.body,page=B.dataset.page||'',search=B.dataset.search;
   const rail=shellEl('rail'),top=shellEl('top');
-  // Sklopljen navbar na širokom ekranu vrijedi za sve stranice
+  // A collapsed rail on wide screens applies to all pages
   if(shellGet('railCollapsed')==='1')rail.classList.add('collapsed');
   rail.innerHTML=`<div class="logo"><i class="ti ti-building-bank" aria-hidden="true"></i><span class="lbl">Partner banka</span></div>
   <div class="nav">${SHELL_NAV.map(n=>n.group?`<nav class="nav-grp" aria-labelledby="${n.gid}"><div class="nav-gh" id="${n.gid}"><span class="lbl">${n.group}</span></div>${n.items.map(x=>navLink(x,page,true)).join('')}</nav>`:navLink(n,page,false)).join('')}</div>
   <div class="nav nav-dev" id="navDev"><nav class="nav-grp" aria-labelledby="${SHELL_DEV.gid}"><div class="nav-gh" id="${SHELL_DEV.gid}"><span class="lbl">${SHELL_DEV.group}</span></div>${SHELL_DEV.items.map(x=>navLink(x,page,true)).join('')}</nav></div>
-  <div class="foot"><button class="ghost" id="collapse" aria-label="Sklopi izbornik"><i class="ti ti-layout-sidebar-left-collapse" style="font-size:20px" aria-hidden="true"></i><span class="lbl">Sklopi</span></button></div>`;
+  <div class="foot"><a class="ghost rail-a11y" href="#/pristupacnost" data-nav="a11y" title="Izjava o pristupačnosti"><i class="ti ti-accessible" aria-hidden="true"></i><span class="lbl">Pristupačnost</span></a><button class="ghost" id="collapse" aria-label="Sklopi izbornik"><i class="ti ti-layout-sidebar-left-collapse" style="font-size:20px" aria-hidden="true"></i><span class="lbl">Sklopi</span></button></div>`;
 
   const subj=shellGet('subject')==='osoba'?'osoba':'firma';
   top.innerHTML=`${search?`<button class="search" id="openPal"><i class="ti ti-search" aria-hidden="true"></i><span class="t">${search}</span><kbd>Ctrl K</kbd></button>`:''}
     <select class="sel" id="subjSel" aria-label="Subjekt">${SHELL_SUBJECTS.map(([v,l])=>`<option value="${v}"${v===subj?' selected':''}>${l}</option>`).join('')}</select>
     <span class="demo-tag" title="Demo prototip: svi računi, osobe i iznosi su izmišljeni">${'<i class="ti ti-flask" aria-hidden="true"></i>'}<span class="dt-long">Demo prototip · izmišljeni podaci</span><span class="dt-short" aria-hidden="true">Demo</span></span>
-    <button class="ghost dot" aria-label="Obavijesti (3 nove)" style="margin-left:auto"><i class="ti ti-bell" style="font-size:20px" aria-hidden="true"></i></button>
+    <span class="notif-wrap" id="notifWrap"><button class="ghost msg-btn" id="notifBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="notifPop" aria-label="Obavijesti" title="Obavijesti"><i class="ti ti-bell" style="font-size:20px" aria-hidden="true"></i><span class="nav-badge msg-badge" id="notifBadge" hidden></span></button></span>
     <button class="ghost msg-btn" id="noticeBtn" aria-haspopup="dialog" aria-label="Poruke banke" title="Poruke banke"><i class="ti ti-mail" style="font-size:20px" aria-hidden="true"></i><span class="nav-badge msg-badge" id="noticeBadge" hidden></span></button>
     <button class="avatar" id="avatarBtn" aria-haspopup="true" aria-expanded="false" aria-label="Profil i postavke">MH</button>
     <div class="menu card" id="menu" role="menu">
@@ -65,6 +66,7 @@ function navLink(n,page,sub){
       <div id="menuSlot"></div>
       <div style="border-top:1px solid var(--border);margin:12px 0 6px"></div>
       <a class="ghost" href="#/administracija-zahtjeva" id="reqAdminLink" style="width:100%;justify-content:flex-start"><i class="ti ti-adjustments-cog" aria-hidden="true"></i>Administracija zahtjeva (demo)</a>
+      <a class="ghost" href="#/pristupacnost" style="width:100%;justify-content:flex-start"><i class="ti ti-accessible" aria-hidden="true"></i>Izjava o pristupačnosti</a>
       <button class="ghost" id="resetDemoBtn" style="width:100%;justify-content:flex-start"><i class="ti ti-restore" aria-hidden="true"></i>Vrati demo podatke</button>
       <button class="ghost" style="width:100%;justify-content:flex-start"><i class="ti ti-logout" aria-hidden="true"></i>Odjava</button>
     </div>`;
@@ -73,18 +75,18 @@ function navLink(n,page,sub){
   const dsw=shellEl('devNavSw');
   if(dsw)dsw.addEventListener('change',()=>{shellSet('devNav',dsw.checked?'1':'0');applyDevNav();});
   applyDevNav();
-  // Klik na stavku koja vodi na trenutnu adresu ne radi ništa (npr. aktivna stavka Predlošci na uređivanju predloška vodi na popis)
+  // Clicking an item that leads to the current address does nothing (e.g. the active Predlošci item while editing a template leads to the list)
   rail.addEventListener('click',e=>{const a=e.target.closest('a');if(a&&(a.classList.contains('soon')||(a.getAttribute('aria-current')==='page'&&a.href===location.href)))e.preventDefault();});
 })();
 
 export function applyDevNav(){const on=shellGet('devNav')!=='0',sw=shellEl('devNavSw');shellEl('navDev').hidden=!on;if(sw)sw.checked=on;}
-// Stranica s više ruta (index.html: promet i novo plaćanje) mijenja aktivnu stavku
+// A page with several routes (index.html) changes the active item
 export function shellActive(id){
   document.body.dataset.page=id;
   document.querySelectorAll('#rail a[data-nav]').forEach(a=>{const on=a.dataset.nav===id;a.classList.toggle('on',on);if(on)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
 }
 
-/* ---- Navbar: ispod 900 px je uzak, Proširi ga otvara preko sadržaja (zatvara se klikom izvan ili Esc) ---- */
+/* ---- Rail: narrow below 900 px, Proširi opens it over the content (closes on outside click or Esc) ---- */
 export const narrowRail=matchMedia('(max-width:900px)');
 export const railOpen=()=>narrowRail.matches?shellEl('rail').classList.contains('expanded'):!shellEl('rail').classList.contains('collapsed');
 export function syncRailBtn(){
@@ -104,7 +106,7 @@ narrowRail.addEventListener('change',()=>{shellEl('rail').classList.remove('expa
 document.addEventListener('click',e=>{if(!e.target.closest('#rail'))closeRail();},true);
 syncRailBtn();
 
-/* ---- Profil: izbornik, tema i gustoća ---- */
+/* ---- Profile: menu, theme and density ---- */
 export function closeMenu(){shellEl('menu').classList.remove('open');shellEl('avatarBtn').setAttribute('aria-expanded','false');}
 shellEl('avatarBtn').addEventListener('click',()=>{const o=shellEl('menu').classList.toggle('open');shellEl('avatarBtn').setAttribute('aria-expanded',o);});
 document.addEventListener('click',e=>{if(!e.target.closest('#menu')&&!e.target.closest('#avatarBtn'))closeMenu();});
@@ -125,7 +127,7 @@ shellEl('subjSel').addEventListener('change',e=>{
   document.dispatchEvent(new CustomEvent('subjectchange',{detail:v}));
 });
 
-/* ---- Vrati demo podatke (s potvrdom) ---- */
+/* ---- Reset demo data (Vrati demo podatke, with confirmation) ---- */
 document.body.insertAdjacentHTML('beforeend',`<div class="overlay" id="resetDlg">
   <div class="card dlg" role="alertdialog" aria-modal="true" aria-labelledby="resetTitle" aria-describedby="resetTxt">
     <h3 id="resetTitle">Vratiti demo podatke?</h3>
@@ -137,16 +139,16 @@ export function closeReset(){shellEl('resetDlg').classList.remove('open');shellE
 shellEl('resetDemoBtn').addEventListener('click',()=>{closeMenu();shellEl('resetDlg').classList.add('open');trackOpen('resetDlg');setTimeout(()=>shellEl('resetNo').focus(),0);});
 shellEl('resetNo').addEventListener('click',closeReset);
 registerModal('resetDlg',{close:closeReset});
-// Stranice na obavijest 'reset' odbacuju nespremljene izmjene; zatim se prikaz učitava iznova iz početnog stanja
+// Screens drop unsaved changes on the 'reset' notification; then the view reloads from the initial state
 shellEl('resetYes').addEventListener('click',()=>{resetDemo();location.reload();});
 
-/* ---- Brojač nepotpisanih naloga u izborniku (uživo) ---- */
+/* ---- Drafts counter in the rail (live) ---- */
 function updateNavBadge(){
   const n=TX.filter(t=>t.st==='draft'&&isVisible(t.acc)).length;
   document.querySelectorAll('#rail [data-badge="drafts"]').forEach(b=>{b.hidden=!n;b.innerHTML=n?`<span aria-hidden="true">${n}</span><span class="vh">, ${n} ${plural(n,'nepotpisan nalog','nepotpisana naloga','nepotpisanih naloga')}</span>`:'';});
 }
 subscribe(ev=>{if(['tx','executed','external','reset'].includes(ev.type))updateNavBadge();});
-// Subjekt mijenja postavke.js (setSubject); brojač se računa nakon toga
+// postavke.js changes the subject (setSubject); the counter is computed after that
 document.addEventListener('subjectchange',()=>setTimeout(updateNavBadge,0));
 updateNavBadge();
 

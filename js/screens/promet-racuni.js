@@ -1,11 +1,11 @@
-/* ---------- Kartice računa ---------- */
+/* ---------- Account cards ---------- */
 import {acc,accN,ibanRaw,state,totalAvail,updateAccount,visible} from '../core/store.js';
 import {$,money,nf} from '../core/util.js';
 import {select} from './detalji.js';
 import {depSel} from './interni.js';
 import {closeNew} from './potpis.js';
 import {filtersChanged,renderList} from './promet.js';
-import {registerModal,toast,trackOpen} from '../ui/common.js';
+import {registerModal,scrollBehavior,toast,trackOpen} from '../ui/common.js';
 import {openDelivery} from '../ui/dostava.js';
 export const ACC_ACTIONS=[{a:'rename',l:'Promijeni naziv računa',i:'pencil'},{a:'email',l:'Promijeni e-mail za slanje izvadaka',i:'mail'},{a:'limits',l:'Limiti',i:'gauge'},{a:'fx',l:'Mjenjačnica (pokriće naloga)',i:'arrows-exchange'}];
 export const menuHTML=a=>`<button class="ghost more" aria-label="Opcije računa ${a.name}" aria-haspopup="menu" aria-expanded="false"><i class="ti ti-dots" aria-hidden="true"></i></button><div class="card acc-menu" role="menu">${ACC_ACTIONS.filter(x=>x.a!=='fx'||(a.fx&&!a.blocked)).map(x=>`<button role="menuitem" data-act="${x.a}"><i class="ti ti-${x.i}" aria-hidden="true"></i>${x.l}</button>`).join('')}</div>`;
@@ -70,7 +70,7 @@ export function updateCar(){
   $('#carPrev').setAttribute('aria-disabled',tr.scrollLeft<=2);
   $('#carNext').setAttribute('aria-disabled',tr.scrollLeft+tr.clientWidth>=tr.scrollWidth-2);
 }
-export function scrollToIdx(i){const tr=$('#track');if(!tr)return;const max=accN()-perView();tr.scrollTo({left:Math.max(0,Math.min(i,max))*step(),behavior:'smooth'});}
+export function scrollToIdx(i){const tr=$('#track');if(!tr)return;const max=accN()-perView();tr.scrollTo({left:Math.max(0,Math.min(i,max))*step(),behavior:scrollBehavior()});}
 export function curIdx(){const tr=$('#track');return tr?Math.round(tr.scrollLeft/step()):0;}
 export function revealAcc(id){
   const tr=$('#track');if(!tr)return;
@@ -107,7 +107,7 @@ window.addEventListener('resize',closeAccMenus);
 export function openFx(id){location.hash='#/mjenjacnica?racun='+encodeURIComponent(id);}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-fxacc]');if(b)openFx(b.dataset.fxacc);});
 
-/* ---------- Izbornik računa i preimenovanje ---------- */
+/* ---------- Account menu and renaming ---------- */
 export function closeAccMenus(){document.querySelectorAll('.acc-menu.open').forEach(m=>{m.classList.remove('open');m.previousElementSibling.setAttribute('aria-expanded','false');});}
 export function openAccMenu(more){
   const m=more.nextElementSibling,r=more.getBoundingClientRect();
@@ -140,10 +140,10 @@ $('#renameForm').addEventListener('submit',e=>{
 });
 $('#renameIn').addEventListener('input',()=>$('#renameErr').textContent='');
 $('#renameCancel').onclick=closeRename;
-// Klik na pozadinu zatvara samo ako naziv nije promijenjen
+// Backdrop click closes only if the name is unchanged
 registerModal('renameDlg',{close:closeRename,backdrop:()=>!renameId||$('#renameIn').value.trim()===acc(renameId).name});
 
-/* ---------- Odabir računa u traci ---------- */
+/* ---------- Account picker in the toolbar ---------- */
 export let pickIdx=0,pickItems=[];
 export function drawPick(){
   const q=$('#pickIn').value.trim().toLowerCase().replace(/\s/g,'');

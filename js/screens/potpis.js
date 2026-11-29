@@ -1,4 +1,4 @@
-/* ---------- Potpis naloga (brzo plaćanje i postojeći nepotpisani nalozi) ---------- */
+/* ---------- Signing orders (quick payment and existing drafts) ---------- */
 import {parseAmt} from '../core/nalog.js';
 import {ST,feeOf} from '../core/seed.js';
 import {TX,acc,addOrder,emit,getTx,isVisible,nextOrderNo,nextTxId,state,subscribe,updateAccount,updateOrderStatus,updateTx} from '../core/store.js';
@@ -15,11 +15,11 @@ import {updateRangeLbl} from './promet-razdoblje.js';
 import {cmpDesc,focusTx,renderAsideDefault,renderList} from './promet.js';
 import {renderSlipDone,slip} from './uplatnica.js';
 import {imp,openImport,renderImpDone} from './uvoz-pain.js';
-import {bindResp,checkResp,closeModal,esc,makeChallenge,onModalClose,openModal,setSeg,toast} from '../ui/common.js';
-// Stanje modala potpisa (nalozi za potpis i ekran rezultata)
+import {announce,bindResp,checkResp,closeModal,esc,makeChallenge,onModalClose,openModal,setSeg,showChallenge,toast} from '../ui/common.js';
+// Signing modal state (orders to sign and the result screen)
 export let sign=null,doneTxs=null,doneSrc=null;
 export function resetSign(){sign=null;doneTxs=null;}
-// Nalog s VoP "Ne podudara se" ulazi u potpis samo uz izričitu potvrdu korisnika
+// An order with VoP "Ne podudara se" enters signing only with the user's explicit confirmation
 export function startSign(orders,src){
   orders.forEach(o=>{o.on=!o.vop||o.vop.cls!=='bad';});
   sign={orders,src};doneTxs=null;
@@ -42,8 +42,8 @@ export function openSignDrafts(list){
 }
 export const signAll=()=>openSignDrafts(TX.filter(t=>t.st==='draft'));
 export function newChallenge(){
-  const c=makeChallenge();sign.chal=c.chal;sign.resp=c.resp;
-  $('#sChal').textContent=c.txt;
+  const c=makeChallenge();sign.ch=c;sign.chal=c.chal;sign.resp=c.resp;
+  showChallenge($('#sChal'),c,n=>{sign.ch=n;sign.chal=n.chal;sign.resp=n.resp;});
   $('#sResp').value='';$('#sResp').removeAttribute('aria-invalid');$('#sErr').textContent='';
 }
 export const orderAmt=o=>o.cur==='EUR'?money(-o.amt):`−${nf.format(o.amt)} ${o.cur}`;
@@ -88,7 +88,7 @@ bindResp($('#sResp'),$('#sErr'));
 $('#signForm').addEventListener('submit',e=>{
   e.preventDefault();
   if(sign.err){$('#sErr').textContent=sign.err;return;}
-  if(!checkResp($('#sResp'),$('#sErr'),sign.resp))return;
+  if(!checkResp($('#sResp'),$('#sErr'),sign.ch))return;
   completeSign();
 });
 export function completeSign(){
@@ -98,7 +98,7 @@ export function completeSign(){
     if(t){const fut=t.reqDate&&t.reqDate>TODAY;updateTx(t.id,{st:fut?'sched':'pend',d:fut?t.reqDate:TODAY,tm:fut?'08:00':nowHM(),kind:o.kind,exec:o.kind==='SEPA Inst'?'Instant':o.kind==='Hitni'?'Hitno':'Standardno',fee:o.fee,vop:o.vop?o.vop.tag:t.vop,audit:(t.audit||[]).concat(signed)});}
     else if(o.build){t=addOrder(o.build(signed));}
     else{
-      t={via:'quick',id:nextTxId(),no:nextOrderNo(),d:TODAY,tm:nowHM(),t:o.desc,cp:o.cp,iban:o.iban,city:o.city,ctry:o.ctry,kind:o.kind,amt:-o.eur,fee:o.fee,st:'pend',acc:o.acc,ic:'send',vop:o.vop?o.vop.tag:null,balAfter:null,
+      t={via:'quick',id:nextTxId(),no:nextOrderNo(),d:TODAY,tm:nowHM(),t:o.desc,cp:o.cp,iban:o.iban,street:o.street||undefined,bno:o.bno||undefined,city:o.city,ctry:o.ctry,kind:o.kind,amt:-o.eur,fee:o.fee,st:'pend',acc:o.acc,ic:'send',vop:o.vop?o.vop.tag:null,balAfter:null,
         exec:o.kind==='SEPA Inst'?'Instant':'Standardno',costOpt:o.cur!=='EUR'?'SHA':null,purpose:null,purposeCat:null,audit:[{u:USER,a:'UNOS',ts:o.entered},signed]};
       if(o.cur!=='EUR'){t.orig=`${nf.format(o.amt)} ${o.cur}`;t.fx=rateTxt(o.cur);}
       addOrder(t);
@@ -114,11 +114,12 @@ export function completeSign(){
   select(doneSrc!=='adv'&&txs.length===1?txs[0].id:null);
   sign=null;doneTxs=txs;
   $('#signForm').hidden=true;$('#doneStep').hidden=false;renderDone();$('#dClose').focus();
-  // Prezentacijski mock: svaki potpisani nalog izvršava se kao instant, jedan za drugim
+  announce(`${$('#doneTitle').textContent}. ${$('#doneRef').textContent}`);
+  // Presentation mock: every signed order executes as instant, one after another
   txs.filter(t=>t.st==='pend'&&!t.noAuto).forEach((t,i)=>scheduleExec(t,2500+i*700));
   if(doneSrc==='adv')payAfterSign(txs);
 }
-// Izvršenje: terećenje iznosa i naknade, naknada se knjiži kao zasebna stavka
+// Execution: debits amount and fee; the fee is booked as a separate item
 export function execute(id){
   const t=getTx(id);if(!t||t.st!=='pend')return;
   const a=acc(t.acc),total=r2(-t.amt+(t.fee||0));
@@ -126,10 +127,11 @@ export function execute(id){
   updateOrderStatus(t.id,'ok',{audit:(t.audit||[]).concat({u:USER,a:'IZVRŠENJE',ts:nowTs()}),autoExec:false});
   if(t.fee)addOrder({id:nextTxId(),d:t.d,tm:t.tm,t:'Naknada za nalog',sub:'Nalog '+txNo(t),cp:'Partner banka',kind:'Naknada',amt:-t.fee,st:'ok',acc:t.acc,ic:'receipt',fee:null,exec:null,costOpt:null,purpose:null,purposeCat:null,audit:[]});
   emit({type:'executed',id:t.id});
+  announce(`Nalog ${txNo(t)} za ${t.cp} je izvršen.`);
 }
-// Prezentacijski mock: potpisani nalog izvršava se nakon nekoliko sekundi; oznaka autoExec nastavlja izvršenje i nakon osvježavanja stranice
+// Presentation mock: a signed order executes after a few seconds; the autoExec flag continues execution after a page reload
 export function scheduleExec(t,ms){if(!t.autoExec)updateTx(t.id,{autoExec:true},{silent:true,noBalances:true});setTimeout(()=>execute(t.id),ms);}
-// Iscrtavanje nakon izvršenja naloga (obavijest iz storea)
+// Re-render after an order is executed (store notification)
 subscribe(ev=>{
   if(ev.type!=='executed')return;
   const t=getTx(ev.id);if(!t)return;
@@ -152,7 +154,7 @@ export function renderDone(){
   $('#doneSum').innerHTML=(multi?'':`<b>${t0.orig||money(-t0.amt)}</b> → <b>${esc(t0.cp)}</b><br>${esc(t0.iban)} · ${esc(t0.t)}<br>`)+`Iznos ${fx}${money(sum)} · naknada ${money(fees)} · ukupno terećenje <b>${fx}${money(r2(sum+fees))}</b><br>${status}`;
   $('#dPdf span').textContent=multi?'Potvrde':'Potvrda';
 }
-// Prikaži u prometu (brzo plaćanje, skupni potpis i Novo plaćanje): potpisani nalozi istaknuti, detalji prvoga
+// Prikaži u prometu (quick payment, bulk signing and Novo plaćanje): signed orders highlighted, details of the first
 $('#dClose').onclick=()=>{const ids=(doneTxs||[]).map(t=>t.id);doneSrc=null;goToPromet({ids});};
 $('#dNew').onclick=()=>{if(doneSrc==='adv')closeModal('payDlg');else openPay();};
 $('#dPdf').onclick=()=>{if(doneTxs)makeConfirmations(doneTxs.map(t=>t.id),true);};
@@ -161,5 +163,5 @@ $('#newBtn').onclick=()=>{const m=$('#newMenu'),o=!m.classList.contains('open');
 $('#newMenu').addEventListener('click',e=>{const b=e.target.closest('[data-new]');if(!b)return;closeNew();const k=b.dataset.new;k==='quick'?openPay():k==='adv'?openNewPayment():openImport();});
 $('#bannerBtn').onclick=()=>openOrders('draft');
 $('#bannerSign').onclick=signAll;
-// Zatvaranje modala potpisa: nakon ekrana rezultata fokus ide na nalog u prometu ili na Novo plaćanje
+// Closing the signing modal: after the result screen focus goes to the order in promet or to Novo plaćanje
 onModalClose('payDlg',()=>{sign=null;if(doneTxs){const t=doneTxs[0];doneTxs=null;if(doneSrc==='adv'){doneSrc=null;payFocusStart();return true;}if(curView==='promet'){focusTx(t.id);return true;}}});

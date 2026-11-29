@@ -1,6 +1,6 @@
-/* Dostava izvoda (mock): e-mail, format i učestalost po računu, spremljeno u store.js (getDelivery, setDelivery).
-   Isti modal otvara se s kartice računa ("Promijeni e-mail za slanje izvadaka") i sa stranice Izvodi.
-   Modal se sam dodaje u stranicu pri uvozu modula. */
+/* Statement delivery (mock): e-mail, format and frequency per account, saved in store.js (getDelivery, setDelivery).
+   The same modal opens from the account card ("Promijeni e-mail za slanje izvadaka") and from Izvodi.
+   The modal adds itself to the page when the module is imported. */
 import {acc,getDelivery,setDelivery} from '../core/store.js';
 import {registerModal,trackOpen} from './common.js';
 export const DELIV_FMT={pdf:'PDF',camt:'CAMT.053'};
@@ -52,6 +52,6 @@ document.getElementById('delivForm').addEventListener('submit',e=>{
 });
 document.getElementById('delivEmail').addEventListener('input',()=>{document.getElementById('delivEmail').removeAttribute('aria-invalid');document.getElementById('delivErr').textContent='';});
 document.getElementById('delivCancel').addEventListener('click',closeDelivery);
-// Stanje forme pri otvaranju; klik na pozadinu zatvara samo ako ništa nije promijenjeno
+// Form state on opening; a backdrop click closes only if nothing changed
 function delivSnap(){const q=s=>document.querySelector(s);return [q('#delivEmail').value.trim(),(q('#delivForm input[name=delivFmt]:checked')||{}).value,(q('#delivForm input[name=delivFreq]:checked')||{}).value].join('|');}
 registerModal('delivDlg',{close:closeDelivery,backdrop:()=>!delivCtx||delivSnap()===delivCtx.snap});

@@ -1,7 +1,7 @@
-/* Administracija zahtjeva (demo, ruta #/administracija-zahtjeva): simulacija bankovnog sučelja za vrste zahtjeva u storeu.
+/* Administracija zahtjeva (demo, route #/administracija-zahtjeva): simulated bank interface for the request types in the store.
    Table (order, title, active, last change, ⋯ Edit/Duplicate/Delete) and a form with a live preview of the user's Novi zahtjev card.
    Types are generic: no category or icon.
-   Vrsta s poslanim zahtjevima ne može se obrisati (nudi se deaktivacija). Izmjene se odmah vide na ekranu Zahtjevi. */
+   A type with sent requests cannot be deleted (deactivation is offered). Changes show on Zahtjevi immediately. */
 import {deleteRequestType,getRequestTypes,getRequests,orderRequestTypes,putRequestType,subscribe} from '../core/store.js';
 import {$,plural} from '../core/util.js';
 import {dHR} from '../lib/docs.js';
@@ -17,7 +17,7 @@ function renderList(){
   const l=getRequestTypes();
   $('#raSum').textContent=`${l.length} ${plural(l.length,'vrsta','vrste','vrsta')} · aktivnih ${l.filter(t=>t.active).length}`;
   if(!l.length){$('#raList').innerHTML='<div class="stmt-empty">Nema vrsta zahtjeva. Dodajte prvu gumbom Nova vrsta zahtjeva.</div>';return;}
-  $('#raList').innerHTML=`<table class="stmt-table ra-table"><thead><tr><th scope="col">Redoslijed</th><th scope="col">Naslov</th><th scope="col">Aktivna</th><th scope="col" class="c-upd">Zadnja izmjena</th><th scope="col" class="c-act"><span class="vh">Akcije</span></th></tr></thead><tbody>${l.map((t,i)=>`<tr data-rt="${esc(t.id)}">
+  $('#raList').innerHTML=`<table class="stmt-table ra-table" aria-label="Vrste zahtjeva"><thead><tr><th scope="col">Redoslijed</th><th scope="col">Naslov</th><th scope="col">Aktivna</th><th scope="col" class="c-upd">Zadnja izmjena</th><th scope="col" class="c-act"><span class="vh">Akcije</span></th></tr></thead><tbody>${l.map((t,i)=>`<tr data-rt="${esc(t.id)}">
     <td class="ra-ord"><button type="button" class="ghost" data-up="${esc(t.id)}" aria-label="Pomakni gore: ${esc(t.title)}" ${i?'':'disabled'}><i class="ti ti-arrow-up" aria-hidden="true"></i></button><button type="button" class="ghost" data-down="${esc(t.id)}" aria-label="Pomakni dolje: ${esc(t.title)}" ${i<l.length-1?'':'disabled'}><i class="ti ti-arrow-down" aria-hidden="true"></i></button></td>
     <td class="tp-wrap"><b>${esc(t.title)}</b></td>
     <td><label class="switch ra-sw"><input type="checkbox" data-active="${esc(t.id)}" ${t.active?'checked':''} aria-label="Aktivna: ${esc(t.title)}"><span class="sw" aria-hidden="true"></span></label></td>
@@ -31,7 +31,7 @@ function move(id,dir){
   renderList();const b=$(`[data-${dir<0?'up':'down'}="${CSS.escape(id)}"]`);(b&&!b.disabled?b:$(`[data-menu="${CSS.escape(id)}"]`)).focus();
 }
 
-/* ---- Forma vrste (nova ili uređivanje) s pregledom uživo ---- */
+/* ---- Type form (new or edit) with live preview ---- */
 const rtData=()=>({title:$('#rtName').value.trim(),info:$('#rtInfo').value.replace(/\s+$/,''),active:$('#rtActive').checked});
 const rtSnap=()=>JSON.stringify(rtData());
 function rtPreview(){
@@ -71,7 +71,7 @@ $('#rtForm').addEventListener('submit',e=>{
   ra.snap=rtSnap();closeModal('rtDlg');renderList();
 });
 
-/* ---- Izbornik ⋯ ---- */
+/* ---- Row menu ⋯ ---- */
 function openRowMenu(btn){
   closeRowMenu();
   const m=$('#raRowMenu'),r=btn.getBoundingClientRect();
@@ -101,7 +101,7 @@ $('#raRowMenu').addEventListener('keydown',e=>{
   const bs=[...$('#raRowMenu').querySelectorAll('button')],i=bs.indexOf(document.activeElement);bs[(i+(e.key==='ArrowDown'?1:-1)+bs.length)%bs.length].focus();
 });
 
-/* ---- Događaji ---- */
+/* ---- Events ---- */
 $('#raNew').addEventListener('click',()=>openEditor(null,false));
 $('#raList').addEventListener('click',e=>{
   const up=e.target.closest('[data-up]');if(up)return move(up.dataset.up,-1);
@@ -118,5 +118,5 @@ document.addEventListener('click',e=>{if(curView==='reqAdmin'&&!e.target.closest
 addEventListener('scroll',closeRowMenu,true);
 subscribe(ev=>{if(curView==='reqAdmin'&&['requestTypes','external','reset'].includes(ev.type))renderList();});
 
-// Prikaz rute (poziva router.js)
+// Route render (called by router.js)
 export function showReqAdmin(){renderList();}

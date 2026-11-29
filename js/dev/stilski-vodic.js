@@ -4,7 +4,8 @@ import {$} from '../core/util.js';
 import {highlightIn} from './dokumentacija.js';
 import {SG_ITEMS,SG_SECTIONS} from './styleguide.js';
 import {curView} from '../router.js';
-import {bindResp,checkResp,closeModal,copyWithFeedback,esc,makeChallenge,norm,openModal,registerModal,setSeg} from '../ui/common.js';
+import {bindResp,checkResp,closeModal,copyWithFeedback,esc,makeChallenge,norm,openModal,registerModal,setSeg,showChallenge} from '../ui/common.js';
+import {enhanceTerms} from '../ui/pojmovi.js';
 import {applyTheme} from '../ui/shell.js';
 export const STYLE_HASH='#/dev/stil';
 const sg={sec:SG_SECTIONS[0][0],q:'',focusItem:null};
@@ -33,7 +34,7 @@ function renderTokens(el){
   el.innerHTML=TOKEN_GROUPS.map(([g,test])=>{
     const l=names.filter(n=>!seen.has(n)&&test(n));l.forEach(n=>seen.add(n));
     if(!l.length)return '';
-    return `<h4 class="sg-tok-h">${g}</h4><table class="sg-tok"><thead><tr><th scope="col">Varijabla</th><th scope="col">Svijetla</th><th scope="col">Tamna</th></tr></thead><tbody>${l.map(n=>{
+    return `<h4 class="sg-tok-h">${g}</h4><table class="sg-tok" aria-label="Tokeni: ${g}"><thead><tr><th scope="col">Varijabla</th><th scope="col">Svijetla</th><th scope="col">Tamna</th></tr></thead><tbody>${l.map(n=>{
       const lv=light[n]||'',dv=dark[n]||lv;
       return `<tr><th scope="row"><button type="button" class="linkbtn mono" data-copy="var(${n})" aria-label="Kopiraj var(${n})">${n}</button></th><td>${sw(lv)}<span class="mono">${esc(lv)}</span></td><td>${sw(dv)}<span class="mono">${esc(dv)}${dark[n]?'':' <span class="muted">(ista)</span>'}</span></td></tr>`;}).join('')}</tbody></table>`;
   }).join('');
@@ -43,17 +44,18 @@ function renderTokens(el){
 function demoChallenge(root){
   let ch=makeChallenge();
   const q=s=>root.querySelector(s),inp=q('[data-sg-resp]'),err=q('[data-sg-err]');
-  q('[data-sg-chal]').textContent=ch.txt;bindResp(inp,err);
+  const show=()=>showChallenge(q('[data-sg-chal]'),ch,c=>{ch=c;});show();bindResp(inp,err);
   q('[data-sg-mock]').addEventListener('click',()=>{inp.value=ch.resp;inp.focus();});
   q('[data-sg-sign]').addEventListener('click',()=>{
-    if(!checkResp(inp,err,ch.resp))return;
+    if(!checkResp(inp,err,ch))return;
     err.textContent='Demo: potpis prihvaćen, ništa nije spremljeno.';err.classList.add('sg-ok');
-    ch=makeChallenge();q('[data-sg-chal]').textContent=ch.txt;inp.value='';
+    ch=makeChallenge();show();inp.value='';
   });
 }
 const MOUNTS={
   seg:el=>el.querySelectorAll('.seg').forEach(s=>s.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;s.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));})),
   chal:el=>demoChallenge(el),
+  terms:el=>enhanceTerms(el),
   modal:el=>el.querySelector('[data-sg-modal]').addEventListener('click',()=>{$('#sgDlgBody').innerHTML=$('#sgChalTpl').innerHTML;demoChallenge($('#sgDlgBody'));openModal('sgDlg','#sgDlgBody input');}),
   copy:el=>el.querySelector('[data-sg-copydemo]').addEventListener('click',e=>copyWithFeedback(e.currentTarget,'HR7224080021100122301'))};
 registerModal('sgDlg');

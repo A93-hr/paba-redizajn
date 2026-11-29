@@ -1,6 +1,6 @@
 /* Bank notices (Poruke banke): title, date and text from the store (getNotices, mock API).
    On login (first app start in the browser session) unread notices open one by one in a modal with
-   "Označi kao pročitano" and "Izađi". The mail icon in the top bar (#noticeBtn, unread badge) opens the list for later reading.
+   "Označi kao pročitano" and "Iziđi" (intentional spelling). The mail icon in the top bar (#noticeBtn, unread badge) opens the list for later reading.
    The modal adds itself to the page when the module is imported. */
 import {getNotices,isNoticeRead,markNoticeRead,markNoticesShown,noticesShownThisSession,subscribe} from '../core/store.js';
 import {$,plural} from '../core/util.js';
@@ -17,8 +17,8 @@ document.body.insertAdjacentHTML('beforeend',`<div class="overlay" id="noticeDlg
     </div>
     <div class="dlg-actions notice-acts">
       <button type="button" class="btn notice-back" id="noticeBack" hidden><i class="ti ti-arrow-left" aria-hidden="true"></i>Sve poruke</button>
-      <button type="button" class="btn" id="noticeExit">Izađi</button>
       <button type="button" class="btn primary" id="noticeRead"><i class="ti ti-check" aria-hidden="true"></i>Označi kao pročitano</button>
+      <button type="button" class="btn" id="noticeExit">Iziđi</button>
     </div>
   </div>
 </div>`);

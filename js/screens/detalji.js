@@ -35,7 +35,7 @@ export function detailSections(t){
   if(t.vop){
     const vi=VOP_INFO[t.vop]||['warn','help-circle',''];
     const raw=(t.iban||'').replace(/\s/g,''),known=(KNOWN.find(([,i])=>i.replace(/\s/g,'')===raw)||[])[0];
-    secs.push({k:'vop',title:'Provjera primatelja (VoP)',hint:t.vop,body:`<div class="vopres ${vi[0]}"><i class="ti ti-${vi[1]}" aria-hidden="true"></i><div><b>${t.vop}</b><div>${vi[2]}</div>${t.vop==='Djelomično podudaranje'&&known?`<div>Naziv na računu: ${esc(known)}</div>`:''}</div></div>`});
+    secs.push({k:'vop',title:'Provjera primatelja (VoP)',hint:t.vop,body:`<div class="vopres ${vi[0]}"><i class="ti ti-${vi[1]}" aria-hidden="true"></i><div><b>${t.vop}</b><div>${vi[2]}</div>${t.vop==='Djelomično podudaranje'&&known?`<div>Naziv na računu: ${esc(known)}</div>`:''}</div></div><p class="dnote">Provjera primatelja (VoP) uspoređuje upisano ime primatelja s imenom vlasnika računa u banci primatelja.</p>`});
   }
   const un=entryOf(t);
   secs.push({k:'exec',title:'Izvršenje i dodatni podaci',hint:`${ST[t.st][0]} (${ST_CODE[t.st]})`,body:kvSec([
@@ -45,7 +45,7 @@ export function detailSections(t){
   ].concat((t.extra||[]).map(x=>[esc(x.type),esc(x.value)]),[['Oznaka posla',null]],t.st==='rej'?[['Razlog odbijanja',t.why]]:[]))});
   const au=t.audit||[];
   secs.push({k:'audit',title:'Povijest naloga',hint:au.length?`${au.length} ${plural(au.length,'akcija','akcije','akcija')}`:'',body:au.length
-    ?`<table class="audit"><thead><tr><th scope="col">Korisnik</th><th scope="col">Akcija</th><th scope="col">Vrijeme akcije</th></tr></thead><tbody>${au.map(x=>`<tr><td>${esc(x.u)}</td><td>${x.a}${x.file?`<div class="sub" style="white-space:normal">${esc(x.file)}</div>`:''}</td><td>${fmtTs(x.ts)}</td></tr>`).join('')}</tbody></table>`
+    ?`<table class="audit" aria-label="Povijest naloga"><thead><tr><th scope="col">Korisnik</th><th scope="col">Akcija</th><th scope="col">Vrijeme akcije</th></tr></thead><tbody>${au.map(x=>`<tr><td>${esc(x.u)}</td><td>${x.a}${x.file?`<div class="sub" style="white-space:normal">${esc(x.file)}</div>`:''}</td><td>${fmtTs(x.ts)}</td></tr>`).join('')}</tbody></table>`
     :`<div class="sub" style="white-space:normal">${t.amt>0?'Nalog je zadao platitelj; povijest naloga nije dostupna.':t.kind==='Kartica'?'Kartična transakcija; nalog nije zadan u internetskom bankarstvu.':'Stavku je knjižila Banka; povijest naloga nije dostupna.'}</div>`});
   return secs;
 }
@@ -70,6 +70,7 @@ export function renderDetail(t){
       ${t.st==='draft'?`<button class="btn primary" data-sign="${t.id}"><i class="ti ti-signature" aria-hidden="true"></i>Potpiši</button>`:''}
       ${canReuse(t)?`<button class="btn" data-reuse="${t.id}"><i class="ti ti-copy" aria-hidden="true"></i>Novi iz postojećeg</button>`:''}
       <button class="btn" data-pdf="${t.id}"><i class="ti ti-file-type-pdf" aria-hidden="true"></i>Potvrda</button>
+      <button class="btn" data-a11ydoc="${t.id}"><i class="ti ti-accessible" aria-hidden="true"></i>Pristupačni prikaz</button>
       <button class="btn btn-report" data-toast="Prijava problema (demo)" aria-label="Prijavi problem" title="Prijavi problem"><i class="ti ti-message-report" aria-hidden="true"></i><span class="lbl-r">Prijavi</span></button>
     </div>
     <div class="dsec-head"><span class="sub">Svi podaci naloga</span><button type="button" class="linkbtn" id="secAll"></button></div>
@@ -80,7 +81,7 @@ export function renderDetail(t){
   syncSecAll();fitSticky();syncDrawer();
 }
 export let lastDetail=null;
-// Ladica (do 1280 px, panel nije prikvačen): pozadina, zaključan skrol stranice
+// Drawer (up to 1280 px, panel not pinned): backdrop, page scroll locked
 export const drawerMq=matchMedia('(max-width:1280px)');
 export const drawerMode=()=>drawerMq.matches&&document.body.dataset.aside!=='pin';
 export function syncDrawer(){
@@ -98,7 +99,7 @@ export function syncSecAll(){
   const ds=[...document.querySelectorAll('#aside details.dsec')],all=ds.length&&ds.every(d=>d.open);
   b.textContent=all?'Sažmi sve':'Proširi sve';b.setAttribute('aria-expanded',!!all);
 }
-// Sticky bez vlastitog scrolla: ako je panel viši od prozora, lijepi se donjim rubom
+// Sticky without its own scroll: if the panel is taller than the window, it sticks by its bottom edge
 export function fitSticky(){
   const a=$('#aside');a.style.top='';
   if(!a.classList.contains('detail')||getComputedStyle(a).position!=='sticky')return;
@@ -124,6 +125,6 @@ export function select(id){
   syncDrawer();
   renderList();
   if(had&&id){const r=document.querySelector(`.trow[data-id="${id}"]`);if(r)r.focus({preventScroll:true});}
-  // Isti panel koristi i Pregled naloga (oznaka odabranog reda)
+  // Pregled naloga uses the same panel (marks the selected row)
   document.dispatchEvent(new Event('selchange'));
 }

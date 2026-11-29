@@ -1,22 +1,60 @@
-/* Zajedničke pomoćne funkcije sučelja: tekst, segmenti, toast, modali, challenge/response za potpis. */
+/* Shared UI helpers: text, segmented controls, toast, modals, challenge/response for signing, copying. */
 import {$} from '../core/util.js';
 export const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 export const norm=s=>s.toLowerCase().replace(/đ/g,'d').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[–—]/g,'-').replace(/\s+/g,' ').trim();
 export function setSeg(id,v){document.querySelectorAll(id+' button[data-v]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===String(v)));}
 export function toast(m){const e=$('#toast');e.textContent=m;e.classList.add('show');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('show'),2600);}
+// Challenge/response for signing (mock token: response digit = (7 * challenge digit + 3) mod 10). A challenge is valid for 1 minute.
+export const CHAL_TTL=60000,CHAL_WARN=30000;
 export function makeChallenge(){
   const chal=Array.from({length:8},()=>Math.floor(Math.random()*10)).join('');
-  return{chal,resp:chal.split('').map(d=>(+d*7+3)%10).join(''),txt:chal.slice(0,4)+' '+chal.slice(4)};
+  return{chal,resp:chal.split('').map(d=>(+d*7+3)%10).join(''),txt:chal.slice(0,4)+' '+chal.slice(4),exp:Date.now()+CHAL_TTL};
 }
+/* Shows a challenge in its .chal box: screen readers get the digits one by one, a countdown runs, 30 s before expiry a polite
+   announcement and "Produlji vrijeme" appear; after expiry the button becomes "Novi challenge". onRenew(newCh) stores a new challenge. */
+export function showChallenge(el,ch,onRenew){
+  el.innerHTML=`<span aria-hidden="true">${ch.txt}</span><span class="vh">${ch.chal.split('').join(' ')}</span>`;
+  const box=el.closest('.chal')||el.parentElement;
+  let tm=box.querySelector('.chal-time');
+  if(!tm){
+    box.insertAdjacentHTML('beforeend','<div class="chal-time"><span class="chal-left" aria-hidden="true"></span><button type="button" class="linkbtn chal-ext" hidden></button><span class="vh chal-live" aria-live="polite"></span></div>');
+    tm=box.querySelector('.chal-time');
+  }
+  const left=tm.querySelector('.chal-left'),btn=tm.querySelector('.chal-ext'),live=tm.querySelector('.chal-live');
+  clearInterval(box._chalT);let warned=false;
+  live.textContent='';btn.hidden=true;tm.classList.remove('warn','expired');
+  btn.onclick=()=>{
+    if(ch.expired){const n=makeChallenge();if(onRenew)onRenew(n);showChallenge(el,n,onRenew);live.textContent='Novi challenge je spreman. Upišite ga u token.';return;}
+    ch.exp=Date.now()+CHAL_TTL;warned=false;btn.hidden=true;tm.classList.remove('warn');live.textContent='Vrijeme je produljeno za 1 minutu.';tick();
+  };
+  const tick=()=>{
+    const ms=ch.exp-Date.now(),sec=Math.max(0,Math.ceil(ms/1000));
+    if(ms<=0){
+      ch.expired=true;clearInterval(box._chalT);tm.classList.add('expired');tm.classList.remove('warn');
+      left.textContent='Challenge je istekao.';btn.textContent='Novi challenge';btn.hidden=false;
+      live.textContent='Challenge je istekao. Odaberite Novi challenge.';return;
+    }
+    left.textContent=`Vrijedi još ${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}`;
+    if(ms<=CHAL_WARN&&!warned){warned=true;tm.classList.add('warn');btn.textContent='Produlji vrijeme';btn.hidden=false;live.textContent='Challenge ističe za 30 sekundi. Možete produljiti vrijeme.';}
+  };
+  tick();box._chalT=setInterval(tick,1000);
+}
+// expected: the challenge object (checks expiry) or the expected response string
 export function checkResp(inp,err,expected){
+  const ch=expected&&typeof expected==='object'?expected:null,resp=ch?ch.resp:expected;
   const bad=m=>{inp.setAttribute('aria-invalid','true');err.textContent=m;inp.focus();return false;};
+  if(ch&&(ch.expired||Date.now()>ch.exp))return bad('Challenge je istekao. Odaberite Novi challenge i upišite novi odgovor.');
   if(inp.value.length!==8)return bad('Odgovor tokena ima 8 znamenki.');
-  if(inp.value!==expected)return bad('Neispravan odgovor tokena. Provjerite challenge i pokušajte ponovno.');
+  if(inp.value!==resp)return bad('Neispravan odgovor tokena. Provjerite challenge i pokušajte ponovno.');
   return true;
 }
-export function bindResp(inp,err){inp.addEventListener('input',()=>{inp.value=inp.value.replace(/\D/g,'');err.textContent='';inp.removeAttribute('aria-invalid');});}
+// Response field: digits only (pasting "1234 5678" or "1234-5678" works), at most 8
+export function bindResp(inp,err){
+  inp.setAttribute('autocomplete','one-time-code');inp.removeAttribute('maxlength');
+  inp.addEventListener('input',()=>{inp.value=inp.value.replace(/\D/g,'').slice(0,8);err.textContent='';inp.removeAttribute('aria-invalid');});
+}
 
-// Info tekst bez HTML-a: prazan redak dijeli odlomke, retci koji počinju s "- " su popis; sav tekst se escapea
+// Info text without HTML: a blank line separates paragraphs, lines starting with "- " are a list; all text is escaped
 export function infoHTML(text){
   return String(text||'').replace(/\r/g,'').split(/\n\s*\n/).map(b=>{
     let out='',para=[],list=[];
@@ -29,10 +67,10 @@ export function infoHTML(text){
 
 /* ---------- Modali ---------- */
 const lastFocus={};
-// Redoslijed određuje koji modal zatvara Escape kad su dva otvorena (generator iznad uvoza)
+// Order decides which modal Escape closes when two are open (generator above import)
 export const MODALS=['askDlg','revokeDlg','reqDlg','leaveDlg','hubDlg','setDlg','stmtDlg','expDlg','payDlg','depDlg','slipDlg'];
 const closeHooks={};
-// Ekran registrira čišćenje pri zatvaranju svog modala; hook vraća true ako je sam postavio fokus
+// A screen registers cleanup for closing its modal; the hook returns true if it set focus itself
 export function onModalClose(id,fn){closeHooks[id]=fn;}
 export function openModal(id,focusSel){lastFocus[id]=document.activeElement;$('#'+id).classList.add('open');trackOpen(id);setTimeout(()=>{const f=(focusSel&&$(focusSel))||focusables($('#'+id))[0];if(f)f.focus();},0);}
 export function closeModal(id){
@@ -40,19 +78,19 @@ export function closeModal(id){
   if(closeHooks[id]&&closeHooks[id]()===true)return;
   const f=lastFocus[id];
   if(f&&f.isConnected&&f.focus)f.focus();
-  // Element koji je otvorio modal iscrtan je iznova: fokus na naslov prikazanog ekrana
+  // The element that opened the modal was re-rendered: focus the heading of the shown screen
   else{const h=document.querySelector('.content:not([hidden]) h1');if(h){if(!h.hasAttribute('tabindex'))h.setAttribute('tabindex','-1');h.focus();}}
 }
 export const openModalId=()=>MODALS.find(id=>{const el=$('#'+id);return el&&el.classList.contains('open');});
 
-/* ---------- Zajedničko ponašanje svih modala: ×, Escape, klik na pozadinu, zarobljen fokus ---------- */
+/* ---------- Shared behaviour of all modals: ×, Escape, backdrop click, focus trap ---------- */
 const modalReg=new Map(); // id -> {close, backdrop}
 let openSeq=0;
 const FOCUSABLE='a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 export const focusables=root=>root?[...root.querySelectorAll(FOCUSABLE)].filter(el=>el.getClientRects().length&&!el.closest('[hidden]')):[];
-// Bilježi redoslijed otvaranja; Escape i fokus vrijede za zadnji otvoreni modal
+// Records the opening order; Escape and focus apply to the last opened modal
 export function trackOpen(id){const ov=document.getElementById(id);if(ov)ov.dataset.openSeq=String(++openSeq);}
-// close: funkcija zatvaranja (zadano closeModal); backdrop: true, false ili funkcija koja kaže smije li klik na pozadinu zatvoriti modal
+// close: close function (default closeModal); backdrop: true, false or a function telling whether a backdrop click may close the modal
 export function registerModal(id,opts={}){
   const ov=document.getElementById(id);if(!ov)return;
   const reg={close:opts.close||(()=>closeModal(id)),backdrop:opts.backdrop===undefined?true:opts.backdrop};
@@ -85,7 +123,7 @@ document.addEventListener('focusin',e=>{
   const m=topModal();if(!m||m.ov.contains(e.target))return;
   const f=focusables(m.ov);(f[0]||m.ov).focus();
 });
-// Modali stranice Računi i promet; klik na pozadinu ne zatvara modal tijekom potpisa ni kad su u formi uneseni podaci
+// Modals of the Računi i promet page; a backdrop click does not close a modal while signing or when the form has entered data
 const blank=sels=>sels.every(s=>{const el=$(s);return !el||!el.value.trim();});
 const shown=s=>{const el=$(s);return !!el&&!el.hidden;};
 const MODAL_BACKDROP={
@@ -95,22 +133,37 @@ const MODAL_BACKDROP={
   depDlg:()=>blank(['#depAmt'])
 };
 MODALS.forEach(id=>registerModal(id,{backdrop:MODAL_BACKDROP[id]}));
-// Zatvara sve otvorene modale (njihovim funkcijama zatvaranja, s čišćenjem); npr. prije prijelaza na drugi ekran
+// Closes all open modals (with their close functions and cleanup); e.g. before going to another screen
 export function closeAllModals(){modalReg.forEach((reg,id)=>{const ov=document.getElementById(id);if(ov&&ov.classList.contains('open'))reg.close();});}
-// Zajednička potvrda (npr. brisanje naloga): naslov, tekst, oznaka gumba i radnja nakon potvrde
+// Shared confirmation (e.g. deleting an order): title, text, button label and the action after confirming
 let askCb=null;
 export function confirmAction(title,text,yes,cb){askCb=cb;$('#askTitle').textContent=title;$('#askTxt').textContent=text;$('#askYes').textContent=yes;openModal('askDlg','#askNo');}
 $('#askNo').addEventListener('click',()=>closeModal('askDlg'));
 $('#askYes').addEventListener('click',()=>{const cb=askCb;askCb=null;closeModal('askDlg');if(cb)cb();});
 onModalClose('askDlg',()=>{askCb=null;});
-// Copies text and shows the result in the button itself ("Kopirano ✓"), no toast; falls back to execCommand outside secure contexts
-export async function copyWithFeedback(btn,text){
+// Copies text and shows the result in the button itself ("Kopirano ✓"), no toast; falls back to execCommand outside secure contexts.
+// icon: icon-only button; the icon turns into a check and the accessible name says the result
+export async function copyWithFeedback(btn,text,icon){
   let ok=false;
   try{await navigator.clipboard.writeText(text);ok=true;}
   catch(e){const ta=document.createElement('textarea');ta.value=text;ta.setAttribute('readonly','');ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();try{ok=document.execCommand('copy');}catch(e2){}ta.remove();}
   if(!btn)return ok;
-  if(btn._copyT)clearTimeout(btn._copyT);else btn._copyHtml=btn.innerHTML;
-  btn.textContent=ok?'Kopirano ✓':'Kopiranje nije uspjelo';
-  btn._copyT=setTimeout(()=>{btn.innerHTML=btn._copyHtml;btn._copyT=null;},1800);
+  if(btn._copyT)clearTimeout(btn._copyT);else{btn._copyHtml=btn.innerHTML;btn._copyLabel=btn.getAttribute('aria-label');btn._copyTitle=btn.getAttribute('title');}
+  const msg=ok?'Kopirano':'Kopiranje nije uspjelo';
+  if(icon){btn.innerHTML=`<i class="ti ti-${ok?'check':'alert-triangle'}" aria-hidden="true"></i>`;btn.setAttribute('aria-label',msg);btn.title=msg;btn.classList.add('copied');}
+  else btn.textContent=ok?'Kopirano ✓':msg;
+  btn._copyT=setTimeout(()=>{
+    btn.innerHTML=btn._copyHtml;btn._copyT=null;btn.classList.remove('copied');
+    if(btn._copyLabel!==null)btn.setAttribute('aria-label',btn._copyLabel);
+    if(btn._copyTitle!==null)btn.setAttribute('title',btn._copyTitle);
+  },1800);
   return ok;
 }
+
+// Screen reader announcements: polite for status changes (orders, signing, files, downloads), assertive for errors
+export function announce(msg,assertive){
+  const el=$(assertive?'#srAlert':'#srLive');if(!el)return;
+  el.textContent='';setTimeout(()=>{el.textContent=msg;},60);
+}
+// Smooth scrolling only when the user has not asked for reduced motion
+export const scrollBehavior=()=>matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth';

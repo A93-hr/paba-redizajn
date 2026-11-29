@@ -6,7 +6,6 @@
    Rounding favours the client: amounts the client pays are rounded down, amounts the client receives are rounded up.
    The same rules cover foreign-currency payment orders (payEur, rateTxt). */
 import {getRateList,state} from './store.js';
-export const ISO_NUM={EUR:'978',USD:'840',GBP:'826',CHF:'756',CZK:'203',BAM:'977',AUD:'036',CAD:'124',DKK:'208',HUF:'348',JPY:'392',NOK:'578',SEK:'752',PLN:'985'};
 export const CCY_NAMES={EUR:'Euro',USD:'Američki dolar',GBP:'Britanska funta',CHF:'Švicarski franak',CZK:'Češka kruna',BAM:'Konvertibilna marka',AUD:'Australski dolar',CAD:'Kanadski dolar',DKK:'Danska kruna',HUF:'Mađarska forinta',JPY:'Japanski jen',NOK:'Norveška kruna',SEK:'Švedska kruna',PLN:'Poljski zlot'};
 export const ccyName=c=>CCY_NAMES[c]||c;
 // Currencies traded without minor units
@@ -53,13 +52,8 @@ export function quoteRates(q){
   if(q.to!=='EUR')l.push(`Prodajni tečaj za devize 1 EUR = ${fmtRate(q.rateTo)} ${q.to}`);
   return l;
 }
-/* Booking description "Kupoprodaja valute {ISO}/{rate} - {ISO}/{rate}". With EUR on one side the foreign currency comes first
-   (as in the bank's statements, e.g. 840/1.063786 - 978/1.000000); foreign to foreign is source first. */
-export function convDesc(q){
-  const p=(c,r)=>`${ISO_NUM[c]||c}/${r.toFixed(6)}`;
-  const src=p(q.from,q.rateFrom),dst=p(q.to,q.rateTo);
-  return `Kupoprodaja valute ${q.from==='EUR'?dst+' - '+src:src+' - '+dst}`;
-}
+// Booking description "Kupoprodaja valute {source}/{rate} - {target}/{rate}" with alphabetic codes, source always first (e.g. EUR/1.000000 - USD/1.063786)
+export const convDesc=q=>`Kupoprodaja valute ${q.from}/${q.rateFrom.toFixed(6)} - ${q.to}/${q.rateTo.toFixed(6)}`;
 
 /* ---- Cover for foreign-currency payment orders: the client buys the currency at the selling rate ---- */
 export const payEur=(amt,cur)=>cur==='EUR'?amt:rateOf(cur,'sell')?roundDown(amt/rateOf(cur,'sell'),'EUR'):0;

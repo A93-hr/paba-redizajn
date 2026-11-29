@@ -1,18 +1,18 @@
-/* ---------- Plati uplatnicu (2D barkod HUB-3, PDF417) ---------- */
+/* ---------- Pay a payment slip (Plati uplatnicu: HUB-3 2D barcode, PDF417) ---------- */
 import {fmtIban,parseAmt} from '../core/nalog.js';
 import {CP,CP_CITY,ST,feeForKind} from '../core/seed.js';
 import {acc,addOrder,nextOrderNo,nextTxId,payAccounts,state,updateAccount} from '../core/store.js';
 import {$,TODAY,USER,fromIso,money,nf,nowHM,nowTs,plural,r2} from '../core/util.js';
 import {OWNERS,dl,makeConfirmations,ownerOf,txNo} from '../lib/docs.js';
 import {HUB3_FIELDS,HUB3_HDR,HUB3_MAX,hub3BadChars,hub3Build,hub3Cents,hub3Check,hub3Cut,hub3DecodeCanvas,hub3Draw,hub3Eur,hub3FromImage,hub3FromPdf,hub3Len,hub3Lib,hub3Parse,hub3Show,hub3SlipPdf} from '../lib/hub3.js';
-import {curView,goToPromet} from '../router.js';
+import {curView,goToPromet,openNewPayment} from '../router.js';
 import {vopBadge,vopFor} from './brzo-placanje.js';
 import {select} from './detalji.js';
 import {scheduleExec} from './potpis.js';
 import {renderAccounts,revealAcc} from './promet-racuni.js';
 import {updateRangeLbl} from './promet-razdoblje.js';
 import {focusTx} from './promet.js';
-import {bindResp,checkResp,closeModal,esc,makeChallenge,norm,onModalClose,openModal,setSeg} from '../ui/common.js';
+import {announce,bindResp,checkResp,closeModal,esc,makeChallenge,norm,onModalClose,openModal,setSeg,showChallenge} from '../ui/common.js';
 export let slip=null; // {step,src,f,eur,over,vop,amtRaw,ch,done}
 export const SLIP_KEYS=HUB3_FIELDS.slice(1).map(d=>d.k);
 export const camOk=()=>!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia);
@@ -51,7 +51,7 @@ $('#slipTabCam').parentElement.addEventListener('keydown',e=>{
   slipTab(cam?'cam':'file',true);
 });
 
-/* Kamera: kontinuirano skeniranje dok se ne prepozna HUB-3 */
+/* Camera: continuous scanning until a HUB-3 code is recognised */
 export function camStop(){
   camGen++;clearTimeout(camTimer);
   const v=$('#slipVideo'),s=v.srcObject;
@@ -85,7 +85,7 @@ export function camLoop(gen){
   const tick=()=>{
     if(gen!==camGen)return;
     if(v.readyState>=2&&v.videoWidth){
-      // Naizmjence izrez oko okvira za ciljanje i cijela slika
+      // Alternates between a crop around the aiming frame and the whole image
       const W=v.videoWidth,H=v.videoHeight,crop=n++%2===0;
       const fw=.84*Math.min(W,H*4/3),sw=crop?Math.min(W,fw*1.15):W,sh=crop?Math.min(H,fw*26/58*1.7):H;
       c.width=Math.round(sw);c.height=Math.round(sh);
@@ -103,7 +103,7 @@ export function camLoop(gen){
 $('#slipCamRetry').onclick=()=>camStart();
 $('#slipCamToFile').onclick=()=>slipTab('file',true);
 
-/* Datoteka: PNG, JPG ili PDF */
+/* File: PNG, JPG or PDF */
 export async function slipFromFile(file){
   if(!file)return;
   const msg=$('#slipFileMsg'),err=$('#slipErr1'),my=slip;err.textContent='';
@@ -134,7 +134,7 @@ export function slipLoad(text,src){
   Object.assign(slip,{src,vop:null,ch:null});
   SLIP_KEYS.forEach(k=>$('#sl_'+k).value=p.f[k]);
   const eur=hub3Eur(p.f.amt);
-  slip.amtRaw=isNaN(eur)?p.f.amt:null; // iznos koji nije 15 znamenki ostaje vidljiv kakav je u barkodu
+  slip.amtRaw=isNaN(eur)?p.f.amt:null; // an amount that is not 15 digits stays visible as it is in the barcode
   $('#sl_amt').value=isNaN(eur)?p.f.amt:nf.format(eur);
   const accs=payAccounts();
   $('#slipAcc').innerHTML=accs.map(a=>`<option value="${a.id}">${esc(a.name)} · ${a.iban} · raspoloživo ${money(a.avail)}</option>`).join('');
@@ -161,15 +161,15 @@ export function slipValidate(){
   if(!f.iban&&!e.iban)e.iban='Upišite IBAN primatelja (polje 10).';
   if(!f.payeeName&&!e.payeeName)e.payeeName='Upišite naziv primatelja (polje 7).';
   SLIP_KEYS.forEach(k=>{const m=e[k]||'',inp=$('#sl_'+k);$('#sl_'+k+'_e').textContent=m;if(m)inp.setAttribute('aria-invalid','true');else inp.removeAttribute('aria-invalid');});
-  // Platitelj s uplatnice koji nije vlasnik računa: samo napomena
+  // Payer on the slip who is not the account owner: a note only
   const own=a?ownerOf(a).name:'',note=$('#slipOwner');
   note.hidden=!(a&&f.payerName&&norm(f.payerName)!==norm(own));
   if(!note.hidden)note.innerHTML=`<i class="ti ti-info-circle" aria-hidden="true"></i><span>Platitelj na uplatnici (${esc(f.payerName)}) nije vlasnik odabranog računa (${esc(own)}). Nalog tereti odabrani račun.</span>`;
-  // Provjera primatelja (VoP), mock kao u brzom plaćanju
+  // Payee verification (VoP), mock as in quick payment
   const r=!e.iban&&!e.payeeName&&f.iban&&f.payeeName?vopFor(f.iban,f.payeeName):null,el=$('#slipVop');
   slip.vop=r;el.className='vop'+(r?' '+r.cls:'');
   el.innerHTML=r?`<i class="ti ti-${r.cls==='ok'?'circle-check':r.cls==='bad'?'alert-triangle':'info-circle'}" aria-hidden="true" style="font-size:16px"></i><span>${esc(r.txt)}${r.sugg?` <button type="button" class="linkbtn" data-sugg="${esc(r.sugg)}">Koristi točan naziv</button>`:''}</span>`:'';
-  // Naknada i pokriće
+  // Fee and cover
   const fee=feeForKind('Nacionalni'),eur=e.amt?0:n,fl=$('#slipFee');
   slip.over=!!(a&&r2(eur+fee)>a.avail);
   fl.className='feeline'+(slip.over&&eur?' bad':'');
@@ -194,7 +194,7 @@ export function slipReady(sign){
 $('#slipStep2').addEventListener('submit',e=>{
   e.preventDefault();if(!slipReady(true))return;
   const a=acc($('#slipAcc').value),f=slip.f,fee=feeForKind('Nacionalni'),bad=slip.vop&&slip.vop.cls==='bad';
-  slip.ch=makeChallenge();$('#slipChal').textContent=slip.ch.txt;
+  slip.ch=makeChallenge();showChallenge($('#slipChal'),slip.ch,c=>{slip.ch=c;});
   $('#slipResp').value='';$('#slipResp').removeAttribute('aria-invalid');$('#slipErr3').textContent='';
   $('#slipSignSum').innerHTML=`S računa <b>${esc(a.name)}</b> · ${a.iban}<br><b>${esc(f.payeeName)}</b> · ${fmtIban(f.iban)}${f.model||f.ref?` · ${esc([f.model,f.ref].filter(Boolean).join(' '))}`:''}<br>${esc(f.desc)}<br>
     Iznos <b>${money(slip.eur)}</b> · naknada <b>${money(fee)}</b> · ukupno terećenje <b>${money(r2(slip.eur+fee))}</b><br>
@@ -212,7 +212,7 @@ bindResp($('#slipResp'),$('#slipErr3'));
 $('#slipStep3').addEventListener('submit',e=>{
   e.preventDefault();
   if(slip.vop&&slip.vop.cls==='bad'&&!$('#slipAck').checked){$('#slipErr3').textContent='Potvrdite da želite potpisati nalog unatoč neusklađenom nazivu primatelja.';$('#slipAck').focus();return;}
-  if(!checkResp($('#slipResp'),$('#slipErr3'),slip.ch.resp))return;
+  if(!checkResp($('#slipResp'),$('#slipErr3'),slip.ch))return;
   slipCommit(true);
 });
 export function slipCommit(signed){
@@ -230,7 +230,8 @@ export function slipCommit(signed){
   setSeg('#periodSeg','month');setSeg('#typeSeg','all');updateRangeLbl();
   renderAccounts();revealAcc(a.id);select(t.id);
   slip.done=t;slipStep(4);renderSlipDone();$('#slipClose').focus();
-  // Prezentacijski mock: potpisani nalog izvršava se nakon nekoliko sekundi
+  announce(signed?'Nalog s uplatnice je potpisan i u obradi.':'Nalog s uplatnice je spremljen bez potpisa.');
+  // Presentation mock: a signed order executes after a few seconds
   if(signed)scheduleExec(t,2500);
 }
 export function renderSlipDone(){
@@ -245,14 +246,16 @@ export function renderSlipDone(){
   $('#slipDoneSum').innerHTML=`<b>${money(-t.amt)}</b> → <b>${esc(t.cp)}</b><br>${esc(t.iban)}${t.ref?' · '+esc(t.ref):''} · ${esc(t.t)}<br><span style="display:inline-block;margin:4px 0">${vopBadge(t.vop)}</span><br>Iznos ${money(-t.amt)} · naknada ${money(fee)} · ukupno terećenje <b>${money(r2(-t.amt+fee))}</b><br>${status}`;
 }
 $('#slipNext').onclick=()=>openSlip();
+// Manual entry: Novo plaćanje with all order fields (alternative to camera and file)
+$('#slipManual').addEventListener('click',()=>{closeModal('slipDlg');openNewPayment();});
 $('#slipPdf').onclick=()=>{if(slip&&slip.done)makeConfirmations([slip.done.id],true);};
 $('#slipClose').onclick=()=>goToPromet({ids:slip&&slip.done?[slip.done.id]:[]});
 $('#actSlip').onclick=()=>openSlip();
 
-/* ---------- Generator HUB-3 barkoda (izbornik profila) ---------- */
+/* ---------- HUB-3 barcode generator (profile menu) ---------- */
 export const HUB3_SPEC={ccy:'EUR',amt:'123,55',payerName:'ŽELJKO SENEKOVIĆ',payerStreet:'IVANEČKA ULICA 125',payerTown:'42000 VARAŽDIN',payeeName:'2DBK d.d.',payeeStreet:'ALKARSKI PROLAZ 13B',payeeTown:'21230 SINJ',
   iban:'HR1210010051863000160',model:'HR01',ref:'7269-68499637766-00019',purp:'COST',desc:'Troškovi za 1. mjesec'};
-// Po jedna greška za svaku vrstu provjere: IBAN, duljina, model, nedozvoljeni znakovi
+// One error for each kind of check: IBAN, length, model, disallowed characters
 export const HUB3_ERR=Object.assign({},HUB3_SPEC,{payeeName:'2DBK d.d. Društvo za trgovinu',iban:'HR1210010051863000161',model:'HR1A',desc:'Troškovi za 1. mjesec @ 50%'});
 export const ZIP={Zagreb:'10000',Split:'21000',Rijeka:'51000',Osijek:'31000',Varaždin:'42000',Samobor:'10430',Pula:'52100','Zaprešić':'10290',Sinj:'21230','Čakovec':'40000',Zadar:'23000','Kaštel Sućurac':'21212'};
 export function hgRandom(){

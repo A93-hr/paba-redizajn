@@ -1,7 +1,7 @@
-/* Pregled naloga (ruta #/pregled-naloga, ?status=nepotpisani|u-obradi|u-najavi|izvrseni|odbijeni, ?datoteka=<id učitane datoteke>).
-   Nalozi koje je zadao korisnik (isOrder), svih statusa. Odabir računa i razdoblja su iste komponente kao u prometu (router ih premješta
-   u traku ovog ekrana; filter je zajednički s prometom), a klik na red otvara isti panel s detaljima naloga (#aside, select).
-   Nepotpisani i nalozi u najavi uvijek su prikazani, bez obzira na razdoblje; za ostale razdoblje se odnosi na datum unosa. */
+/* Pregled naloga (route #/pregled-naloga, ?status=nepotpisani|u-obradi|u-najavi|izvrseni|odbijeni, ?datoteka=<imported file id>).
+   Orders entered by the user (isOrder), all statuses. The account and period pickers are the same components as in promet (the router
+   moves them onto this screen; the filter is shared with promet), and a row click opens the same order details panel (#aside, select).
+   Drafts and scheduled orders are always shown regardless of the period; for the rest the period applies to the entry date. */
 import {ST,VIA_LABEL,entryOf,isOrder,viaOf} from '../core/seed.js';
 import {TX,acc,getImports,getTx,removeTx,state,subscribe,updateOrderStatus,visible} from '../core/store.js';
 import {$,TODAY,USER,money,nf,nowTs,r2} from '../core/util.js';
@@ -10,7 +10,7 @@ import {curView,openEditOrder,openNewPayment} from '../router.js';
 import {canReuse,select} from './detalji.js';
 import {openSignDrafts} from './potpis.js';
 import {inPeriod,periodRange,renderAsideDefault} from './promet.js';
-import {bindResp,checkResp,closeModal,confirmAction,esc,makeChallenge,onModalClose,openModal,openModalId,toast} from '../ui/common.js';
+import {announce,bindResp,checkResp,closeModal,confirmAction,esc,makeChallenge,onModalClose,openModal,openModalId,scrollBehavior,showChallenge,toast} from '../ui/common.js';
 const ORD_TABS=[['all','Svi'],['draft','Nepotpisani'],['pend','U obradi'],['sched','U najavi'],['ok','Izvršeni'],['rej','Odbijeni']];
 const SLUG={draft:'nepotpisani',pend:'u-obradi',sched:'u-najavi',ok:'izvrseni',rej:'odbijeni'};
 const ORD_PAGE=100;
@@ -29,7 +29,7 @@ function cmpOrders(a,b){
   return c*d||b.id-a.id;
 }
 const amtTxt=t=>t.orig?'−'+t.orig.replace('+',''):money(t.amt);
-// Nalozi prema računu, razdoblju i datoteci (bez kartice statusa i pretrage)
+// Orders by account, period and file (without the status tab and search)
 function base(){
   const ids=visible().map(a=>a.id);
   return TX.filter(t=>isOrder(t)&&(state.acc==='all'?ids.includes(t.acc):t.acc===state.acc)
@@ -92,7 +92,7 @@ function render(){
     $('#ordList').innerHTML=`<div class="stmt-empty">${ov.q?'Nijedan nalog ne odgovara pretrazi.':ov.tab==='draft'?'Nema nepotpisanih naloga.':'Nema naloga za odabrani račun, razdoblje i status.'}</div>`;return;
   }
   const allPicked=page.every(t=>ov.picked.has(t.id));
-  $('#ordList').innerHTML=`<table class="stmt-table ord-table">
+  $('#ordList').innerHTML=`<table class="stmt-table ord-table" aria-label="Nalozi">
     <thead><tr><th scope="col" class="c-sel"><input type="checkbox" class="cb-all" id="ordAll" aria-label="Označi sve naloge u prikazu" ${allPicked?'checked':''}></th>${sortTh('entry','Unos')}${sortTh('exec','Izvršenje','c-exec')}<th scope="col">Primatelj</th><th scope="col" class="c-desc">Opis</th>${showAcc?'<th scope="col" class="c-acc">Račun</th>':''}${sortTh('amt','Iznos','r')}<th scope="col">Status</th><th scope="col" class="c-mode">Način unosa</th><th scope="col" class="c-act"><span class="vh">Akcije</span></th></tr></thead>
     <tbody>${page.map(t=>{
       const a=acc(t.acc),pk=ov.picked.has(t.id),ex=execDate(t),en=entryTs(t),warn=VOP_WARN.includes(t.vop);
@@ -152,18 +152,18 @@ let revoke=null; // {id, ch}
 function openRevoke(t){
   revoke={id:t.id,ch:makeChallenge()};
   $('#revokeSum').innerHTML=`Nalog <b>${txNo(t)}</b> · ${esc(t.cp)} · <b>${amtTxt(t)}</b><br>Datum izvršenja ${dHR(t.d)}.<br>Opozvani nalog neće se izvršiti i dobiva status Odbijen (razlog: Opozvao korisnik).`;
-  $('#revokeChal').textContent=revoke.ch.txt;$('#revokeResp').value='';$('#revokeResp').removeAttribute('aria-invalid');$('#revokeErr').textContent='';
+  showChallenge($('#revokeChal'),revoke.ch,c=>{if(revoke)revoke.ch=c;});$('#revokeResp').value='';$('#revokeResp').removeAttribute('aria-invalid');$('#revokeErr').textContent='';
   openModal('revokeDlg','#revokeResp');
 }
 bindResp($('#revokeResp'),$('#revokeErr'));
 $('#revokeMock').addEventListener('click',()=>{if(revoke){$('#revokeResp').value=revoke.ch.resp;$('#revokeResp').focus();}});
 $('#revokeNo').addEventListener('click',()=>closeModal('revokeDlg'));
 $('#revokeForm').addEventListener('submit',e=>{
-  e.preventDefault();if(!revoke||!checkResp($('#revokeResp'),$('#revokeErr'),revoke.ch.resp))return;
+  e.preventDefault();if(!revoke||!checkResp($('#revokeResp'),$('#revokeErr'),revoke.ch))return;
   const t=getTx(revoke.id);revoke=null;closeModal('revokeDlg');
   if(t&&t.st==='sched')updateOrderStatus(t.id,'rej',{why:'Opozvao korisnik',audit:(t.audit||[]).concat({u:USER,a:'OPOZIV',ts:nowTs()})});
   if(state.sel===t.id)select(t.id);
-  render();
+  render();announce(`Nalog ${txNo(t)} je opozvan.`);
 });
 onModalClose('revokeDlg',()=>{revoke=null;});
 function rowAct(a,t){
@@ -175,7 +175,7 @@ function rowAct(a,t){
   else if(a==='pdf')makeConfirmations([t.id],true);
 }
 
-/* ---- Događaji ---- */
+/* ---- Events ---- */
 $('#ordTabs').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(b){setTab(b.dataset.v);const n=$(`#ordTabs [data-v="${b.dataset.v}"]`);if(n)n.focus();}});
 let qT;$('#ordQ').addEventListener('input',e=>{clearTimeout(qT);qT=setTimeout(()=>{ov.q=e.target.value;ov.limit=ORD_PAGE;render();},150);});
 $('#ordFileChip').addEventListener('click',e=>{if(e.target.closest('#ordFileClr')){ov.file=null;writeHash();render();$('#ordQ').focus();}});
@@ -183,7 +183,7 @@ $('#ordList').addEventListener('change',e=>{
   if(e.target.id==='ordAll'){const l=base().filter(matchQ).filter(t=>ov.tab==='all'||t.st===ov.tab).slice(0,ov.limit);l.forEach(t=>e.target.checked?ov.picked.add(t.id):ov.picked.delete(t.id));render();$('#ordAll').focus();return;}
   const id=+e.target.dataset.pick;if(!id)return;
   if(e.target.checked)ov.picked.add(id);else ov.picked.delete(id);
-  e.target.closest('tr').classList.toggle('picked',e.target.checked);renderBulk();
+  e.target.closest('tr').classList.toggle('picked',e.target.checked);renderBulk();announce(`Odabrano naloga: ${ov.picked.size}`);
 });
 $('#ordList').addEventListener('click',e=>{
   if(e.target.closest('#ordMore')){ov.limit+=ORD_PAGE;render();return;}
@@ -191,7 +191,7 @@ $('#ordList').addEventListener('click',e=>{
   const mb=e.target.closest('[data-menu]');if(mb){e.stopPropagation();if(ov.menuBtn===mb&&$('#ordRowMenu').classList.contains('open'))closeRowMenu();else openRowMenu(mb);return;}
   const act=e.target.closest('[data-act]');if(act){const t=getTx(+act.dataset.id);if(t)rowAct(act.dataset.act,t);return;}
   if(e.target.closest('input'))return;
-  // Promašaj kućice (klik u njenoj ćeliji) označava nalog umjesto otvaranja detalja
+  // A click that misses the checkbox (inside its cell) selects the order instead of opening details
   const cell=e.target.closest('td.c-sel');
   if(cell){const c=cell.querySelector('[data-pick]');if(c){c.checked=!c.checked;c.dispatchEvent(new Event('change',{bubbles:true}));}return;}
   const row=e.target.closest('.st-row');if(row)openRow(+row.dataset.id);
@@ -211,13 +211,13 @@ $('#ordBulk').addEventListener('click',e=>{
   else{ov.picked.clear();render();}
 });
 document.addEventListener('keydown',e=>{if(curView==='orders'&&e.key==='Escape'&&state.sel&&!openModalId())closeRow();});
-// Promjena računa ili razdoblja (zajedničke komponente), potpis, izvršenje i promjene u drugoj kartici
+// Account or period change (shared components), signing, execution and changes in another tab
 document.addEventListener('selchange',()=>{if(curView==='orders')document.querySelectorAll('#ordList .st-row').forEach(r=>r.classList.toggle('selected',+r.dataset.id===state.sel));});
 document.addEventListener('filterchange',()=>{if(curView==='orders'){ov.limit=ORD_PAGE;render();}});
 subscribe(ev=>{if(curView==='orders'&&['tx','executed','external','reset','imports'].includes(ev.type))render();});
 document.addEventListener('subjectchange',()=>{ov.picked.clear();if(curView==='orders')render();});
 
-// Prikaz rute (poziva router.js, i kad se promijene parametri u adresi)
+// Route render (called by router.js, also when the address parameters change)
 export function showOrders(){
   const p=new URLSearchParams(location.hash.split('?')[1]||''),slug=p.get('status');
   ov.tab=Object.keys(SLUG).find(k=>SLUG[k]===slug)||(ORD_TABS.some(([v])=>v===slug)?slug:'all');
@@ -227,11 +227,11 @@ export function showOrders(){
   render();
   if(ids&&ids.length){
     openRow(ids[0]);
-    const r=document.querySelector(`#ordList .st-row[data-id="${ids[0]}"]`);if(r){r.scrollIntoView({block:'center',behavior:'smooth'});r.focus({preventScroll:true});}
+    const r=document.querySelector(`#ordList .st-row[data-id="${ids[0]}"]`);if(r){r.scrollIntoView({block:'center',behavior:scrollBehavior()});r.focus({preventScroll:true});}
     setTimeout(()=>{ov.flash=[];document.querySelectorAll('#ordList .st-row.flash').forEach(x=>x.classList.remove('flash'));},2400);
   }
 }
-// Otvara Pregled naloga na kartici statusa; ids se ističu, a prvi se prikazuje u detaljima
+// Opens Pregled naloga on a status tab; ids are highlighted and the first is shown in details
 export function openOrders(status,ids){
   ov.pending=ids&&ids.length?ids:null;
   const h=!status||status==='all'?ORD_HASH:`${ORD_HASH}?status=${SLUG[status]||status}`;

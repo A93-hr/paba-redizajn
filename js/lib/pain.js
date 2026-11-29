@@ -1,22 +1,22 @@
-/* pain.001.001.09 (HR shema, uputa v1.9): parser, validator i generator mock datoteke.
-   XSD sheme nema, pa se pravila provjeravaju u kodu. Oznake polja (1.1, 2.75…) prate HR uputu. */
+/* pain.001.001.09 (HR scheme, guide v1.9): parser, validator and mock file generator.
+   There is no XSD, so the rules are checked in code. Field labels (1.1, 2.75…) follow the HR guide. */
 import {CP,CP_CITY,EMPLOYEES} from '../core/seed.js';
 import {ibanRaw} from '../core/store.js';
 import {TODAY,fromIso,nowHMS} from '../core/util.js';
 import {BANK,bankOf,ownerOf,xe} from './docs.js';
 export const PAIN_NS='urn:iso:std:iso:20022:tech:xsd:scthr:pain.001.001.09';
 export const PAIN_NS_STD='urn:iso:std:iso:20022:tech:xsd:pain.001.001.09';
-export const PAIN_UNSTRUCT_FROM='2026-11-15'; // od tog datuma izvršenja nestrukturirana adresa nije dopuštena
+export const PAIN_UNSTRUCT_FROM='2026-11-15'; // from this execution date unstructured addresses are not allowed
 export const CHRG_MAP={SLEV:'SHA',SHAR:'SHA',DEBT:'OUR',CRED:'BEN'};
 export const BAD_CTGY=['FCOL','INTE','FCIN'];
 
-/* ---- XML pomoćnici: traže po localName, neovisno o namespaceu ---- */
+/* ---- XML helpers: look up by localName, regardless of namespace ---- */
 export const xKids=(el,n)=>el?[...el.children].filter(c=>c.localName===n):[];
 export const xKid=(el,n)=>xKids(el,n)[0]||null;
 export const xAt=(el,path)=>path.split('/').reduce((e,n)=>e&&xKid(e,n),el);
 export const xTxt=(el,path)=>{const e=path?xAt(el,path):el;return e?e.textContent.trim():null;};
 
-/* ---- Pravila za tekst, iznose i datume ---- */
+/* ---- Rules for text, amounts and dates ---- */
 export const CH_BASE=/^[A-Za-z0-9 \/\-?:().,'+;]*$/;
 export const CH_NAT=/^[A-Za-z0-9 \/\-?:().,'+;ČĆŠŽĐčćšžđ]*$/;
 export function painTextErr(v,nat,isId){
@@ -60,9 +60,9 @@ export function painAddrErr(pa,exDate,nat){
 }
 export const painRefDisp=s=>s&&/^HR\d{2}/.test(s)?(s.length>4?s.slice(0,4)+' '+s.slice(4):s):s;
 
-/* ---- Parser i validator ----
-   ctx: {today, accounts (računi dopušteni za plaćanje), ibanOk, rates}
-   Rezultat: msgErr (odbija se poruka), group.err (odbija se grupa), tx.err (odbija se nalog). */
+/* ---- Parser and validator ----
+   ctx: {today, accounts (accounts allowed for payments), ibanOk, rates}
+   Result: msgErr (message rejected), group.err (group rejected), tx.err (order rejected). */
 export function painParse(xml,file,ctx){
   const R={file,msgErr:[],warn:[],hdr:{},groups:[]};
   const me=(f,l,m)=>R.msgErr.push({f,m:l?`${l}: ${m}`:m});
@@ -131,7 +131,7 @@ export function painParse(xml,file,ctx){
       const tpti=xKid(c,'PmtTpInf'),tPrty=xTxt(tpti,'InstrPrty'),tChrg=xTxt(c,'ChrgBr');
       const prty=tPrty||gPrty,svc=xTxt(tpti,'SvcLvl/Cd')||gSvc,ctgy=xTxt(tpti,'CtgyPurp/Cd')||gCtgy,chrg=tChrg||G.chrg;
       T.ctgy=ctgy;T.chrg=chrg;
-      // Pravila razine grupe koja se otkrivaju na nalogu
+      // Group-level rules detected on an order
       if(pti&&tpti)ge('2.6','Vrsta plaćanja (PmtTpInf)','popunjava se na razini grupe ili naloga, ne na obje');
       if(tpti&&G.batch)ge('2.6','Vrsta plaćanja (PmtTpInf)','uz BtchBookg=true mora biti na razini grupe');
       if(tPrty)ge('2.6','Vrsta plaćanja (PmtTpInf)','uz InstrPrty mora biti na razini grupe');
@@ -164,7 +164,7 @@ export function painParse(xml,file,ctx){
       }
       T.costOpt=T.sepa?null:(CHRG_MAP[chrg]||null);
 
-      // Polja naloga
+      // Order fields
       if(T.instrId){if(T.instrId.length>35)te('2.80','InstrId','najviše 35 znakova');const e=painTextErr(T.instrId,false,true);if(e)te('2.80','InstrId',e);}
       if(!T.e2e)te('2.81','EndToEndId','obavezan');
       else{
@@ -204,14 +204,14 @@ export function painParse(xml,file,ctx){
     const gsum=G.txs.reduce((s,t)=>s+t.amt,0);
     if(G.sumRaw!=null&&cents(parseFloat(G.sumRaw))!==cents(gsum))ge('2.5','Kontrolni zbroj grupe (CtrlSum)',`navedeno ${G.sumRaw}, zbroj naloga je ${gsum.toFixed(2)}`);
     if(G.batch&&(new Set(G.txs.map(t=>t.ccy)).size>1||G.txs.some(t=>t.err.length)))ge('2.3','Skupno terećenje (BtchBookg=true)','svi nalozi u grupi moraju biti iste valute i ispravni');
-    // Dijakritici u podacima grupe dopušteni su samo ako su svi nalozi nacionalni EUR
+    // Diacritics in group data are allowed only if all orders are domestic EUR
     G.nat=G.txs.length>0&&G.txs.every(t=>t.nat);
     if(G.id){const e=painTextErr(G.id,false,true);if(e)ge('2.1','PmtInfId',e);}
     if(G.dbtrNm){const e=painTextErr(G.dbtrNm,G.nat);if(e)ge('2.22','Naziv platitelja',e);}
     const da=painAddrErr(xAt(p,'Dbtr/PstlAdr'),G.reqDate,G.nat);if(da)ge('2.23','Adresa platitelja',da);
     const sp=G.txs.filter(t=>t.sepa).length;
     G.label=sp===G.txs.length?'SEPA':sp?'SEPA i ostali':'Ostali (non SEPA)';
-    // Ista napomena na svim nalozima prikazuje se jednom, na grupi
+    // The same note on all orders is shown once, on the group
     const n0=G.txs[0]&&G.txs[0].notes[0];
     if(n0&&G.txs.every(t=>t.notes.length===1&&t.notes[0]===n0)){G.notes.push(n0);G.txs.forEach(t=>t.notes=[]);}
     R.groups.push(G);
@@ -233,8 +233,8 @@ export function painParse(xml,file,ctx){
   return R;
 }
 
-/* ---- Generator mock datoteke ----
-   o: {acc, n, date, fx, sal, err:'none'|'tx'|'msg', seq}. Koristi globalne mock podatke (CP, CP_CITY, OWNERS, EMPLOYEES). */
+/* ---- Mock file generator ----
+   o: {acc, n, date, fx, sal, err:'none'|'tx'|'msg', seq}. Uses the global mock data (CP, CP_CITY, OWNERS, EMPLOYEES). */
 export const painTr=s=>String(s).replace(/[ČĆŠŽĐčćšžđ]/g,c=>({Č:'C',Ć:'C',Š:'S',Ž:'Z',Đ:'D',č:'c',ć:'c',š:'s',ž:'z',đ:'d'}[c]));
 export function painGen(o){
   let seed=o.seq*7919+o.n*31+1;

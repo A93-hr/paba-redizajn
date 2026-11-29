@@ -1,6 +1,6 @@
-/* Predlošci: popis, sažetak (samo za čitanje), dupliciranje, brisanje i korištenje predložaka plaćanja (store.js; vidi nalog.js).
-   Ruta #/predlosci na index.html; novi predložak i uređivanje (#/predlosci/novi, #/predlosci/<id>) u istoj su formi kao Novo plaćanje.
-   Raspored kao Računi i promet: glavni stupac i desni stupac za sažetak (ispod 1280 px ladica). */
+/* Predlošci: list, read-only summary, duplicating, deleting and using payment templates (store.js; see nalog.js).
+   Route #/predlosci on index.html; new and edited templates (#/predlosci/novi, #/predlosci/<id>) use the Novo plaćanje form.
+   Layout as Računi i promet: main column and a right column for the summary (drawer below 1280 px). */
 import {CATEGORY_CODES,PURPOSE_CODES,SEPA_CC,TPL_MAX,parseAmt,tplAll} from '../core/nalog.js';
 import {acc,deleteTemplate,loadN,putTemplate,state,subscribe} from '../core/store.js';
 import {$,money,nf} from '../core/util.js';
@@ -12,12 +12,12 @@ const editHref=id=>`#/predlosci/${encodeURIComponent(id)}`;
 const useHref=id=>`#/novo-placanje?predlozak=${encodeURIComponent(id)}`;
 const NEW_HREF='#/predlosci/novi';
 const fmtUsed=s=>s?`${dHR(s.slice(0,10))}. ${s.slice(11)}`:'';
-// Zadani iznos predloška ("123,55" u valuti predloška) ili prazno
+// Template default amount ("123,55" in the template currency) or empty
 function amtTxt(f){const n=parseAmt(f.amt||'');if(!(n>0))return '';return (f.cur||'EUR')==='EUR'?money(n):`${nf.format(n)} ${f.cur}`;}
 const atLimit=()=>tplAll().length>=TPL_MAX;
 
 /* ---- Popis ---- */
-// Predlošci trenutnog subjekta (i oni bez računa platitelja)
+// Templates of the current subject (and those without a payer account)
 const mine=()=>tplAll().filter(t=>{const a=acc(t.acc);return !a||a.owner===state.subj;});
 function renderHead(){
   const lim=atLimit();
@@ -31,7 +31,7 @@ function renderList(){
   $('#tpSum').textContent=`${tplAll().length} od najviše ${TPL_MAX}`;
   if(!all.length){$('#tpList').innerHTML=`<div class="stmt-empty tp-empty"><p>Predložak sprema primatelja i sve podatke naloga, pa sljedeće plaćanje istom primatelju zadajete u nekoliko klikova. Predložak spremate ovdje ili u Novo plaćanje uključivanjem „Spremi kao predložak”.</p><button type="button" class="btn primary" data-new${atLimit()?' disabled':''}><i class="ti ti-plus" aria-hidden="true"></i>Novi predložak</button></div>`;return;}
   if(!l.length){$('#tpList').innerHTML='<div class="stmt-empty">Nijedan predložak ne odgovara pretrazi.</div>';return;}
-  $('#tpList').innerHTML=`<table class="stmt-table tp-table"><thead><tr><th scope="col">Naziv</th><th scope="col">Primatelj</th><th scope="col" class="c-desc">Opis</th><th scope="col" class="r c-amt">Zadani iznos</th><th scope="col" class="c-acc">Račun platitelja</th><th scope="col" class="c-used">Zadnja upotreba</th><th scope="col" class="c-act"><span class="vh">Akcije</span></th></tr></thead><tbody>${l.map(t=>{
+  $('#tpList').innerHTML=`<table class="stmt-table tp-table" aria-label="Predlošci"><thead><tr><th scope="col">Naziv</th><th scope="col">Primatelj</th><th scope="col" class="c-desc">Opis</th><th scope="col" class="r c-amt">Zadani iznos</th><th scope="col" class="c-acc">Račun platitelja</th><th scope="col" class="c-used">Zadnja upotreba</th><th scope="col" class="c-act"><span class="vh">Akcije</span></th></tr></thead><tbody>${l.map(t=>{
     const a=acc(t.acc),on=String(tv.sel)===String(t.id);
     return `<tr class="st-row${on?' selected':''}" data-id="${t.id}" tabindex="0" aria-label="Predložak ${esc(t.name)}"${on?' aria-current="true"':''}>
       <td><b>${esc(t.name)}</b></td>
@@ -44,7 +44,7 @@ function renderList(){
     </tr>`;}).join('')}</tbody></table>`;
 }
 
-/* ---- Desni stupac: uputa ili sažetak predloška (samo za čitanje) ---- */
+/* ---- Right column: hint or template summary (read-only) ---- */
 const ptDrawerMq=matchMedia('(max-width:1280px)');
 function ptSyncDrawer(){
   const on=ptDrawerMq.matches&&$('#tpAside').classList.contains('open');
@@ -52,7 +52,7 @@ function ptSyncDrawer(){
   $('#tpAsideBack').hidden=!on;
 }
 ptDrawerMq.addEventListener('change',()=>{if(!ptDrawerMq.matches)$('#tpAside').classList.remove('open');ptSyncDrawer();});
-// Skupina redova sažetka; prazna polja se ne prikazuju, a skupina bez polja se izostavlja
+// Group of summary rows; empty fields are not shown and a group without fields is left out
 function group(title,rows){
   const r=rows.filter(([,v])=>v!==undefined&&v!==null&&v!=='');
   return r.length?`<div class="tp-grp"><h4>${title}</h4><dl class="kv kv-sec">${r.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl></div>`:'';
@@ -91,7 +91,7 @@ function closeSummary(){
   const r=id&&document.querySelector(`.st-row[data-id="${id}"]`);if(r)r.focus({preventScroll:true});
 }
 
-/* ---- Dupliciranje i brisanje ---- */
+/* ---- Duplicating and deleting ---- */
 function dupTpl(id){
   const t=tplAll().find(x=>String(x.id)===String(id));if(!t||atLimit())return;
   const names=new Set(tplAll().map(x=>x.name.toLowerCase()));
@@ -123,7 +123,7 @@ function delTpl(id){
   });
 }
 
-/* ---- Izbornik ⋯ u retku ---- */
+/* ---- Row menu ⋯ ---- */
 function openRowMenu(btn){
   closeRowMenu();
   const m=$('#tpRowMenu'),r=btn.getBoundingClientRect();
@@ -151,7 +151,7 @@ $('#tpRowMenu').addEventListener('keydown',e=>{
 addEventListener('scroll',closeRowMenu,true);
 addEventListener('resize',closeRowMenu);
 
-/* ---- Događaji ---- */
+/* ---- Events ---- */
 const goNew=()=>{if(!atLimit())location.href=NEW_HREF;};
 $('#tpNew').addEventListener('click',goNew);
 let qT;$('#tpQ').addEventListener('input',e=>{clearTimeout(qT);qT=setTimeout(()=>{tv.q=e.target.value;renderList();},150);});
@@ -178,5 +178,5 @@ document.addEventListener('click',e=>{if(curView==='tplList'&&!e.target.closest(
 document.addEventListener('keydown',e=>{if(curView==='tplList'&&e.key==='Escape'&&tv.sel&&!$('#tpRowMenu').classList.contains('open'))closeSummary();});
 document.addEventListener('subjectchange',e=>{state.subj=e.detail;state.n=loadN(state.subj);tv.sel=null;$('#tpAside').classList.remove('open');renderList();renderAside();});
 subscribe(ev=>{if(curView==='tplList'&&(ev.type==='external'||ev.type==='templates')){renderList();renderAside();}});
-// Prikaz rute #/predlosci (poziva router.js)
+// Route #/predlosci (called by router.js)
 export function showTplList(){renderList();renderAside();}

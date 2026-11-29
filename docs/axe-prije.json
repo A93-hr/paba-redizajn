@@ -1,0 +1,21 @@
+{
+  "date": "2026-11-29T17:16:24.671Z",
+  "axe": "4.10.2",
+  "tags": ["wcag2a","wcag2aa","wcag21a","wcag21aa","wcag22aa"],
+  "url": "https://symmetrical-sniffle-7q6gwrpg56fwp5x-8080.app.github.dev/",
+  "violations": [
+    {"route":"#/pregled-naloga","label":"Pregled naloga","theme":"light","id":"color-contrast","impact":"serious","help":"Elements must meet minimum color contrast ratio thresholds","helpUrl":"https://dequeuniversity.com/rules/axe/4.10/color-contrast?application=axeAPI","tags":["wcag2aa","wcag143"],
+     "nodes":[{"target":"button[data-v=\"ok\"] > .ord-cnt","html":"<span class=\"ord-cnt\">13</span>","summary":"Fix any of the following:\n  Element has insufficient color contrast of 3.69 (foreground color: #858585, background color: #ffffff, font size: 8.6pt (11.5px), font weight: normal). Expected contrast ratio of 4.5:1"}]},
+    {"route":"#/pristupacnost","label":"Izjava o pristupačnosti","theme":"dark","id":"color-contrast","impact":"serious","help":"Elements must meet minimum color contrast ratio thresholds","helpUrl":"https://dequeuniversity.com/rules/axe/4.10/color-contrast?application=axeAPI","tags":["wcag2aa","wcag143"],
+     "nodes":[{"target":"a[href=\"#/zahtjevi?fokus=vrsta\"]","html":"<a href=\"#/zahtjevi?fokus=vrsta\">pošaljite zahtjev banci</a>","summary":"Fix any of the following:\n  Element has insufficient color contrast of 1.85 (foreground color: #0000ee, background color: #1a1a1a, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of 4.5:1"},
+              {"target":"li:nth-child(2) > a","html":"<a href=\"mailto:pristupacnost@banka.example\">pristupacnost@banka.example</a>","summary":"Fix any of the following:\n  Element has insufficient color contrast of 1.85 (foreground color: #0000ee, background color: #1a1a1a, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of 4.5:1"}]},
+    {"route":"#/dev/docs","label":"Dokumentacija","theme":"light","id":"target-size","impact":"serious","help":"All touch targets must be 24px large, or leave sufficient space","helpUrl":"https://dequeuniversity.com/rules/axe/4.10/target-size?application=axeAPI","tags":["wcag22aa","wcag258"],
+     "nodes":[{"target":"button[data-slug=\"md-konvencije\"]","html":"<button type=\"button\" class=\"linkbtn\" data-slug=\"md-konvencije\">Konvencije</button>","summary":"Target has insufficient size (59.3px by 22.9px); safe clickable space 21.8px"},
+              {"target":"button[data-slug=\"md-arhitektura\"]","html":"<button type=\"button\" class=\"linkbtn\" data-slug=\"md-arhitektura\">Arhitektura</button>","summary":"Target has insufficient size (61.5px by 22.9px); safe clickable space 21.8px"},
+              {"target":"button[data-slug=\"md-struktura-datoteka\"]","html":"<button type=\"button\" class=\"linkbtn\" data-slug=\"md-struktura-datoteka\">Struktura datoteka</button>","summary":"Target has insufficient size (102.2px by 22.9px); safe clickable space 23px"}]},
+    {"route":"#/dev/docs","label":"Dokumentacija","theme":"dark","id":"target-size","impact":"serious","help":"All touch targets must be 24px large, or leave sufficient space","helpUrl":"https://dequeuniversity.com/rules/axe/4.10/target-size?application=axeAPI","tags":["wcag22aa","wcag258"],
+     "nodes":[{"target":"button[data-slug=\"md-konvencije\"]","html":"<button type=\"button\" class=\"linkbtn\" data-slug=\"md-konvencije\">Konvencije</button>","summary":"Target has insufficient size (59.3px by 22.9px); safe clickable space 21.8px"},
+              {"target":"button[data-slug=\"md-arhitektura\"]","html":"<button type=\"button\" class=\"linkbtn\" data-slug=\"md-arhitektura\">Arhitektura</button>","summary":"Target has insufficient size (61.5px by 22.9px); safe clickable space 21.8px"},
+              {"target":"button[data-slug=\"md-struktura-datoteka\"]","html":"<button type=\"button\" class=\"linkbtn\" data-slug=\"md-struktura-datoteka\">Struktura datoteka</button>","summary":"Target has insufficient size (102.2px by 22.9px); safe clickable space 23px"}]}
+  ]
+}

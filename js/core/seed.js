@@ -1,6 +1,6 @@
 import {TODAY,USER,addDays,fromIso,pad,toIso} from './util.js';
 
-// Početni (seed) računi; radni podaci su u ACCOUNTS i TX, koje puni i mijenja store.js
+// Seed accounts; working data lives in ACCOUNTS and TX, filled and changed by store.js
 export const SEED_ACCOUNTS=[
 {id:'A',owner:'firma',name:'Tekući 1223',iban:'HR72 2408 0021 1001 2230 1',type:'Transakcijski',avail:28996.35,bal:12251.02,limit:20000,res:3254.67,fx:[['USD',1204.10],['GBP',310],['CZK',0],['BAM',0]]},
 {id:'B',owner:'firma',name:'Žiro račun',iban:'HR45 2408 0021 1000 4567 2',type:'Transakcijski',avail:11276.85,bal:11241.19,incoming:35.66},
@@ -20,7 +20,7 @@ export const SEED_TX=[
 {id:1,d:'2026-11-27',tm:'14:32',t:'Uplata kupca · račun 114-1-1',cp:'Kovač obrt',ref:'HR01 114-1-1',kind:'SEPA Inst',amt:88.17,st:'ok',acc:'A',ic:'arrow-down-left'},
 {id:32,d:'2026-11-27',tm:'13:40',t:'Informatička oprema · račun 4471',cp:'Links d.o.o.',ref:'HR00 4471',kind:'Nacionalni',amt:-480,st:'pend',acc:'A',ic:'device-laptop'},
 {id:2,d:'2026-11-27',tm:'13:05',t:'QA L24 vop',cp:'Test primatelj',iban:'HR45 2408 0021 1000 4567 2',ref:'HR99',kind:'SEPA Inst',amt:-1,st:'ok',acc:'A',ic:'send',vop:'Potpuno podudaranje'},
-{id:3,no:'999510',d:'2026-11-27',tm:'11:53',t:'Konverzija USD → EUR',desc:'Kupoprodaja valute za pokriće 840/1.063786 - 978/1.000000',sub:'Pokriće naloga · tečaj 1,063786',cp:'Partner banka',kind:'Konverzija',amt:-0.94,orig:'+1,00 USD',st:'ok',acc:'A',ic:'arrows-exchange',fx:'Prodajni tečaj za devize 1 EUR = 1,063786 USD'},
+{id:3,no:'999510',d:'2026-11-27',tm:'11:53',t:'Konverzija EUR → USD',desc:'Kupoprodaja valute za pokriće EUR/1.000000 - USD/1.063786',sub:'Pokriće naloga · tečaj 1,063786',cp:'Partner banka',kind:'Konverzija',amt:-0.94,orig:'+1,00 USD',st:'ok',acc:'A',ic:'arrows-exchange',fx:'Prodajni tečaj za devize 1 EUR = 1,063786 USD'},
 {id:4,d:'2026-11-27',tm:'11:48',t:'Naknada za doznaku u USD',sub:'Nalog 308',cp:'Partner banka',kind:'Naknada',amt:-10,st:'ok',acc:'A',ic:'receipt'},
 {id:5,d:'2026-11-27',tm:'11:47',t:'QA L24 usd',cp:'Test primatelj USD',iban:'HR33 2340 0091 1100 5555 1',ref:'HR00 24-1',kind:'Nacionalni',amt:-0.94,orig:'1,00 USD',st:'ok',acc:'A',ic:'world',fx:'Prodajni tečaj za devize 1 EUR = 1,063786 USD'},
 {id:6,d:'2026-11-27',tm:'10:20',t:'QA L26 račun C',cp:'Test primatelj',iban:'HR45 2408 0021 1000 4567 2',ref:'HR00 26-3',kind:'Nacionalni',amt:-1,st:'ok',acc:'A',ic:'send'},
@@ -61,10 +61,10 @@ export const RATE_LIST={no:234,date:'2026-11-27',bank:'Partner banka d.d.',
     ['GBP',0.860866,0.856451,0.83504,0.814673,0.810718],['USD',1.137799,1.129588,1.0957,1.063786,1.056606],['BAM',2.01632,2.005979,1.95583,1.908127,1.898864],
     ['PLN',4.605979,4.582359,4.4678,4.358829,4.33767]].map(([ccy,cashBuy,buy,mid,sell,cashSell])=>({ccy,cashBuy,buy,mid,sell,cashSell}))};
 
-// Dodatna polja naloga (u pravoj aplikaciji dolaze iz corea)
-export const FEE={inst:0.29,nat:0.2,fx:10}; // mock tarifa po nalogu; interni prijenos bez naknade
+// Extra order fields (in the real app they come from the core system)
+export const FEE={inst:0.29,nat:0.2,fx:10}; // mock fee per order; internal transfers are free
 export const ORDER_KINDS=['SEPA Inst','SEPA','Nacionalni','Hitni','Devizni','Skupni','Interni'];
-export const isOrder=t=>t.amt<0&&ORDER_KINDS.includes(t.kind); // nalog koji je zadao korisnik
+export const isOrder=t=>t.amt<0&&ORDER_KINDS.includes(t.kind); // order entered by the user
 export const PURPOSE={SALA:'Plaća',TAXS:'Porez',VATX:'PDV',SUPP:'Plaćanje dobavljaču',ELEC:'Električna energija',PHON:'Telefon',WTER:'Voda',RENT:'Najam',INTC:'Prijenos unutar tvrtke'};
 export const SUPPLIERS=['Metalis d.o.o.','Links d.o.o.','Elipso d.o.o.','Studio Dizajn j.d.o.o.','Studio Dizajn','Bauhaus Zagreb','Pevex d.d.'];
 // Entry channel of an order (t.via): set by the flow that created it and never overwritten by later edits
@@ -87,7 +87,7 @@ function seedVia(t){
   return 'adv';
 }
 export const entryOf=t=>(t.audit||[]).find(x=>x.a==='UNOS'||x.a==='UVOZ DATOTEKE'||x.a==='UNOS S UPLATNICE (PDF417)');
-// Naknada naloga po vrsti (mock tarifa FEE); istu funkciju koriste brzo plaćanje, Novo plaćanje, uvoz pain.001, uplatnica i potpis
+// Order fee by kind (mock tariff FEE); used by quick pay, Novo plaćanje, pain.001 import, payment slip and signing
 export function feeForKind(kind){return kind==='SEPA Inst'?FEE.inst:kind==='Interni'?0:kind==='Devizni'||kind==='Hitni'?FEE.fx:FEE.nat;}
 export function feeOf(t){if(!isOrder(t))return null;if(t.orig)return FEE.fx;return feeForKind(t.kind);}
 export function purposeOf(t){
@@ -103,7 +103,7 @@ export function purposeOf(t){
   return null;
 }
 export function tsAt(d,tm,sec){const [h,m]=tm.split(':').map(Number),x=fromIso(d);x.setHours(h,m,0,0);x.setSeconds(sec);return `${toIso(x)} ${pad(x.getHours())}:${pad(x.getMinutes())}:${pad(x.getSeconds())}`;}
-// Povijest iz datuma i vremena stavke: potpis nekoliko sekundi nakon unosa, izvršenje nakon potpisa
+// History from the item's date and time: signature a few seconds after entry, execution after signature
 export function auditOf(t){
   if(!isOrder(t))return[];
   const k=t.id*37,g=5+k%13,A=(a,ts)=>({u:USER,a,ts});
@@ -118,18 +118,18 @@ export function auditOf(t){
 export const ST={ok:['Izvršen','b-ok'],pend:['U obradi','b-pend'],rej:['Odbijen','b-rej'],sched:['U najavi','b-sched'],draft:['Nepotpisan','b-draft']};
 export const ST_PDF={ok:'NALOG IZVRŠEN',pend:'NALOG U OBRADI',rej:'NALOG ODBIJEN',sched:'NALOG U NAJAVI',draft:'NALOG NEPOTPISAN'};
 export const OPEN_ST=['pend','draft','sched'];
-// Mock zaposlenici za isplatu plaća u generatoru pain.001; IBAN s ispravnim kontrolnim brojem
+// Mock employees for salary payments in the pain.001 generator; IBANs with a valid check digit
 export function hrIban(bank,acct){let m=0;for(const ch of bank+acct+'172700')m=(m*10+ +ch)%97;return ('HR'+pad(98-m)+bank+acct).replace(/(.{4})/g,'$1 ').trim();}
 export const EMPLOYEES=[{name:'Ivana Novak',city:'Varaždin',iban:hrIban('2340009','3201456781')},{name:'Marko Kovačević',city:'Čakovec',iban:hrIban('2360000','3105559874')},{name:'Petra Babić',city:'Varaždin',iban:hrIban('2402006','3112345670')}];
 export const ST_CODE={draft:1,pend:3,sched:5,ok:7,rej:9};
 
-/* ---- Početno stanje: kopija seed podataka, generirana povijest i dodatna polja naloga ---- */
-// Poziva ga store.js kad stanja još nema, kad se promijeni verzija ili na "Vrati demo podatke"
+/* ---- Initial state: copy of the seed data, generated history and extra order fields ---- */
+// Called by store.js when there is no state yet, when the version changes or on "Vrati demo podatke"
 export function seedData(){
   const A=JSON.parse(JSON.stringify(SEED_ACCOUNTS)),T=JSON.parse(JSON.stringify(SEED_TX));
   T.forEach(t=>{if(!t.iban&&CP[t.cp])t.iban=CP[t.cp];if(!t.city&&CP_CITY[t.cp])t.city=CP_CITY[t.cp];});
 
-  // Generator povijesti prometa (deterministički, siječanj 2025. – studeni 2026.)
+  // Transaction history generator (deterministic, January 2025 – November 2026)
   (function gen(){
     let seed=20261127;
     const R=()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};
@@ -171,7 +171,7 @@ export function seedData(){
     }
   })();
 
-  // Povijest prometa fizičke osobe (zaseban generator da se ne mijenja promet firme)
+  // Natural person's history (separate generator so the company's history stays unchanged)
   (function genOsoba(){
     let seed=31122026;
     const R=()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};
@@ -221,8 +221,8 @@ export const NOTICES=[
   {id:'n-2026-11-sigurnost',date:'2026-11-18',title:'Upozorenje na lažne poruke',
     text:'Banka nikada ne traži lozinke, PIN ni odgovore tokena putem e-maila, SMS-a ili telefona.\n\nAko primite takvu poruku:\n- ne otvarajte poveznice i privitke\n- ne upisujte podatke za prijavu\n- javite se banci'}];
 
-// Početne vrste zahtjeva (u radu ih čita i mijenja store, kao da dolaze s API-ja banke): id, naslov, info, aktivna, redoslijed, zadnja izmjena.
-// Vrste su generičke, pa nemaju kategoriju ni ikonu. Info tekst: odlomci i retci s "- " kao popis.
+// Initial request types (the store reads and changes them at runtime, as if they came from the bank's API): id, title, info, active, order, last change.
+// Types are generic, so they have no category or icon. Info text: paragraphs, and lines starting with "- " as a list.
 export const REQUEST_TYPES=[
   {id:'zatvaranje-depozita',title:'Zahtjev za zatvaranje depozita',active:true,order:1,updated:'2026-11-01 09:00',
     info:'Navedite:\n- broj ili naziv depozita\n- račun na koji se isplaćuju sredstva\n- željeni datum zatvaranja'},

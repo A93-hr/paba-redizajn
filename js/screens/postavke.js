@@ -24,9 +24,9 @@ export function setAccountCount(n){
   renderAccounts();renderList();if(!state.sel)renderAsideDefault();
 }
 document.querySelectorAll('#nSeg button').forEach(b=>b.onclick=()=>setAccountCount(+b.dataset.v));
-// Izbor broja računa nudi samo onoliko koliko subjekt ima računa
+// The account-count choice offers only as many accounts as the subject has
 export function syncSubjUi(){const max=ownAccounts(state.subj).length;document.querySelectorAll('#nSeg button').forEach(b=>b.hidden=+b.dataset.v>max);setSeg('#nSeg',state.n);}
-// Subjekt (firma ili fizička osoba) određuje koji se računi i promet prikazuju
+// The subject (company or natural person) decides which accounts and transactions are shown
 export function setSubject(v){
   state.subj=v==='osoba'?'osoba':'firma';setSetting('subject',state.subj);
   state.n=loadN(state.subj);
@@ -38,9 +38,9 @@ document.addEventListener('subjectchange',e=>setSubject(e.detail));
 export function applyAside(v){setSetting('aside',v);setSeg('#asideSeg',v);document.body.dataset.aside=v;syncDrawer();}
 document.querySelectorAll('#asideSeg button').forEach(b=>b.onclick=()=>applyAside(b.dataset.v));
 
-/* ---------- Brze akcije (Ctrl K) ----------
-   Rade s bilo kojeg ekrana: akcije prometa (filteri, razdoblje, sortiranje) prvo prelaze na Računi i promet (goToPromet),
-   a modali (plaćanja, uvoz, uplatnica, izvod, izvoz, generatori) otvaraju se na trenutnom ekranu. */
+/* ---------- Quick actions (Ctrl K) ----------
+   Work from any screen: promet actions (filters, period, sorting) first go to Računi i promet (goToPromet),
+   modals (payments, import, payment slip, statement, export, generators) open on the current screen. */
 export const ACTIONS=[
 {l:'Brzo plaćanje',i:'bolt',k:'N',f:()=>openPay()},
 {l:'Novo plaćanje (sva polja naloga)',i:'adjustments',f:()=>openNewPayment()},

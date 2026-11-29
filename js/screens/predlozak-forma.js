@@ -1,6 +1,6 @@
-/* Forma Novo plaćanje u načinu "predložak": rute #/predlosci/novi i #/predlosci/<id> na index.html.
-   Ista polja i provjere kao nalog (novo-placanje.js); iznos je zadani i nije obavezan, nema datuma izvršenja, Hitno ni Instant ni potpisa.
-   Popis predložaka je ruta #/predlosci (predlosci.js). */
+/* Novo plaćanje form in template mode: routes #/predlosci/novi and #/predlosci/<id> on index.html.
+   Same fields and checks as an order (novo-placanje.js); the amount is a default and optional, no execution date, Hitno, Instant or signing.
+   The template list is route #/predlosci (predlosci.js). */
 import {TPL_MAX,tplFields,tplFind} from '../core/nalog.js';
 import {acc,deleteTemplate,putTemplate} from '../core/store.js';
 import {$,money,nf} from '../core/util.js';
@@ -12,7 +12,7 @@ export const TPL_HASH='#/predlosci/';
 const tplRouteId=()=>decodeURIComponent((location.hash.split('?')[0]).slice(TPL_HASH.length))||'novi';
 const fmtUsed=s=>s?`${dHR(s.slice(0,10))}. ${s.slice(11)}`:'nikad';
 
-// Kartica Predložak: račun platitelja, primatelj i upotreba (naziv je polje forme)
+// Predložak card: payer account, payee and usage (the name is a form field)
 export function tplCardRefresh(d){
   const a=acc(pf.acc),t=pf.tplId?tplFind(pf.tplId):null,am=npAmounts(d);
   $('#tplInfo').innerHTML=`<dt>Račun platitelja</dt><dd>${a?`${esc(a.name)}<br><span class="sub">${a.iban}</span>`:'—'}</dd>
@@ -29,7 +29,7 @@ function tplTitle(){
   $('#payTitle').textContent=t?`Uredi predložak · ${t.name}`:'Novi predložak';
   document.title=`Partner banka – ${t?'Uredi predložak':'Novi predložak'} (redizajn 2027)`;
 }
-// Otvara editor prema ruti; učitani predložak je polazno (nepromijenjeno) stanje forme
+// Opens the editor for the route; the loaded template is the form's initial (unchanged) state
 export function openTplEditor(){
   const id=tplRouteId(),t=id==='novi'?null:tplFind(id);
   npSetMode('tpl');

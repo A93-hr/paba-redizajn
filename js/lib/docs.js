@@ -24,7 +24,7 @@ export function parties(t){
   let o;
   if(t.cp==='Partner banka')o={iban:BANK.iban,name:BANK.name,street:BANK.street,no:BANK.no,zip:BANK.zip,town:BANK.town,ctry:BANK.ctry};
   else if(/vlastiti/.test(t.cp))o=ownerParty(t.iban||'',a);
-  else o={iban:t.iban||'',name:(t.cp||'').toUpperCase(),street:t.street?t.street.toUpperCase():'',zip:t.zip||'',town:t.city?t.city.toUpperCase():'',ctry:t.ctry||(t.city?'HR':'')};
+  else o={iban:t.iban||'',name:(t.cp||'').toUpperCase(),street:t.street?t.street.toUpperCase():'',no:t.bno?t.bno.toUpperCase():'',zip:t.zip||'',town:t.city?t.city.toUpperCase():'',ctry:t.ctry||(t.city?'HR':'')};
   if(t.kind==='Konverzija')return{payer:own,payee:own};
   return t.amt<0?{payer:own,payee:o}:{payer:o,payee:own};
 }
@@ -39,9 +39,13 @@ export function loadFonts(){
   fontP=Promise.all([get('DejaVuSans.ttf'),get('DejaVuSans-Bold.ttf')]).catch(()=>null);
   return fontP;
 }
-export async function newDoc(){
+// meta: {title, subject, keywords}; every PDF gets a title, language (hr) and author, and viewers show the title instead of the file name
+export async function newDoc(meta={}){
   if(!window.jspdf)throw new Error('jsPDF nije učitan (provjerite internetsku vezu).');
   const doc=new window.jspdf.jsPDF({unit:'mm',format:'a4'});
+  doc.setProperties({title:meta.title||'Dokument Partner banke',subject:meta.subject||meta.title||'',author:'Partner banka d.d.',keywords:meta.keywords||'',creator:'Partner banka – internetsko bankarstvo (demo)'});
+  try{doc.setLanguage('hr');}catch(e){}
+  try{doc.viewerPreferences({DisplayDocTitle:true});}catch(e){}
   const f=await loadFonts();
   if(f){doc.addFileToVFS('DV.ttf',f[0]);doc.addFont('DV.ttf','DV','normal');doc.addFileToVFS('DVB.ttf',f[1]);doc.addFont('DVB.ttf','DV','bold');doc.FONT='DV';}
   else doc.FONT='helvetica';
@@ -79,7 +83,7 @@ export function pdfKV(doc,label,val,x,y,bold){
   return h;
 }
 
-/* ---- PDF potvrda o nalogu ---- */
+/* ---- PDF order confirmation ---- */
 export function drawConfirmation(doc,t){
   pdfHeader(doc,'Informacija o platnom nalogu');
   const {payer,payee}=parties(t),bk=bankOf(payee.iban),a=acc(t.acc);
@@ -128,14 +132,14 @@ export async function makeConfirmations(ids,silent){
   if(!list.length)return;
   if(!silent)toast('Pripremam PDF…');
   try{
-    const doc=await newDoc();
+    const doc=await newDoc({title:list.length===1?`Informacija o platnom nalogu ${txNo(list[0])}`:`Informacije o platnim nalozima (${list.length})`,subject:'Potvrda o nalogu',keywords:'nalog, potvrda'});
     list.forEach((t,i)=>{if(i)doc.addPage();drawConfirmation(doc,t);});
     doc.save(list.length===1?`potvrda_${txNo(list[0])}.pdf`:`potvrde_${list.length}_${TODAY}.pdf`);
     if(!silent)toast(list.length===1?'Potvrda preuzeta':`Preuzeto ${list.length} potvrda u jednom PDF-u`);
   }catch(err){toast('PDF nije generiran: '+err.message);}
 }
 
-/* ---- CSV i Excel ---- */
+/* ---- CSV and Excel ---- */
 export const EXP_HEAD=['Referencija','Datum knjiženja','Datum valute','Vrijeme','Račun','IBAN računa','Opis','Protustrana','IBAN protustrane','Poziv na broj','Vrsta','Iznos (EUR)','Originalni iznos','Stanje nakon (EUR)','Status'];
 export const sortAsc=l=>[...l].sort((a,b)=>(a.d+a.tm).localeCompare(b.d+b.tm)||a.id-b.id);
 export function makeCsv(list,name){
@@ -161,22 +165,22 @@ export function makeXlsx(list,f,t,accs,name){
   XLSX.writeFile(wb,name,{cellDates:true});
 }
 
-/* ---- Izvod: zajedničko ---- */
+/* ---- Statement: shared ---- */
 export const balAt=(a,date)=>r2(a.bal-TX.filter(t=>t.acc===a.id&&t.st==='ok'&&t.d>date).reduce((s,t)=>s+t.amt,0));
 export const booked=(a,f,t)=>TX.filter(x=>x.acc===a.id&&x.st==='ok'&&x.d>=f&&x.d<=t).sort((x,y)=>(x.d+x.tm).localeCompare(y.d+y.tm));
 export const stmtAccounts=()=>state.acc==='all'?visible():[acc(state.acc)];
 export const stmtNo=(a,t)=>`${a.id}-${t.replace(/-/g,'')}`;
-// Dnevni izvod: redni broj u godini = broj dana s prometom na računu od 1. siječnja do tog dana
+// Daily statement: sequence number in the year = number of days with transactions on the account from 1 January to that day
 export function stmtSeq(a,day){const y=day.slice(0,4)+'-01-01';return new Set(TX.filter(x=>x.acc===a.id&&x.st==='ok'&&x.d>=y&&x.d<=day).map(x=>x.d)).size;}
 export const stmtFile=(pre,accs,f,t,ext)=>`${pre}_${accs.length===1?ibanRaw(accs[0])+'_':''}${f===t?f:f+'_'+t}.${ext}`;
 
 /* ---- PDF izvod ---- */
-// Dijelovi izvoda: [{a, f, t, seq}], svaki dio na novoj stranici; seq je redni broj dnevnog izvoda u godini
+// Statement parts: [{a, f, t, seq}], each part on a new page; seq is the daily statement's sequence number in the year
 export const stmtDays=(a,days)=>days.map(d=>({a,f:d,t:d,seq:stmtSeq(a,d)}));
-// opts.seq: redni broj dnevnog izvoda (samo za jedan račun i jedan dan)
+// opts.seq: daily statement sequence number (only for one account and one day)
 export async function stmtPdf(accs,f,t,opts={}){return stmtPdfParts(accs.map(a=>({a,f,t,seq:opts.seq})),stmtFile('izvod',accs,f,t,'pdf'));}
 export async function stmtPdfParts(parts,file){
-  const doc=await newDoc();
+  const p0=parts[0]||{},doc=await newDoc({title:p0.a?`Izvod po računu ${p0.a.name}, ${p0.f===p0.t?dHR(p0.f):dHR(p0.f)+' – '+dHR(p0.t)}${parts.length>1?` i još ${parts.length-1}`:''}`:'Izvod po računu',subject:'Izvod po računu',keywords:'izvod, račun'});
   parts.forEach(({a,f,t,seq},i)=>{
     if(i)doc.addPage();
     pdfHeader(doc,'Izvod po računu');

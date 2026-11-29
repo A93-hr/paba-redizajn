@@ -1,4 +1,4 @@
-/* ---------- Odabir razdoblja ---------- */
+/* ---------- Period picker ---------- */
 import {state} from '../core/store.js';
 import {$,TODAY,addDays,fmtLong,fromIso,lastDay,pad,toIso} from '../core/util.js';
 import {filtersChanged} from './promet.js';

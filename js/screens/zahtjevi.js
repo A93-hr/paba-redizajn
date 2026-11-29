@@ -6,7 +6,7 @@ import {addRequest,getRequestTypes,getRequests,subscribe} from '../core/store.js
 import {$,USER,nowTs,plural} from '../core/util.js';
 import {dHR} from '../lib/docs.js';
 import {curView} from '../router.js';
-import {bindResp,checkResp,closeModal,confirmAction,esc,infoHTML,makeChallenge,norm,onModalClose,openModal,openModalId,registerModal} from '../ui/common.js';
+import {announce,bindResp,checkResp,closeModal,confirmAction,esc,infoHTML,makeChallenge,norm,onModalClose,openModal,openModalId,registerModal,showChallenge} from '../ui/common.js';
 const REQ_MAX=2000,CBX_MIN=11,QUICK_MAX=6;
 // title and info are copied when the type is chosen and stored with the request
 const rq={type:null,title:'',info:'',ch:null,done:null,sel:null,list:[],opts:[],act:-1};
@@ -111,7 +111,7 @@ $('#reqForm').addEventListener('submit',e=>{
   if(msg.length>REQ_MAX)return err('reqMsg',$('#reqMsg'),`Poruka može imati najviše ${REQ_MAX} znakova.`);
   rq.ch=makeChallenge();rq.done=null;
   $('#reqSignSum').innerHTML=`<b>${esc(rq.title)}</b><br>${esc(msg.slice(0,160))}${msg.length>160?'…':''}<br>Zahtjev se šalje banci nakon potpisa.`;
-  $('#reqChal').textContent=rq.ch.txt;$('#reqResp').value='';$('#reqResp').removeAttribute('aria-invalid');$('#reqErr').textContent='';
+  showChallenge($('#reqChal'),rq.ch,c=>{rq.ch=c;});$('#reqResp').value='';$('#reqResp').removeAttribute('aria-invalid');$('#reqErr').textContent='';
   reqShow('sign');openModal('reqDlg','#reqResp');
 });
 
@@ -131,7 +131,7 @@ $('#reqMock').addEventListener('click',()=>{if(rq.ch){$('#reqResp').value=rq.ch.
 $('#reqBack').addEventListener('click',()=>closeModal('reqDlg'));
 $('#reqSign').addEventListener('submit',e=>{
   e.preventDefault();
-  if(!rq.ch||!checkResp($('#reqResp'),$('#reqErr'),rq.ch.resp))return;
+  if(!rq.ch||!checkResp($('#reqResp'),$('#reqErr'),rq.ch))return;
   const msg=$('#reqMsg').value.trim(),entered=nowTs();
   const r=addRequest({id:Date.now(),type:rq.type,title:rq.title,info:rq.info,msg,ts:entered,status:'Poslan',audit:[{u:USER,a:'UNOS',ts:entered},{u:USER,a:'POTPIS',ts:nowTs()}]});
   rq.done=r;rq.ch=null;
@@ -139,6 +139,7 @@ $('#reqSign').addEventListener('submit',e=>{
   $('#reqDoneSum').innerHTML=`<b>${esc(r.title)}</b><br>Poslano ${fmtTs(r.ts)}. Status: ${esc(r.status)}. Zahtjev je vidljiv u popisu poslanih zahtjeva.`;
   reqReset();
   reqShow('done');$('#reqClose').focus();
+  announce(`Zahtjev poslan. Referencija ${r.ref}.`);
   if(curView==='req')renderList();
 });
 $('#reqNew').addEventListener('click',()=>closeModal('reqDlg'));
@@ -149,7 +150,7 @@ function renderList(){
   const l=getRequests();
   $('#reqSum').textContent=l.length?`${l.length} ${plural(l.length,'zahtjev','zahtjeva','zahtjeva')}`:'';
   if(!l.length){$('#reqList').innerHTML='<div class="stmt-empty">Još niste poslali nijedan zahtjev.</div>';renderAside();return;}
-  $('#reqList').innerHTML=`<table class="stmt-table req-table"><thead><tr><th scope="col">Datum</th><th scope="col">Vrsta</th><th scope="col" class="c-desc">Poruka</th><th scope="col">Referencija</th><th scope="col">Status</th></tr></thead><tbody>${l.map(r=>{
+  $('#reqList').innerHTML=`<table class="stmt-table req-table" aria-label="Poslani zahtjevi"><thead><tr><th scope="col">Datum</th><th scope="col">Vrsta</th><th scope="col" class="c-desc">Poruka</th><th scope="col">Referencija</th><th scope="col">Status</th></tr></thead><tbody>${l.map(r=>{
     const on=rq.sel===r.id,start=r.msg.replace(/\s+/g,' ').slice(0,80);
     return `<tr class="st-row${on?' selected':''}" data-req="${r.id}" tabindex="0" aria-label="${esc(sentTitle(r))}, ${r.ref}"${on?' aria-current="true"':''}>
       <td>${fmtTs(r.ts)}</td><td class="tp-wrap">${esc(sentTitle(r))}</td><td class="c-desc tp-wrap">${esc(start)}${r.msg.length>80?'…':''}</td><td class="mono">${r.ref}</td><td><span class="badge b-ok">${esc(r.status)}</span></td></tr>`;}).join('')}</tbody></table>`;
@@ -180,7 +181,7 @@ function renderAside(){
     <div class="pv-head sub">Poruka</div>
     <div class="req-msg">${esc(r.msg)}</div>
     <div class="pv-head sub">Povijest</div>
-    <table class="audit"><thead><tr><th scope="col">Korisnik</th><th scope="col">Akcija</th><th scope="col">Vrijeme</th></tr></thead><tbody>${(r.audit||[]).map(x=>`<tr><td>${esc(x.u)}</td><td>${x.a}</td><td>${fmtTs(x.ts)}</td></tr>`).join('')}</tbody></table>
+    <table class="audit" aria-label="Povijest zahtjeva"><thead><tr><th scope="col">Korisnik</th><th scope="col">Akcija</th><th scope="col">Vrijeme</th></tr></thead><tbody>${(r.audit||[]).map(x=>`<tr><td>${esc(x.u)}</td><td>${x.a}</td><td>${fmtTs(x.ts)}</td></tr>`).join('')}</tbody></table>
   </div>`;
   reqSyncDrawer();
 }
