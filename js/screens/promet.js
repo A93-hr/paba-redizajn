@@ -5,14 +5,14 @@ import {$,TODAY,addDays,eur,fromIso,lastDay,money,nf,plural,r2,shortDate,toIso} 
 import {booked,dHR,makeConfirmations,makeCsv,makeXlsx,stmtAccounts,stmtCamt,stmtPdf,txNo} from '../lib/docs.js';
 import {openConfirmationHTML} from '../lib/docs-html.js';
 import {curView,goToPromet,openNewPayment} from '../router.js';
-import {openPay,vopBadge} from './brzo-placanje.js';
-import {canReuse,closeDetail,select,toggleAllSecs} from './detalji.js';
+import {openPay} from './brzo-placanje.js';
+import {VOP_INFO,canReuse,closeDetail,select,toggleAllSecs} from './detalji.js';
 import {depSel,openInternal} from './interni.js';
 import {closePal,openPal} from './postavke.js';
 import {closeNew,openSignDrafts,signAll} from './potpis.js';
-import {accAction,closeAccMenus,closePick,closeRename,curIdx,openAccMenu,openPick,perView,pickItems,renameId,renderAccounts,scrollToIdx,setAcc} from './promet-racuni.js';
+import {accAction,closeAccMenus,closePick,closeRename,curIdx,openAccMenu,perView,renameId,renderAccounts,scrollToIdx,setAcc} from './promet-racuni.js';
 import {cancelRange,closeRange,rangeLabel,updateRangeLbl} from './promet-razdoblje.js';
-import {announce,closeModal,copyWithFeedback,openModal,openModalId,scrollBehavior,setSeg,toast} from '../ui/common.js';
+import {announce,closeModal,esc,copyWithFeedback,openModal,openModalId,scrollBehavior,setSeg,toast} from '../ui/common.js';
 import {closeRail} from '../ui/shell.js';
 // Reference first; type (Vrsta) and balance after (Stanje nakon) are not table columns (they stay in the details panel)
 export const COLS=[{id:'no',l:'Referencija',w:92},{id:'time',l:'Datum',w:96,min:0,opt:true},{id:'desc',l:'Opis'},{id:'cp',l:'Protustrana',w:230,min:860,opt:true},{id:'ref',l:'Poziv na broj',w:150,min:1150,opt:true},{id:'amt',l:'Iznos',w:140},{id:'act',l:'Akcije',w:80}];
@@ -123,7 +123,6 @@ export function drawColPop(){
 }
 export function closeColPop(){$('#colPop').classList.remove('open');$('#colBtn').setAttribute('aria-expanded','false');}
 export function setQuery(v){state.q=v;$('#q').value=v;renderList();}
-export function showOpen(){state.type='pend';setSeg('#typeSeg','pend');renderList();}
 
 /* ---------- Desni panel ---------- */
 export function topCp(rows,sign){
@@ -149,19 +148,29 @@ export function renderInsights(rows){
 }
 // Account or period change (promet and Pregled naloga use the same components)
 export function filtersChanged(){renderList();document.dispatchEvent(new Event('filterchange'));}
+// Order status as one of five icons (Nepotpisan, U obradi, U najavi, Izvršen, Odbijen) in the round .ico
+export const TX_ICON={draft:'signature',pend:'clock',sched:'calendar',ok:'check',rej:'x'};
+export const txIcon=t=>`<span class="ico st-${t.st}" role="img" aria-label="${ST[t.st][0]}" title="${ST[t.st][0]}"><i class="ti ti-${TX_ICON[t.st]}" aria-hidden="true"></i></span>`;
+// Recipient check as a small icon with a tooltip (the full result is in the order details)
+export function vopIcon(v){
+  if(!v)return '';
+  const i=VOP_INFO[v]||['warn','help-circle'];
+  return `<span class="li-vop ${i[0]}" role="img" aria-label="Provjera primatelja: ${v}" title="Provjera primatelja: ${v}"><i class="ti ti-${i[1]}" aria-hidden="true"></i></span>`;
+}
 export function renderAsideDefault(){
   // On Pregled naloga the right column (same #aside) shows a hint when no order is selected
   if(curView==='prometi'){$('#aside').classList.remove('detail');$('#aside').innerHTML='<div class="card panel"><h3>Detalji stavke</h3><div class="sub" style="white-space:normal">Kliknite stavku prometa za sve podatke: platitelj, primatelj, iznos, kanal i povijest naloga.</div></div>';return;}
+  if(curView==='sign'){$('#aside').classList.remove('detail');$('#aside').innerHTML='<div class="card panel"><h3>Detalji naloga</h3><div class="sub" style="white-space:normal">Kliknite nalog za sve podatke prije potpisa: platitelj, primatelj, iznos i naknada, provjera primatelja i povijest naloga.</div></div>';return;}
   if(curView==='orders'){$('#aside').classList.remove('detail');$('#aside').innerHTML='<div class="card panel"><h3>Detalji naloga</h3><div class="sub" style="white-space:normal">Odaberite nalog u popisu za prikaz svih podataka naloga. Nepotpisane naloge označite i potpišite iz trake iznad popisa.</div></div>';return;}
   const drafts=TX.filter(t=>t.st==='draft'&&isVisible(t.acc)).sort(cmpDesc);
   const sched=TX.filter(t=>t.st==='sched'&&isVisible(t.acc)).sort((a,b)=>a.d.localeCompare(b.d));
   $('#aside').innerHTML=`<div class="card panel"><h3>Čeka potpis <span class="badge b-pend">${drafts.length}</span></h3>
-    ${drafts.length?drafts.slice(0,3).map(t=>`<div class="li"><i class="ti ti-${t.ic}" aria-hidden="true"></i><span class="li-m"><span>${t.cp}</span>${vopBadge(t.vop)}</span><span class="r">${nf.format(-t.amt)} EUR</span></div>`).join(''):'<div class="sub">Nema nepotpisanih naloga.</div>'}
+    ${drafts.length?drafts.slice(0,3).map(t=>`<div class="li">${txIcon(t)}<span class="li-m li-row"><span class="li-cp">${esc(t.cp)}</span>${vopIcon(t.vop)}</span><span class="r">${nf.format(-t.amt)} EUR</span></div>`).join(''):'<div class="sub">Nema nepotpisanih naloga.</div>'}
     ${drafts.length>3?`<div class="sub" style="padding-top:4px">i još ${drafts.length-3}</div>`:''}
-    ${drafts.length?`<a href="#/pregled-naloga?status=nepotpisani" class="morelink">Svi nepotpisani nalozi<i class="ti ti-arrow-right" aria-hidden="true"></i></a>`:''}
+    ${drafts.length?`<a href="#/nalozi-za-potpis" class="morelink">Svi nalozi za potpis<i class="ti ti-arrow-right" aria-hidden="true"></i></a>`:''}
     ${drafts.length?`<div class="sub" style="margin-top:8px;white-space:normal">Naknada ${money(r2(drafts.reduce((s,t)=>s+(t.fee||0),0)))}</div><button class="btn primary" style="width:100%;justify-content:center;margin-top:8px" id="signAll"><i class="ti ti-signature" aria-hidden="true"></i>Potpiši sve (${drafts.length})</button>`:''}</div>
   <div class="card panel"><h3>Nalozi u najavi <span class="badge b-sched">${sched.length}</span></h3>
-    ${sched.slice(0,3).map(t=>`<div class="li"><i class="ti ti-calendar" aria-hidden="true"></i>${shortDate(t.d)} · ${t.t}<span class="r">${nf.format(-t.amt)} EUR</span></div>`).join('')||'<div class="sub">Nema naloga u najavi.</div>'}
+    ${sched.slice(0,3).map(t=>`<div class="li">${txIcon(t)}<span class="li-m li-row"><span class="li-cp">${shortDate(t.d)} · ${esc(t.t)}</span></span><span class="r">${nf.format(-t.amt)} EUR</span></div>`).join('')||'<div class="sub">Nema naloga u najavi.</div>'}
     <a href="#/pregled-naloga?status=u-najavi" class="morelink" id="allScheduled">Svi nalozi u najavi<i class="ti ti-arrow-right" aria-hidden="true"></i></a></div>
   <div class="card panel" id="insights"></div>`;
   $('#aside').classList.remove('detail');$('#aside').style.top='';
@@ -248,10 +257,7 @@ document.addEventListener('click',e=>{
   if(e.target.closest('#clearPick')){state.picked.clear();document.querySelectorAll('.cb').forEach(c=>c.checked=false);updatePickUI();return;}
   if(e.target.closest('#carPrev')){scrollToIdx(curIdx()-perView());return;}
   if(e.target.closest('#carNext')){scrollToIdx(curIdx()+perView());return;}
-  if(e.target.closest('#accPick')){$('#pickPop').classList.contains('open')?closePick():openPick();return;}
-  const pli=e.target.closest('#pickList li[data-i]');
-  if(pli){setAcc(pickItems[+pli.dataset.i].id);closePick();return;}
-  if(!e.target.closest('#pickWrap'))closePick();
+  if(e.target.closest('#pickWrap'))return;
   const cp=e.target.closest('[data-copy]');
   if(cp)return void copyWithFeedback(cp,cp.dataset.copy,true);
   const cu=e.target.closest('[data-cur]');if(cu){state.cur[cu.closest('[data-acc]').dataset.acc]=cu.dataset.cur;renderAccounts();return;}

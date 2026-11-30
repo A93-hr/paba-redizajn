@@ -10,6 +10,7 @@ import {dHR,makeConfirmations,txNo} from '../lib/docs.js';
 import {curView,goToPromet} from '../router.js';
 import {announce,bindResp,checkResp,closeModal,esc,makeChallenge,norm,onModalClose,openModal,registerModal,showChallenge} from '../ui/common.js';
 import {setMoneyDec} from '../ui/iznos.js';
+import {accountPicker} from '../ui/racun-pick.js';
 const fx={acc:null,from:'EUR',to:null,side:'from',q:null,ch:null,done:null,cash:false};
 export const fxAccounts=()=>visible().filter(a=>a.fx&&a.fx.length&&!a.blocked);
 const ccysOf=a=>['EUR'].concat(a.fx.map(f=>f[0])).filter(hasRate);
@@ -213,27 +214,10 @@ $('#fxPdf').addEventListener('click',()=>{if(fx.done)makeConfirmations([fx.done.
 $('#fxShow').addEventListener('click',()=>{const t=fx.done;if(t)goToPromet({ids:[t.id]});});
 
 /* ---- Account picker (as "Račun:" in promet, only accounts with sub-accounts) ---- */
-let pickIdx=0,pickItems=[];
-function drawPick(){
-  const q=$('#fxPickIn').value.trim().toLowerCase().replace(/\s/g,'');
-  pickItems=fxAccounts().filter(a=>!q||(a.name+ibanRaw(a)+a.type).toLowerCase().replace(/\s/g,'').includes(q));
-  pickIdx=Math.min(pickIdx,Math.max(pickItems.length-1,0));
-  $('#fxPickList').innerHTML=pickItems.length?pickItems.map((a,k)=>`<li role="option" aria-selected="${a.id===fx.acc}" class="${k===pickIdx?'act':''}" data-i="${k}"><span style="min-width:0"><span style="display:block">${esc(a.name)}</span><span class="sub">${a.iban} · ${a.fx.map(f=>f[0]).join(', ')}</span></span><span class="r">${money(a.avail)}</span></li>`).join(''):'<li class="sub">Nema rezultata</li>';
-}
-function openPick(){$('#fxPickPop').classList.add('open');$('#fxPick').setAttribute('aria-expanded','true');$('#fxPickIn').value='';pickIdx=Math.max(0,fxAccounts().findIndex(a=>a.id===fx.acc));drawPick();$('#fxPickIn').focus();}
-function closePick(){$('#fxPickPop').classList.remove('open');$('#fxPick').setAttribute('aria-expanded','false');}
+const fxPicker=accountPicker({btn:$('#fxPick'),pop:$('#fxPickPop'),input:$('#fxPickIn'),list:$('#fxPickList'),
+  items:()=>fxAccounts().map(a=>({id:a.id,name:a.name,sub:`${a.iban} · ${a.fx.map(f=>f[0]).join(', ')}`,search:ibanRaw(a)+a.type,right:money(a.avail)})),
+  selected:i=>i.id===fx.acc,onPick:i=>setAcc(i.id)});
 function setAcc(id){if(id!==fx.acc){fx.acc=id;resetForm();}render();}
-function pickAt(i){if(pickItems[i]){setAcc(pickItems[i].id);closePick();$('#fxPick').focus();}}
-$('#fxPick').addEventListener('click',()=>$('#fxPickPop').classList.contains('open')?closePick():openPick());
-$('#fxPickIn').addEventListener('input',()=>{pickIdx=0;drawPick();});
-$('#fxPickIn').addEventListener('keydown',e=>{
-  if(e.key==='ArrowDown'){e.preventDefault();pickIdx=Math.min(pickIdx+1,pickItems.length-1);drawPick();}
-  else if(e.key==='ArrowUp'){e.preventDefault();pickIdx=Math.max(pickIdx-1,0);drawPick();}
-  else if(e.key==='Enter'){e.preventDefault();pickAt(pickIdx);}
-  else if(e.key==='Escape'){e.stopPropagation();closePick();$('#fxPick').focus();}
-});
-$('#fxPickList').addEventListener('click',e=>{const li=e.target.closest('li[data-i]');if(li)pickAt(+li.dataset.i);});
-document.addEventListener('click',e=>{if(curView==='fx'&&!e.target.closest('#fxPickPop')&&!e.target.closest('#fxPick'))closePick();});
 
 /* ---- History rows open the transaction in promet ---- */
 $('#fxHist').addEventListener('click',e=>{const r=e.target.closest('[data-fxtx]');if(r)goToPromet({ids:[+r.dataset.fxtx]});});

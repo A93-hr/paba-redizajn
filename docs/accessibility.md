@@ -2,7 +2,7 @@
 
 Internetsko bankarstvo mora biti usklađeno sa **Zakonom o zahtjevima za pristupačnost proizvoda i usluga** (NN 89/25, 114/26) i normom **EN 301 549**. Ciljna razina je **WCAG 2.2, razina AA**.
 
-Javna izjava je na ekranu *Izjava o pristupačnosti* (`#/pristupacnost`, `js/screens/pristupacnost.js`). Automatska provjera je u *Dev → Pristupačnost* (`#/dev/a11y`, axe-core 4.10.2).
+Javna izjava je na ekranu *Izjava o pristupačnosti* (`#/pristupacnost`, `js/screens/pristupacnost.js`). Automatske provjere su u *Dev → Pristupačnost* (`#/dev/a11y`, axe-core 4.10.2) i *Dev → Testovi* (`#/dev/testovi`: pravila ekrana i vizualnog stila, vidi dolje).
 
 ## Kontrolni popis za nove komponente
 
@@ -19,6 +19,8 @@ Svaka nova komponenta ili ekran mora proći ovaj popis prije nego što se smatra
 - Fokus je uvijek vidljiv u obje teme i nije skriven ispod gornje trake (`scroll-padding-top`).
 - Modal se prijavljuje s `registerModal` (×, Escape, zarobljen fokus, povrat fokusa). Skočni elementi (izbornici, popisi) vraćaju fokus na gumb koji ih je otvorio.
 - Ništa se ne radi samo povlačenjem: uz povlačenje uvijek postoji gumb (strelice vrpce, "Odaberi datoteku").
+- Područje koje se skrola (npr. tekst barkoda, prompt) mora se moći fokusirati ili sadržavati nešto što se fokusira; inače dobiva `tabindex="0"`, `role="region"` i naziv (`aria-labelledby` ili `aria-label`).
+- Sadržaj koji je samo vizualni primjer (demo ekran u Editoru teme) ima `aria-hidden="true"`, a njegove kontrole `tabindex="-1"`, da ne smetaju tipkovnici i čitaču ekrana.
 
 ### Nazivi i stanja
 - Svako polje ima vidljivu oznaku (`<label>`). Greška je u `.ferr` uz polje, polje dobiva `aria-invalid="true"` i fokus.
@@ -31,7 +33,7 @@ Svaka nova komponenta ili ekran mora proći ovaj popis prije nego što se smatra
 - U tokovima plaćanja nema toast poruka. Ishod je u istom modalu ili u samom elementu.
 
 ### Izgled
-- Kontrast teksta najmanje 4,5:1, velikog teksta i ikona te rubova kontrola najmanje 3:1, u svijetloj i tamnoj temi. Boje se zadaju samo tokenima iz `:root` i `[data-theme=dark]`. Tekst na pozadini `--brand` koristi `--on-brand`.
+- Kontrast teksta najmanje 4,5:1, velikog teksta i ikona te rubova kontrola najmanje 3:1, u svijetloj i tamnoj temi. Boje se zadaju samo tokenima iz `:root` i `[data-theme=dark]`. Tekst na pozadini `--brand` koristi `--on-brand`. Parovi tokena koji moraju proći su `CONTRAST_PAIRS` u `js/core/tema.js`; Editor teme ih provjerava uživo i ne dopušta izvoz teme koja ne prolazi.
 - Boja nije jedini nositelj značenja (status ima tekst, priljev ima predznak +).
 - Cilj klika ili dodira najmanje 24 × 24 px.
 - Sadržaj radi na 320 px širine i pri povećanju od 400 % bez vodoravnog pomicanja stranice. Iznimka su široke tablice, koje se pomiču unutar svoje kartice.
@@ -55,11 +57,13 @@ Svaka nova komponenta ili ekran mora proći ovaj popis prije nego što se smatra
 4. **Razmak teksta.** Primijenite bookmarklet za WCAG 1.4.12 (line-height 1,5; razmak odlomaka 2×; razmak slova 0,12; razmak riječi 0,16) i provjerite da ništa nije odrezano.
 5. **Teme i kontrast.** Prođite ključne ekrane u svijetloj i tamnoj temi. Za sumnjive parove boja upotrijebite alat za kontrast (npr. u alatima za razvoj preglednika).
 6. **Smanjeno kretanje.** Uključite "Reduce motion" u sustavu: ladice i pomicanje ne smiju biti animirani.
-7. **Automatska provjera.** Dev → Pristupačnost → "Provjeri sve ekrane" (obje teme), zatim "Preuzmi nalaze (JSON)". Nalaze razine critical i serious treba popraviti prije objave.
+7. **Automatska provjera.** Dev → Pristupačnost → "Provjeri sve ekrane" (obje teme), zatim "Preuzmi nalaze (JSON)". Obuhvaća ekrane aplikacije; Dev ekrani se provjeravaju pojedinačno iz izbornika. Nalaze razine critical i serious treba popraviti prije objave.
+8. **Testovi pravila.** Dev → Testovi → Pokreni testove ("Vizual u svijetloj i tamnoj temi" uključeno). Provjerava na svakom ekranu aplikacije: jedan h1, `main`, naslov kartice, aktivnu stavku navigacije, nazive gumba i polja, područja koja se skrolaju, kontrast teksta, ciljeve 24 × 24 px, tablice i polja iznosa. Rezultati se preuzimaju kao JSON.
 
 ## Zadnja automatska provjera
 
-29.11.2026., axe-core 4.10.2, svi ekrani u svijetloj i tamnoj temi: **0 nalaza**. Prije popravaka bila su 3 pravila razine serious na 9 elemenata (`docs/axe-prije.json`, `docs/axe-poslije.json`).
+- 29.11.2026., axe-core 4.10.2, svi ekrani u svijetloj i tamnoj temi: **0 nalaza**. Prije popravaka bila su 3 pravila razine serious na 9 elemenata (`docs/axe-prije.json`, `docs/axe-poslije.json`).
+- 30.11.2026.: axe je našao jedno pravilo (scrollable-region-focusable, tekst barkoda na Generatoru HUB-3, obje teme); popravljeno, ponovna provjera **0 nalaza**. Dev → Testovi: **0 palih** (ekrani aplikacije, obje teme).
 
 ## Poznata ograničenja
 

@@ -2,16 +2,16 @@
   {
     "path": "CLAUDE.md",
     "title": "CLAUDE.md – arhitektura i odluke redizajna",
-    "desc": "Struktura datoteka, pravila za module, sloj podataka i sve dosadašnje odluke o dizajnu i ponašanju ekrana."
+    "desc": "Konvencije, struktura datoteka, pravila za module, sloj podataka, zajedničke komponente, provjera i sve odluke o dizajnu i ponašanju ekrana."
   },
   {
     "path": "README.md",
     "title": "README",
-    "desc": "Kratki opis, pokretanje lokalno i objava na GitHub Pages."
+    "desc": "Kratki opis, ekrani i Dev alati, pokretanje lokalno, objava na GitHub Pages i poveznice na dokumentaciju."
   },
   {
     "path": "docs/accessibility.md",
     "title": "Pristupačnost – kontrolni popis i testiranje",
-    "desc": "Ciljna razina WCAG 2.2 AA, kontrolni popis za nove komponente, ručno testiranje (tipkovnica, NVDA ili VoiceOver, zoom 400 %)."
+    "desc": "Ciljna razina WCAG 2.2 AA, kontrolni popis za nove komponente, automatske provjere (Dev → Testovi, axe) i ručno testiranje (tipkovnica, NVDA ili VoiceOver, zoom 400 %)."
   }
 ]

@@ -12,11 +12,13 @@ import {select} from './detalji.js';
 import {periodRange,periodText} from './promet.js';
 import {updateRangeLbl} from './promet-razdoblje.js';
 import {announce,esc,openModalId,setSeg} from '../ui/common.js';
+import {accountPicker} from '../ui/racun-pick.js';
 import {searchSelect} from '../ui/searchselect.js';
+import {sortTh} from '../ui/tablica.js';
 export const TR_HASH='#/prometi';
 const SIZES=[15,25,50,100];
 const DEF={dir:'all',q:'',min:'',max:'',ch:'',sort:'date-desc',page:1,size:25};
-const tr=Object.assign({acc:null,ccy:'EUR',stash:null,lastSel:null,pickIdx:0,pickItems:[]},DEF);
+const tr=Object.assign({acc:null,ccy:'EUR',stash:null,lastSel:null},DEF);
 const DIR_LABEL={in:'Uplate',out:'Isplate'};
 const fmt=(v,c)=>`${nf.format(Math.abs(v))} ${c}`;
 const signed=(v,c)=>`${v<0?'−':''}${fmt(v,c)}`;
@@ -131,11 +133,7 @@ function chips(){
   return l;
 }
 const filterText=()=>chips().map(c=>c[1]).join(', ');
-function thSort(key,label,cls){
-  const on=tr.sort.startsWith(key),dir=on?tr.sort.split('-')[1]:null;
-  const ic=dir==='desc'?'arrow-down':dir==='asc'?'arrow-up':'arrows-sort';
-  return `<th scope="col" class="${cls||''}" aria-sort="${dir==='desc'?'descending':dir==='asc'?'ascending':'none'}"><button type="button" class="thsort" data-trsort="${key}" title="Sortiraj po ${key==='date'?'datumu':'iznosu'}">${label}<i class="ti ti-${ic}" aria-hidden="true"></i></button></th>`;
-}
+const thSort=(key,label,cls)=>sortTh({key,label,cls,attr:'trsort',dir:tr.sort.startsWith(key)?tr.sort.split('-')[1]:null,title:`Sortiraj po ${key==='date'?'datumu':'iznosu'}`});
 function render(){
   if(curView!=='prometi')return;
   const a=curAcc();if(!a)return;
@@ -176,34 +174,18 @@ function render(){
 const changed=()=>{tr.page=1;render();};
 
 /* ---- Account picker (accounts and foreign sub-accounts as separate currencies) ---- */
-function drawPick(){
-  const q=$('#trPickIn').value.trim().toLowerCase().replace(/\s/g,'');
-  tr.pickItems=visible().flatMap(a=>[{a,c:'EUR'},...(a.fx||[]).map(x=>({a,c:x[0]}))])
-    .filter(({a,c})=>!q||(a.name+ibanRaw(a)+a.type+c).toLowerCase().replace(/\s/g,'').includes(q));
-  tr.pickIdx=Math.min(tr.pickIdx,Math.max(tr.pickItems.length-1,0));
-  $('#trPickList').innerHTML=tr.pickItems.length?tr.pickItems.map(({a,c},k)=>`<li role="option" id="trPo${k}" aria-selected="${a.id===tr.acc&&c===tr.ccy}" class="${k===tr.pickIdx?'act':''}${c!=='EUR'?' tr-subacc':''}" data-i="${k}"><span class="tr-pickname"><span>${esc(a.name)}${c!=='EUR'?` · ${c}`:''}</span><span class="sub">${c!=='EUR'?'Devizni podračun':esc(a.iban)}</span></span><span class="r${subBal(a,c)<0?' neg':''}">${signed(subBal(a,c),c)}</span></li>`).join(''):'<li class="sub" role="presentation">Nema rezultata</li>';
-  const act=$('#trPo'+tr.pickIdx);if(act){$('#trPickIn').setAttribute('aria-activedescendant',act.id);act.scrollIntoView({block:'nearest'});}else $('#trPickIn').removeAttribute('aria-activedescendant');
-}
-function openPick(){closeExp();$('#trPickPop').classList.add('open');$('#trPick').setAttribute('aria-expanded','true');$('#trPickIn').value='';tr.pickIdx=0;drawPick();tr.pickIdx=Math.max(0,tr.pickItems.findIndex(i=>i.a.id===tr.acc&&i.c===tr.ccy));drawPick();$('#trPickIn').focus();}
-function closePick(){$('#trPickPop').classList.remove('open');$('#trPick').setAttribute('aria-expanded','false');}
+const picker=accountPicker({btn:$('#trPick'),pop:$('#trPickPop'),input:$('#trPickIn'),list:$('#trPickList'),onOpen:()=>closeExp(),
+  items:()=>visible().flatMap(a=>[{a,c:'EUR'},...(a.fx||[]).map(x=>({a,c:x[0]}))]).map(({a,c})=>({a,c,name:a.name+(c!=='EUR'?` · ${c}`:''),sub:c!=='EUR'?'Devizni podračun':a.iban,
+    search:ibanRaw(a)+a.type+c,right:signed(subBal(a,c),c),neg:subBal(a,c)<0,cls:c!=='EUR'?'pick-sub':''})),
+  selected:i=>i.a.id===tr.acc&&i.c===tr.ccy,
+  onPick:i=>{setAcc(i.a.id,i.c);announce(`Račun: ${i.a.name}${i.c!=='EUR'?', podračun '+i.c:''}.`);}});
 function setAcc(id,c){tr.acc=id;tr.ccy=c||'EUR';if(state.sel)select(null);changed();}
-function pickAt(k){const it=tr.pickItems[k];if(!it)return;setAcc(it.a.id,it.c);closePick();$('#trPick').focus();announce(`Račun: ${it.a.name}${it.c!=='EUR'?', podračun '+it.c:''}.`);}
-$('#trPick').addEventListener('click',()=>$('#trPickPop').classList.contains('open')?closePick():openPick());
-$('#trPickIn').addEventListener('input',()=>{tr.pickIdx=0;drawPick();});
-$('#trPickIn').addEventListener('keydown',e=>{
-  if(e.key==='ArrowDown'){e.preventDefault();tr.pickIdx=Math.min(tr.pickIdx+1,tr.pickItems.length-1);drawPick();}
-  else if(e.key==='ArrowUp'){e.preventDefault();tr.pickIdx=Math.max(tr.pickIdx-1,0);drawPick();}
-  else if(e.key==='Enter'){e.preventDefault();pickAt(tr.pickIdx);}
-  else if(e.key==='Escape'){e.stopPropagation();closePick();$('#trPick').focus();}
-  else if(e.key==='Tab')closePick();
-});
-$('#trPickList').addEventListener('click',e=>{const li=e.target.closest('li[data-i]');if(li)pickAt(+li.dataset.i);});
 
 /* ---- Export (all filtered items, not only the current page) ---- */
 function closeExp(){$('#trExpMenu').classList.remove('open');$('#trExpBtn').setAttribute('aria-expanded','false');}
 $('#trExpBtn').addEventListener('click',()=>{
   const m=$('#trExpMenu');if(m.classList.contains('open'))return closeExp();
-  closePick();m.classList.add('open');$('#trExpBtn').setAttribute('aria-expanded','true');m.querySelector('button').focus();
+  picker.close();m.classList.add('open');$('#trExpBtn').setAttribute('aria-expanded','true');m.querySelector('button').focus();
 });
 $('#trExpMenu').addEventListener('keydown',e=>{
   if(e.key==='Escape'){e.stopPropagation();closeExp();$('#trExpBtn').focus();return;}
@@ -268,7 +250,6 @@ $('#trView').addEventListener('click',e=>{
   if(p&&!p.disabled){tr.page=+p.dataset.trpage;render();$('#trList').scrollIntoView({block:'nearest'});const f=$(`[data-trpage="${p.dataset.trpage}"]:not(:disabled)`)||$('#trPager .tr-pagelbl');if(f.focus)f.focus();return;}
   const r=e.target.closest('[data-trid]');
   if(r&&!e.target.closest('a,button,input,select'))openRow(+r.dataset.trid);
-  if(!e.target.closest('.pickwrap'))closePick();
   if(!e.target.closest('.tr-exp'))closeExp();
 });
 $('#trView').addEventListener('change',e=>{if(e.target.id==='trSize'){tr.size=+e.target.value;changed();$('#trSize').focus();}});
@@ -277,7 +258,7 @@ $('#trList').addEventListener('keydown',e=>{
   if(e.key==='Enter'){e.preventDefault();openRow(+r.dataset.trid);}
   else if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();const n=e.key==='ArrowDown'?r.nextElementSibling:r.previousElementSibling;if(n)n.focus();}
 });
-document.addEventListener('click',e=>{if(curView==='prometi'&&!e.target.closest('#trView')){closePick();closeExp();}});
+document.addEventListener('click',e=>{if(curView==='prometi'&&!e.target.closest('#trView'))closeExp();});
 
 /* ---- Details panel (same #aside as on Računi) ---- */
 function openRow(id){tr.lastSel=id;select(id);}
@@ -304,7 +285,7 @@ export function prometiEnter(){
 }
 export function prometiLeave(){
   if(tr.stash)Object.assign(state,tr.stash);tr.stash=null;
-  $('#period180').hidden=true;closePick();closeExp();
+  $('#period180').hidden=true;picker.close();closeExp();
   setSeg('#periodSeg',state.period);updateRangeLbl();
 }
 export function showPrometi(){

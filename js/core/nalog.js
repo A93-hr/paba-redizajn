@@ -2,7 +2,7 @@
    IBAN, OIB, payment reference, SWIFT/BIC, models, countries, SEPA area, purpose codes and saving templates.
    Extends COUNTRIES from lib/docs.js. */
 import {CP,PURPOSE} from './seed.js';
-import {getTemplates,saveTemplate,setTemplates} from './store.js';
+import {getTemplates,saveTemplate} from './store.js';
 import {pad,r2} from './util.js';
 import {COUNTRIES} from '../lib/docs.js';
 export const KNOWN=Object.entries(CP).filter(([n])=>!/vlastiti/.test(n));
@@ -36,7 +36,6 @@ export const bicOk=s=>/^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$/.test(s);
 /* ---- Templates (store.js): {id, name, acc, f, uses, lastUsed}; f holds all Novo plaćanje form fields except execution date, Hitno and Instant (amount is the default amount and may be empty) ---- */
 export const TPL_MAX=30;
 export const tplAll=()=>getTemplates();
-export const tplStore=l=>setTemplates(l,TPL_MAX);
 // Form fields saved in a template
 export function tplFields(d){const f=Object.assign({},d);delete f.date;delete f.instant;f.extra=(d.extra||[]).map(x=>Object.assign({},x));return f;}
 export const tplFind=id=>tplAll().find(t=>String(t.id)===String(id));

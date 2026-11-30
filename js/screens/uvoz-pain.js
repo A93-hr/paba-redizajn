@@ -9,6 +9,7 @@ import {$,TODAY,USER,addDays,money,nf,nowHM,nowTs,plural,r2} from '../core/util.
 import {dHR,dl,txNo} from '../lib/docs.js';
 import {CHRG_MAP,painGen,painIsDate,painParse} from '../lib/pain.js';
 import {curView,goToPromet} from '../router.js';
+import {sideDrawer} from '../ui/ladica.js';
 import {vopBadge,vopFor} from './brzo-placanje.js';
 import {dash} from './detalji.js';
 import {scheduleExec} from './potpis.js';
@@ -219,12 +220,10 @@ export function renderImpFiles(){
       <td class="r">${e.discarded?'':money(e.sum)}</td><td><span class="badge ${cls}">${st}</span></td></tr>`;}).join('')}</tbody></table>`;
   renderImpAside();
 }
-const impDrawerMq=matchMedia('(max-width:1280px)');
-function impSyncDrawer(){const on=impDrawerMq.matches&&$('#impAside').classList.contains('open');document.documentElement.classList.toggle('drawer-lock',on);$('#impAsideBack').hidden=!on;}
-impDrawerMq.addEventListener('change',()=>{if(!impDrawerMq.matches)$('#impAside').classList.remove('open');impSyncDrawer();});
+const drawer=sideDrawer($('#impAside'),$('#impAsideBack'));
 function renderImpAside(){
   const as=$('#impAside'),e=impSel?getImports().find(x=>x.id===impSel):null;
-  if(!e){impSel=null;as.classList.remove('detail','open');as.innerHTML='<div class="card panel"><h3>Nalozi iz datoteke</h3><div class="sub" style="white-space:normal">Odaberite učitanu datoteku za prikaz njenih naloga.</div></div>';impSyncDrawer();return;}
+  if(!e){impSel=null;as.classList.remove('detail','open');as.innerHTML='<div class="card panel"><h3>Nalozi iz datoteke</h3><div class="sub" style="white-space:normal">Odaberite učitanu datoteku za prikaz njenih naloga.</div></div>';drawer.sync();return;}
   const ts=e.txIds.map(id=>getTx(id)).filter(Boolean),[st,cls]=impState(e);
   as.classList.add('detail');
   as.innerHTML=`<div class="card panel">
@@ -234,11 +233,11 @@ function renderImpAside(){
     ${e.discarded?'<div class="sub" style="white-space:normal;margin-top:10px">Datoteka je odbačena; nalozi nisu uvezeni.</div>':`<div class="pv-items">${ts.map(t=>`<div class="li"><span class="ico"><i class="ti ti-${t.ic||'send'}" aria-hidden="true"></i></span><span class="li-m"><span>${esc(t.cp)}</span><span class="sub">${esc(t.t)}</span><span class="badge ${ST[t.st][1]}">${ST[t.st][0]}</span></span><span class="r">${t.orig?'−'+t.orig:money(t.amt)}</span></div>`).join('')}</div>
     <div class="dactions pv-acts" style="margin-top:12px"><a class="btn" href="#/pregled-naloga?datoteka=${e.id}"><i class="ti ti-list-check" aria-hidden="true"></i>Prikaži u pregledu naloga</a></div>`}
   </div>`;
-  impSyncDrawer();
+  drawer.sync();
 }
 function impOpen(id,focusPanel){
   impSel=id;renderImpFiles();
-  if(impDrawerMq.matches){$('#impAside').classList.add('open');impSyncDrawer();if(focusPanel)$('#impCloseD').focus();}
+  if(drawer.active){$('#impAside').classList.add('open');drawer.sync();if(focusPanel)$('#impCloseD').focus();}
 }
 function impCloseAside(){const id=impSel;impSel=null;$('#impAside').classList.remove('open');renderImpFiles();const r=document.querySelector(`[data-imp="${id}"]`);if(r)r.focus({preventScroll:true});}
 $('#impFiles').addEventListener('click',e=>{const r=e.target.closest('[data-imp]');if(r)impOpen(+r.dataset.imp,true);});

@@ -10,6 +10,8 @@ import {openStatementHTML} from '../lib/docs-html.js';
 import {curView} from '../router.js';
 import {prometiHash} from './prometi.js';
 import {esc,toast} from '../ui/common.js';
+import {accountPicker} from '../ui/racun-pick.js';
+import {sideDrawer} from '../ui/ladica.js';
 import {DELIV_FMT,DELIV_FREQ,deliveryOf,openDelivery} from '../ui/dostava.js';
 import {shellGet,shellSet} from '../ui/shell.js';
 const MONTHS=['Siječanj','Veljača','Ožujak','Travanj','Svibanj','Lipanj','Srpanj','Kolovoz','Rujan','Listopad','Studeni','Prosinac'];
@@ -112,14 +114,7 @@ function rerender(){
 }
 
 /* ---- Right column: default content or statement preview ---- */
-const drawerMq=matchMedia('(max-width:1280px)');
-function syncDrawer(){
-  const on=drawerMq.matches&&$('#stAside').classList.contains('open');
-  document.documentElement.classList.toggle('drawer-lock',on);
-  $('#stAsideBack').hidden=!on;
-  $('#stSide').setAttribute('aria-expanded',String(on&&!sv.sel));
-}
-drawerMq.addEventListener('change',()=>{if(!drawerMq.matches)$('#stAside').classList.remove('open');syncDrawer();fitSticky();});
+const drawer=sideDrawer($('#stAside'),$('#stAsideBack'),{onChange:()=>fitSticky()});
 function monthsCard(a){
   const y=sv.cardY,y0=firstYear(a),cy=+TODAY.slice(0,4);
   const ms=MONTHS.map((n,i)=>{
@@ -176,7 +171,7 @@ function renderAside(){
     as.innerHTML=`<div class="drawer-head"><b>Mjeseci i dostava</b><button type="button" class="ghost" id="stCloseD" aria-label="Zatvori"><i class="ti ti-x" aria-hidden="true"></i></button></div>${monthsCard(a)}${deliveryCard(a)}`;
     as.classList.remove('detail');
   }
-  fitSticky();syncDrawer();
+  fitSticky();drawer.sync();
 }
 // Sticky without its own scroll: if the panel is taller than the window, it sticks by its bottom edge
 function fitSticky(){
@@ -191,7 +186,7 @@ function openPreview(d,focusPanel){
   document.querySelectorAll('.st-row').forEach(r=>{const on=r.dataset.d===d;r.classList.toggle('selected',on);if(on)r.setAttribute('aria-current','true');else r.removeAttribute('aria-current');});
   renderAside();
   if(prev!==d)$('#stAside').scrollTop=0;
-  if(drawerMq.matches){$('#stAside').classList.add('open');syncDrawer();if(focusPanel)$('#stCloseP').focus();}
+  if(drawer.active){$('#stAside').classList.add('open');drawer.sync();if(focusPanel)$('#stCloseP').focus();}
 }
 function closeAside(){
   const d=sv.sel,wasDrawer=$('#stAside').classList.contains('open');
@@ -201,7 +196,7 @@ function closeAside(){
   const back=d?document.querySelector(`.st-row[data-d="${d}"]`):wasDrawer?$('#stSide'):null;
   if(back)back.focus({preventScroll:true});
 }
-function openSideDrawer(){sv.sel=null;renderAside();$('#stAside').classList.add('open');syncDrawer();$('#stCloseD').focus();}
+function openSideDrawer(){sv.sel=null;renderAside();$('#stAside').classList.add('open');drawer.sync();$('#stCloseD').focus();}
 // Neighbouring statement in the table (up newer, down older)
 function stepRow(d,dir){const rs=[...document.querySelectorAll('.st-row')],i=rs.findIndex(r=>r.dataset.d===d);return i<0?null:rs[i+dir]||null;}
 
@@ -239,25 +234,11 @@ async function download(fmt,days,file){
 const monthAll=()=>monthDays(acc(sv.acc)).map(r=>r.d);
 
 /* ---- Account picker (as "Račun:" in promet, without "Svi računi") ---- */
-let pickIdx=0,pickItems=[];
-function drawPick(){
-  const q=$('#stPickIn').value.trim().toLowerCase().replace(/\s/g,'');
-  pickItems=visible().filter(a=>!q||(a.name+ibanRaw(a)+a.type).toLowerCase().replace(/\s/g,'').includes(q));
-  pickIdx=Math.min(pickIdx,Math.max(pickItems.length-1,0));
-  $('#stPickList').innerHTML=pickItems.length?pickItems.map((a,k)=>`<li role="option" aria-selected="${a.id===sv.acc}" class="${k===pickIdx?'act':''}" data-i="${k}"><span style="min-width:0"><span style="display:block">${esc(a.name)}</span><span class="sub">${a.iban}${a.blocked?' · blokiran':''}</span></span><span class="r">${money(a.avail)}</span></li>`).join(''):'<li class="sub">Nema rezultata</li>';
-}
-function openPick(){closePops();$('#stPickPop').classList.add('open');$('#stPick').setAttribute('aria-expanded','true');$('#stPickIn').value='';pickIdx=Math.max(0,visible().findIndex(a=>a.id===sv.acc));drawPick();$('#stPickIn').focus();}
-function closePick(){$('#stPickPop').classList.remove('open');$('#stPick').setAttribute('aria-expanded','false');}
+const stPicker=accountPicker({btn:$('#stPick'),pop:$('#stPickPop'),input:$('#stPickIn'),list:$('#stPickList'),onOpen:()=>{closeMonths();closeDlMenu();},
+  items:()=>visible().map(a=>({id:a.id,name:a.name,sub:a.iban+(a.blocked?' · blokiran':''),search:ibanRaw(a)+a.type,right:money(a.avail)})),
+  selected:i=>i.id===sv.acc,onPick:i=>setAcc(i.id)});
+const closePick=()=>stPicker.close();
 function setAcc(id){sv.acc=id;sv.picked.clear();sv.sel=null;sv.cardY=+sv.ym.slice(0,4);$('#stAside').classList.remove('open');saveState();render();}
-$('#stPick').addEventListener('click',()=>$('#stPickPop').classList.contains('open')?closePick():openPick());
-$('#stPickIn').addEventListener('input',()=>{pickIdx=0;drawPick();});
-$('#stPickIn').addEventListener('keydown',e=>{
-  if(e.key==='ArrowDown'){e.preventDefault();pickIdx=Math.min(pickIdx+1,pickItems.length-1);drawPick();}
-  else if(e.key==='ArrowUp'){e.preventDefault();pickIdx=Math.max(pickIdx-1,0);drawPick();}
-  else if(e.key==='Enter'){e.preventDefault();if(pickItems[pickIdx]){setAcc(pickItems[pickIdx].id);closePick();$('#stPick').focus();}}
-  else if(e.key==='Escape'){e.stopPropagation();closePick();$('#stPick').focus();}
-});
-$('#stPickList').addEventListener('click',e=>{const li=e.target.closest('li[data-i]');if(!li)return;setAcc(pickItems[+li.dataset.i].id);closePick();$('#stPick').focus();});
 
 /* ---- Month stepper and month grid ---- */
 function setYm(ym){if(ym>CUR_YM)return;sv.ym=ym;sv.cardY=+ym.slice(0,4);sv.picked.clear();sv.sel=null;$('#stAside').classList.remove('open');saveState();render();}
@@ -321,7 +302,6 @@ $('#stSelClear').addEventListener('click',()=>{sv.picked.clear();rerender();});
 function closePops(){closePick();closeMonths();closeDlMenu();}
 document.addEventListener('click',e=>{
   if(curView!=='stmt')return;
-  if(!e.target.closest('.pickwrap'))closePick();
   if(!e.target.closest('#stStep'))closeMonths();
   if(!e.target.closest('#stSplit'))closeDlMenu();
 });

@@ -6,6 +6,7 @@ import {depSel} from './interni.js';
 import {closeNew} from './potpis.js';
 import {filtersChanged,renderList} from './promet.js';
 import {registerModal,scrollBehavior,toast,trackOpen} from '../ui/common.js';
+import {accountPicker} from '../ui/racun-pick.js';
 import {openDelivery} from '../ui/dostava.js';
 export const ACC_ACTIONS=[{a:'rename',l:'Promijeni naziv računa',i:'pencil'},{a:'email',l:'Promijeni e-mail za slanje izvadaka',i:'mail'},{a:'limits',l:'Limiti',i:'gauge'},{a:'fx',l:'Mjenjačnica (pokriće naloga)',i:'arrows-exchange'}];
 export const menuHTML=a=>`<button class="ghost more" aria-label="Opcije računa ${a.name}" aria-haspopup="menu" aria-expanded="false"><i class="ti ti-dots" aria-hidden="true"></i></button><div class="card acc-menu" role="menu">${ACC_ACTIONS.filter(x=>x.a!=='fx'||(a.fx&&!a.blocked)).map(x=>`<button role="menuitem" data-act="${x.a}"><i class="ti ti-${x.i}" aria-hidden="true"></i>${x.l}</button>`).join('')}</div>`;
@@ -143,20 +144,8 @@ $('#renameCancel').onclick=closeRename;
 // Backdrop click closes only if the name is unchanged
 registerModal('renameDlg',{close:closeRename,backdrop:()=>!renameId||$('#renameIn').value.trim()===acc(renameId).name});
 
-/* ---------- Account picker in the toolbar ---------- */
-export let pickIdx=0,pickItems=[];
-export function drawPick(){
-  const q=$('#pickIn').value.trim().toLowerCase().replace(/\s/g,'');
-  pickItems=[{id:'all',name:'Svi računi',sub:'',amt:totalAvail(),key:'svi'}].concat(visible().map(a=>({id:a.id,name:a.name,sub:a.iban+(a.blocked?' · blokiran':''),amt:a.avail,key:ibanRaw(a)+a.type}))).filter(i=>!q||(i.name+i.key).toLowerCase().replace(/\s/g,'').includes(q));
-  pickIdx=Math.min(pickIdx,Math.max(pickItems.length-1,0));
-  $('#pickList').innerHTML=pickItems.length?pickItems.map((i,k)=>`<li role="option" aria-selected="${state.acc===i.id}" class="${k===pickIdx?'act':''}" data-i="${k}"><span style="min-width:0"><span style="display:block">${i.name}</span>${i.sub?`<span class="sub">${i.sub}</span>`:''}</span><span class="r">${money(i.amt)}</span></li>`).join(''):'<li class="sub">Nema rezultata</li>';
-}
-export function openPick(){$('#pickPop').classList.add('open');$('#accPick').setAttribute('aria-expanded','true');$('#pickIn').value='';pickIdx=0;drawPick();$('#pickIn').focus();}
-export function closePick(){$('#pickPop').classList.remove('open');$('#accPick').setAttribute('aria-expanded','false');}
-$('#pickIn').addEventListener('input',()=>{pickIdx=0;drawPick();});
-$('#pickIn').addEventListener('keydown',e=>{
-  if(e.key==='ArrowDown'){e.preventDefault();pickIdx=Math.min(pickIdx+1,pickItems.length-1);drawPick();}
-  if(e.key==='ArrowUp'){e.preventDefault();pickIdx=Math.max(pickIdx-1,0);drawPick();}
-  if(e.key==='Enter'){e.preventDefault();if(pickItems[pickIdx]){setAcc(pickItems[pickIdx].id);closePick();$('#accPick').focus();}}
-  if(e.key==='Escape'){e.stopPropagation();closePick();$('#accPick').focus();}
-});
+/* ---------- Account picker in the toolbar (also on Pregled naloga, where the router moves it) ---------- */
+const accPicker=accountPicker({btn:$('#accPick'),pop:$('#pickPop'),input:$('#pickIn'),list:$('#pickList'),
+  items:()=>[{id:'all',name:'Svi računi',search:'svi',right:money(totalAvail())}].concat(visible().map(a=>({id:a.id,name:a.name,sub:a.iban+(a.blocked?' · blokiran':''),search:ibanRaw(a)+a.type,right:money(a.avail)}))),
+  selected:i=>state.acc===i.id,onPick:i=>setAcc(i.id)});
+export const closePick=()=>accPicker.close();

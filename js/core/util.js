@@ -2,6 +2,9 @@ export const $=s=>document.querySelector(s);
 export const nf=new Intl.NumberFormat('hr-HR',{minimumFractionDigits:2,maximumFractionDigits:2});
 export const eur=n=>(n>0?'+':n<0?'−':'')+nf.format(Math.abs(n))+' EUR';
 export const money=n=>(n<0?'−':'')+nf.format(Math.abs(n))+' EUR';
+// Amount with a currency code (savings, foreign sub-accounts) and a percentage with a decimal comma
+export const ccyAmt=(n,c)=>`${nf.format(n)} ${c}`;
+export const pctTxt=n=>`${Number(n).toFixed(2).replace('.',',')} %`;
 export const pad=n=>String(n).padStart(2,'0');
 export const toIso=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 export const fromIso=s=>{const p=s.split('-').map(Number);return new Date(p[0],p[1]-1,p[2],12);};

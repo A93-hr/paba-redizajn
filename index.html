@@ -36,7 +36,7 @@
       <div class="actions">
         <span class="newwrap" id="newWrap">
           <button class="btn primary" id="newBtn" aria-haspopup="menu" aria-expanded="false"><i class="ti ti-send" aria-hidden="true"></i>Novo plaćanje<i class="ti ti-chevron-down" aria-hidden="true" style="font-size:15px"></i></button>
-          <div class="card newmenu" id="newMenu" role="menu">
+          <div class="card newmenu menu-desc" id="newMenu" role="menu" aria-label="Novo plaćanje">
             <button role="menuitem" data-new="quick"><i class="ti ti-bolt" aria-hidden="true"></i><span><b>Brzo plaćanje</b><span class="sub">Iznos, primatelj i opis · prečac N</span></span></button>
             <button role="menuitem" data-new="adv"><i class="ti ti-adjustments" aria-hidden="true"></i><span><b>Napredno plaćanje</b><span class="sub">Sva polja platnog naloga</span></span></button>
             <button role="menuitem" data-new="import"><i class="ti ti-file-import" aria-hidden="true"></i><span><b>Uvoz datoteke naloga</b><span class="sub">pain.001 (ISO 20022 XML)</span></span></button>
@@ -128,11 +128,11 @@
           <div class="tr-tiles" id="trTiles"></div>
           <span class="pickwrap tr-exp">
             <button type="button" class="btn" id="trExpBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="trExpMenu"><i class="ti ti-table-export" aria-hidden="true"></i>Izvoz<i class="ti ti-chevron-down" aria-hidden="true"></i></button>
-            <div class="card dlmenu tr-expmenu" id="trExpMenu" role="menu" aria-label="Format izvoza proknjiženih stavki">
+            <div class="card dlmenu menu-desc" id="trExpMenu" role="menu" aria-label="Format izvoza proknjiženih stavki">
               <button type="button" role="menuitem" data-exp="xlsx"><i class="ti ti-file-spreadsheet" aria-hidden="true"></i><span><b>Excel</b><span class="sub">Filtrirane stavke i sažetak</span></span></button>
-              <button type="button" role="menuitem" data-exp="csv"><i class="ti ti-file-text" aria-hidden="true"></i><span><b>CSV</b><span class="sub">Odvojeno točkom sa zarezom</span></span></button>
+              <button type="button" role="menuitem" data-exp="csv"><i class="ti ti-file-text" aria-hidden="true"></i><span><b>CSV</b><span class="sub">Odvojeno točka-zarezom</span></span></button>
               <button type="button" role="menuitem" data-exp="pdf"><i class="ti ti-file-type-pdf" aria-hidden="true"></i><span><b>PDF</b><span class="sub">Pregled prometa sa stanjima</span></span></button>
-              <button type="button" role="menuitem" data-exp="camt"><i class="ti ti-file-code" aria-hidden="true"></i><span><b>CAMT.053</b><span class="sub">XML za knjigovodstveni program</span></span></button>
+              <button type="button" role="menuitem" data-exp="camt"><i class="ti ti-file-code" aria-hidden="true"></i><span><b>CAMT.053</b><span class="sub">XML za knjigovodstvene programe</span></span></button>
             </div>
           </span>
         </div>
@@ -153,7 +153,7 @@
       </span>
       <span class="pickwrap" id="tplWrap">
         <button class="btn" id="tplBtn" aria-haspopup="menu" aria-expanded="false"><i class="ti ti-template" aria-hidden="true"></i>Predlošci<i class="ti ti-chevron-down" aria-hidden="true"></i></button>
-        <div class="card dlmenu tplmenu" id="tplMenu" role="menu" aria-label="Predlošci"></div>
+        <div class="card dlmenu tplmenu menu-desc" id="tplMenu" role="menu" aria-label="Predlošci"></div>
       </span>
       <span class="pay-links"><button type="button" class="linkbtn" id="payToDrafts"><i class="ti ti-signature" aria-hidden="true"></i> Čeka potpis <span id="payDraftCnt"></span></button><button type="button" class="linkbtn" id="payToOpen"><i class="ti ti-clock" aria-hidden="true"></i> Neizvršeni nalozi</button></span>
     </div>
@@ -260,7 +260,7 @@
       </div>
       <div class="split" id="stSplit">
         <button type="button" class="btn primary" id="stDlMonth"><i class="ti ti-download" aria-hidden="true"></i>Preuzmi mjesec</button><button type="button" class="btn primary split-tg" id="stDlMore" aria-haspopup="menu" aria-expanded="false" aria-label="Format preuzimanja mjeseca"><i class="ti ti-chevron-down" aria-hidden="true"></i></button>
-        <div class="card dlmenu" id="stDlMenu" role="menu">
+        <div class="card dlmenu menu-desc" id="stDlMenu" role="menu" aria-label="Preuzmi mjesec">
           <button type="button" role="menuitem" data-month="pdf"><i class="ti ti-file-type-pdf" aria-hidden="true"></i><span><b>PDF (jedan dokument)</b><span class="sub">Svaki dnevni izvod na novoj stranici</span></span></button>
           <button type="button" role="menuitem" data-month="camt"><i class="ti ti-file-code" aria-hidden="true"></i><span><b><span data-term="CAMT.053">CAMT.053</span> (jedna datoteka)</b><span class="sub">Jedan Stmt po dnevnom izvodu</span></span></button>
         </div>
@@ -278,9 +278,33 @@
     <aside id="stAside" aria-label="Mjeseci, dostava i pregled izvoda"></aside>
     <div class="aside-back" id="stAsideBack" hidden></div>
   </div>
+  <div class="content" id="sgnView" hidden>
+    <div class="head st-top">
+      <div class="st-title"><h1 id="sgnTitle" tabindex="-1">Nalozi za potpis</h1><p class="lead">Nepotpisani nalozi. Potpišite jedan nalog ili označite više naloga i potpišite ih jednim odgovorom tokena. Kliknite nalog da vidite detalje.</p></div>
+      <div class="st-ctl">
+        <span class="pickwrap">
+          <button class="btn" id="sgnPick" aria-haspopup="listbox" aria-expanded="false">Račun: <b>Svi računi</b><i class="ti ti-chevron-down" aria-hidden="true"></i></button>
+          <div class="card pick" id="sgnPickPop"><input id="sgnPickIn" role="combobox" aria-expanded="true" aria-controls="sgnPickList" aria-autocomplete="list" placeholder="Naziv, IBAN ili vrsta računa" aria-label="Traži račun" autocomplete="off"><ul id="sgnPickList" role="listbox" aria-label="Računi"></ul></div>
+        </span>
+        <button type="button" class="btn primary" id="sgnAll"><i class="ti ti-signature" aria-hidden="true"></i>Potpiši sve</button>
+      </div>
+    </div>
+    <main id="sgnMain">
+      <section class="card" aria-labelledby="sgnListH">
+        <div class="toolbar ord-tools">
+          <h2 id="sgnListH" class="sgn-h">Nepotpisani nalozi</h2><span class="sub" id="sgnSum" aria-live="polite"></span>
+          <label class="filter ord-filter"><i class="ti ti-filter" aria-hidden="true"></i><input id="sgnQ" placeholder="Primatelj, IBAN, opis, iznos ili referencija" aria-label="Filtriraj naloge za potpis" autocomplete="off"></label>
+        </div>
+        <div class="bulk ord-bulk" id="sgnBulk" hidden></div>
+        <div class="ord-list" id="sgnList"></div>
+        <div class="card acc-menu ord-menu" id="sgnRowMenu" role="menu" aria-label="Akcije naloga"></div>
+      </section>
+    </main>
+    <span id="sgnAsideSlot" hidden></span>
+  </div>
   <div class="content" id="ordView" hidden>
     <div class="head st-top ord-head">
-      <div class="st-title"><h1 id="ordTitle" tabindex="-1">Pregled naloga</h1><p class="lead">Svi nalozi koje ste zadali. Označite nepotpisane naloge i potpišite ih. Kliknite nalog da vidite detalje.</p></div>
+      <div class="st-title"><h1 id="ordTitle" tabindex="-1">Pregled naloga</h1><p class="lead">Potpisani nalozi koje ste zadali: u obradi, u najavi, izvršeni i odbijeni. Kliknite nalog da vidite detalje. Nepotpisani nalozi su na ekranu <a href="#/nalozi-za-potpis">Nalozi za potpis</a>.</p></div>
       <div class="st-ctl ord-acc"><span id="ordPickSlot" hidden></span></div>
     </div>
     <main id="ordMain">
@@ -510,9 +534,9 @@
   <div class="content one-col dev-view" id="devStyleView" hidden>
     <div class="head st-top">
       <div class="st-title"><h1 tabindex="-1">Stilski vodič <span class="badge b-neu">Dev</span></h1><p class="lead">Živi primjeri sa stvarnim klasama i komponentama aplikacije. Primjeri ne mijenjaju podatke.</p></div>
-      <div class="st-ctl"><div class="seg" id="sgTheme" role="group" aria-label="Tema"><button type="button" data-v="light">Svijetla</button><button type="button" data-v="dark">Tamna</button></div></div>
+      <div class="st-ctl"><nav class="sg-tabs" aria-label="Stilski vodič"><a href="#/dev/stil" id="sgTabGuide"><i class="ti ti-components" aria-hidden="true"></i>Komponente</a><a href="#/dev/stil/tema" id="sgTabTheme"><i class="ti ti-palette" aria-hidden="true"></i>Editor teme</a></nav><div class="seg" id="sgTheme" role="group" aria-label="Tema"><button type="button" data-v="light">Svijetla</button><button type="button" data-v="dark">Tamna</button></div></div>
     </div>
-    <main class="dev-layout">
+    <main class="dev-layout" id="sgMain">
       <nav class="card dev-side" aria-label="Sekcije stilskog vodiča">
         <label class="filter"><i class="ti ti-filter" aria-hidden="true"></i><input id="sgQ" placeholder="Traži element ili klasu" aria-label="Traži element ili klasu" autocomplete="off"></label>
         <ul class="dev-list" id="sgNav"></ul>
@@ -523,6 +547,27 @@
   <div class="content one-col" id="a11yView" hidden>
     <div class="head st-top"><div class="st-title"><h1 tabindex="-1">Izjava o pristupačnosti</h1><p class="lead">Koliko je internetsko bankarstvo pristupačno, što još ne radi i kako nam možete prijaviti problem.</p></div></div>
     <main class="a11y-main" id="a11yBody"></main>
+  </div>
+  <div class="content one-col dev-view" id="devTestsView" hidden>
+    <div class="head st-top"><div class="st-title"><h1 tabindex="-1">Testovi <span class="badge b-neu dev-badge">Dev</span></h1><p class="lead">Testovi se izvode u pregledniku, u aplikaciji koja radi: pravila (logika), svi ekrani i vizualni stil. Testovi ekrana i vizuala prolaze kroz sve ekrane; podaci se ne mijenjaju.</p></div></div>
+    <main>
+      <section class="card panel" aria-labelledby="tsCtlH">
+        <h2 id="tsCtlH">Pokretanje</h2>
+        <div class="ax-ctl ts-ctl">
+          <fieldset class="sn-fs ts-groups"><legend class="flab">Skupine</legend>
+            <label class="switch"><input type="checkbox" id="tsG-logika" checked><span class="sw" aria-hidden="true"></span>Logika</label>
+            <label class="switch"><input type="checkbox" id="tsG-ekrani" checked><span class="sw" aria-hidden="true"></span>Ekrani</label>
+            <label class="switch"><input type="checkbox" id="tsG-vizual" checked><span class="sw" aria-hidden="true"></span>Vizual</label>
+          </fieldset>
+          <label class="fld"><span class="flab">Ekran</span><select id="tsRoute"></select></label>
+          <label class="switch"><input type="checkbox" id="tsThemes"><span class="sw" aria-hidden="true"></span>Vizual u svijetloj i tamnoj temi</label>
+          <button type="button" class="btn primary" id="tsRun"><i class="ti ti-player-play" aria-hidden="true"></i>Pokreni testove</button>
+          <button type="button" class="btn" id="tsDl" disabled><i class="ti ti-download" aria-hidden="true"></i>Preuzmi rezultate (JSON)</button>
+        </div>
+        <p class="sub ax-status" id="tsStatus" role="status" aria-live="polite"></p>
+      </section>
+      <div id="tsOut"></div>
+    </main>
   </div>
   <div class="content one-col dev-view" id="devA11yView" hidden>
     <div class="head st-top"><div class="st-title"><h1 tabindex="-1">Pristupačnost <span class="badge b-neu">Dev</span></h1><p class="lead">Automatska provjera alatom axe-core (WCAG 2.2, razine A i AA). Ne zamjenjuje ručnu provjeru tipkovnicom i čitačem ekrana.</p></div></div>
@@ -580,8 +625,8 @@
         <div class="hubprev" id="hgPrev" aria-live="polite"><span class="sub">Barkod se crta…</span></div>
         <div class="sub" id="hgSize" style="white-space:normal"></div>
         <div id="hgMsgs" aria-live="polite"></div>
-        <div class="sub" style="margin:8px 0 4px">Tekst koji se kodira (↵ = LF)</div>
-        <pre class="hubtxt" id="hgTxt"></pre>
+        <div class="sub" id="hgTxtL" style="margin:8px 0 4px">Tekst koji se kodira (↵ = LF)</div>
+        <pre class="hubtxt" id="hgTxt" tabindex="0" role="region" aria-labelledby="hgTxtL"></pre>
       </div>
     </div>
     <div class="dlg-actions"><button type="button" class="btn" id="hgPay"><i class="ti ti-scan" aria-hidden="true"></i>Plati ovu uplatnicu</button><button type="button" class="btn" id="hgPng"><i class="ti ti-photo-down" aria-hidden="true"></i>Preuzmi PNG</button><button type="button" class="btn primary" id="hgPdf"><i class="ti ti-file-type-pdf" aria-hidden="true"></i>Preuzmi PDF uplatnicu</button></div>

@@ -1,6 +1,7 @@
 /* App entry (index.html, one page with routes): imports all modules, then starts the first view and the route. */
 import './core/store.js';
 import './ui/shell.js';
+import './ui/tema-nacrt.js';
 import './ui/dostava.js';
 import './ui/obavijesti.js';
 import './ui/pojmovi.js';
@@ -21,6 +22,7 @@ import './screens/predlozak-forma.js';
 import './screens/izvodi.js';
 import './screens/predlosci.js';
 import './screens/pregled-naloga.js';
+import './screens/nalozi-potpis.js';
 import './screens/zahtjevi.js';
 import './screens/zahtjevi-admin.js';
 import './screens/mjenjacnica.js';
@@ -29,6 +31,7 @@ import './screens/stednja-nova.js';
 import './dev/dokumentacija.js';
 import './dev/stilski-vodic.js';
 import './dev/axe-provjera.js';
+import './dev/testovi.js';
 import './screens/pristupacnost.js';
 import './ui/dogadaji.js';
 import './router.js';

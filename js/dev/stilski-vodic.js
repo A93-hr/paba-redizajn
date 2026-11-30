@@ -5,7 +5,9 @@ import {highlightIn} from './dokumentacija.js';
 import {SG_ITEMS,SG_SECTIONS} from './styleguide.js';
 import {curView} from '../router.js';
 import {bindResp,checkResp,closeModal,copyWithFeedback,esc,makeChallenge,norm,openModal,registerModal,setSeg,showChallenge} from '../ui/common.js';
+import {moneyInput} from '../ui/iznos.js';
 import {enhanceTerms} from '../ui/pojmovi.js';
+import {mountThemeEditor} from './tema-editor.js';
 import {applyTheme} from '../ui/shell.js';
 export const STYLE_HASH='#/dev/stil';
 const sg={sec:SG_SECTIONS[0][0],q:'',focusItem:null};
@@ -57,7 +59,8 @@ const MOUNTS={
   chal:el=>demoChallenge(el),
   terms:el=>enhanceTerms(el),
   modal:el=>el.querySelector('[data-sg-modal]').addEventListener('click',()=>{$('#sgDlgBody').innerHTML=$('#sgChalTpl').innerHTML;demoChallenge($('#sgDlgBody'));openModal('sgDlg','#sgDlgBody input');}),
-  copy:el=>el.querySelector('[data-sg-copydemo]').addEventListener('click',e=>copyWithFeedback(e.currentTarget,'HR7224080021100122301'))};
+  copy:el=>el.querySelector('[data-sg-copydemo]').addEventListener('click',e=>copyWithFeedback(e.currentTarget,'HR7224080021100122301')),
+  themeEditor:el=>mountThemeEditor(el.querySelector('.te-mount'))};
 registerModal('sgDlg');
 $('#sgDlgClose').addEventListener('click',()=>closeModal('sgDlg'));
 // Measured font size and weight for typography examples
@@ -69,7 +72,8 @@ function measure(el){
 function itemMatches(it,q){return !q||norm(`${it.name} ${it.desc} ${(it.classes||[]).join(' ')}`).includes(q);}
 function renderNav(){
   const q=norm(sg.q);
-  const html=SG_SECTIONS.map(([id,label])=>{
+  // Editor teme is not in the section list: it has its own tab in the page header
+  const html=SG_SECTIONS.filter(([id])=>id!=='tema').map(([id,label])=>{
     const items=SG_ITEMS.filter(it=>it.section===id&&itemMatches(it,q)),secHit=!q||norm(label).includes(q);
     if(!secHit&&!items.length)return '';
     return `<li><a href="${STYLE_HASH}/${id}"${id===sg.sec?' aria-current="page"':''}><b>${esc(label)}</b></a>${q&&items.length?`<ul>${items.map(it=>`<li><a href="${STYLE_HASH}/${id}" data-item="${it.id}">${esc(it.name)}</a></li>`).join('')}</ul>`:''}</li>`;
@@ -77,6 +81,8 @@ function renderNav(){
   $('#sgNav').innerHTML=html||'<li class="sub">Ništa ne odgovara pretrazi.</li>';
 }
 function itemHTML(it){
+  // A tool (Editor teme) is shown without the example frame and the copyable snippet
+  if(it.tool)return `<section class="card sg-item sg-tool-item" id="sg-${it.id}" aria-labelledby="sgh-${it.id}"><h3 id="sgh-${it.id}" tabindex="-1">${esc(it.name)}</h3><p class="sg-desc">${esc(it.desc)}</p><div class="sg-tool" data-ex="${it.id}">${it.html}</div>${it.a11y?`<p class="sg-a11y"><i class="ti ti-accessible" aria-hidden="true"></i><span><b>Pristupačnost:</b> ${esc(it.a11y)}</span></p>`:''}</section>`;
   return `<section class="card sg-item" id="sg-${it.id}" aria-labelledby="sgh-${it.id}">
     <h3 id="sgh-${it.id}" tabindex="-1">${esc(it.name)}</h3>
     <p class="sg-desc">${esc(it.desc)}</p>
@@ -95,6 +101,8 @@ function renderBody(){
     const ex=body.querySelector(`[data-ex="${it.id}"]`);
     if(it.render==='tokens')renderTokens(ex.querySelector('.sg-tokens'));
     if(it.mount&&MOUNTS[it.mount])MOUNTS[it.mount](ex);
+    // Amount fields in the examples behave as in the app (typed right to left)
+    ex.querySelectorAll('input.amtin').forEach(i=>{const v=i.getAttribute('value');moneyInput(i);if(v!=null)i.value=v;});
     measure(ex);
   });
   highlightIn(body);
@@ -116,5 +124,9 @@ $('#sgBody').addEventListener('click',e=>{
 export function showStyleGuide(){
   const id=location.hash.slice(STYLE_HASH.length).replace(/^\//,'');
   sg.sec=secOf(id)?id:SG_SECTIONS[0][0];
+  // Editor teme: own tab, full width without the section list
+  const ed=sg.sec==='tema';
+  $('#sgMain').classList.toggle('sg-editor',ed);
+  [['#sgTabGuide',!ed],['#sgTabTheme',ed]].forEach(([s,on])=>{if(on)$(s).setAttribute('aria-current','page');else $(s).removeAttribute('aria-current');});
   syncTheme();renderNav();renderBody();
 }

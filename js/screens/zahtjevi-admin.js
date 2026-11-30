@@ -7,8 +7,9 @@ import {$,plural} from '../core/util.js';
 import {dHR} from '../lib/docs.js';
 import {curView} from '../router.js';
 import {closeModal,confirmAction,esc,infoHTML,openModal,registerModal} from '../ui/common.js';
+import {rowMenu} from '../ui/rowmenu.js';
 const RT_NAME_MAX=80,RT_INFO_MAX=1000;
-const ra={edit:null,snap:'',menuId:null,menuBtn:null};
+const ra={edit:null,snap:''};
 const fmtUpd=s=>s?`${dHR(s.slice(0,10))}. ${s.slice(11,16)}`:'';
 const usedCount=id=>getRequests().filter(r=>r.type===id).length;
 
@@ -72,15 +73,6 @@ $('#rtForm').addEventListener('submit',e=>{
 });
 
 /* ---- Row menu ⋯ ---- */
-function openRowMenu(btn){
-  closeRowMenu();
-  const m=$('#raRowMenu'),r=btn.getBoundingClientRect();
-  ra.menuId=btn.dataset.menu;ra.menuBtn=btn;btn.setAttribute('aria-expanded','true');
-  m.classList.add('open');
-  m.style.top=Math.min(r.bottom+4,innerHeight-m.offsetHeight-8)+'px';m.style.left=Math.max(8,r.right-m.offsetWidth)+'px';
-  m.querySelector('button').focus();
-}
-function closeRowMenu(){$('#raRowMenu').classList.remove('open');if(ra.menuBtn)ra.menuBtn.setAttribute('aria-expanded','false');}
 function delType(t){
   const n=usedCount(t.id);
   if(n){
@@ -89,24 +81,15 @@ function delType(t){
   }
   confirmAction(`Obrisati vrstu „${t.title}”?`,'Vrsta zahtjeva bit će trajno obrisana.','Obriši',()=>{deleteRequestType(t.id);renderList();$('#raNew').focus();});
 }
-$('#raRowMenu').addEventListener('click',e=>{
-  const b=e.target.closest('[data-m]');if(!b)return;
-  const t=getRequestTypes().find(x=>x.id===ra.menuId),btn=ra.menuBtn;closeRowMenu();if(!t)return;
-  if(btn)btn.focus();
-  if(b.dataset.m==='edit')openEditor(t,false);else if(b.dataset.m==='dup')openEditor(t,true);else delType(t);
-});
-$('#raRowMenu').addEventListener('keydown',e=>{
-  if(e.key==='Escape'){e.stopPropagation();const b=ra.menuBtn;closeRowMenu();if(b)b.focus();return;}
-  if(!['ArrowDown','ArrowUp'].includes(e.key))return;e.preventDefault();
-  const bs=[...$('#raRowMenu').querySelectorAll('button')],i=bs.indexOf(document.activeElement);bs[(i+(e.key==='ArrowDown'?1:-1)+bs.length)%bs.length].focus();
-});
+const menu=rowMenu($('#raRowMenu'),{isActive:()=>curView==='reqAdmin',
+  onAct:(a,id)=>{const t=getRequestTypes().find(x=>x.id===id);if(!t)return;if(a==='edit')openEditor(t,false);else if(a==='dup')openEditor(t,true);else delType(t);}});
 
 /* ---- Events ---- */
 $('#raNew').addEventListener('click',()=>openEditor(null,false));
 $('#raList').addEventListener('click',e=>{
   const up=e.target.closest('[data-up]');if(up)return move(up.dataset.up,-1);
   const dn=e.target.closest('[data-down]');if(dn)return move(dn.dataset.down,1);
-  const mb=e.target.closest('[data-menu]');if(mb){e.stopPropagation();$('#raRowMenu').classList.contains('open')&&ra.menuBtn===mb?closeRowMenu():openRowMenu(mb);}
+  const mb=e.target.closest('[data-menu]');if(mb){e.stopPropagation();menu.toggle(mb,mb.dataset.menu);}
 });
 $('#raList').addEventListener('change',e=>{
   const id=e.target.dataset.active;if(!id)return;
@@ -114,8 +97,6 @@ $('#raList').addEventListener('change',e=>{
   putRequestType(Object.assign({},t,{active:e.target.checked}));
   renderList();const c=$(`[data-active="${CSS.escape(id)}"]`);if(c)c.focus();
 });
-document.addEventListener('click',e=>{if(curView==='reqAdmin'&&!e.target.closest('#raRowMenu')&&!e.target.closest('[data-menu]'))closeRowMenu();});
-addEventListener('scroll',closeRowMenu,true);
 subscribe(ev=>{if(curView==='reqAdmin'&&['requestTypes','external','reset'].includes(ev.type))renderList();});
 
 // Route render (called by router.js)

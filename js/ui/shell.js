@@ -8,14 +8,15 @@
 import {TX,getSetting,isVisible,resetDemo,setSetting,subscribe} from '../core/store.js';
 import {plural} from '../core/util.js';
 import {registerModal,trackOpen} from './common.js';
-// Menu items; a group (Plaćanja) is a label with indented sub-items and is always open; badge 'drafts' counts drafts
+// Menu items; a group (Plaćanja) is a label with indented sub-items and is always open; badge 'drafts' counts unsigned orders, 'rejected' rejected orders
 export const SHELL_NAV=[
   {id:'promet',l:'Računi',i:'layout-dashboard',href:'#/'},
   {id:'prometi',l:'Prometi',i:'list-details',href:'#/prometi'},
   {id:'izvodi',l:'Izvodi',i:'file-text',href:'#/izvodi'},
   {group:'Plaćanja',gid:'navGrpPay',items:[
     {id:'placanja',l:'Novo plaćanje',i:'send',href:'#/novo-placanje'},
-    {id:'pregled',l:'Pregled naloga',i:'list-check',href:'#/pregled-naloga',badge:'drafts'},
+    {id:'potpis',l:'Nalozi za potpis',i:'signature',href:'#/nalozi-za-potpis',badge:'drafts'},
+    {id:'pregled',l:'Pregled naloga',i:'list-check',href:'#/pregled-naloga',badge:'rejected'},
     {id:'datoteke',l:'Nalozi iz datoteke',i:'file-import',href:'#/nalozi-iz-datoteke'},
     {id:'predlosci',l:'Predlošci',i:'template',href:'#/predlosci'}]},
   {id:'zahtjevi',l:'Zahtjevi',i:'message-2',href:'#/zahtjevi'},
@@ -28,6 +29,7 @@ export const SHELL_DEV={group:'Dev',gid:'navGrpDev',items:[
   {id:'devdocs',l:'Dokumentacija',i:'book-2',href:'#/dev/docs'},
   {id:'devstil',l:'Stilski vodič',i:'palette',href:'#/dev/stil'},
   {id:'deva11y',l:'Pristupačnost',i:'accessible',href:'#/dev/a11y'},
+  {id:'devtests',l:'Testovi',i:'test-pipe',href:'#/dev/testovi'},
   {id:'devpain',l:'Generator pain.001',i:'file-code',href:'#/dev/pain001'},
   {id:'devhub',l:'Generator HUB-3',i:'barcode',href:'#/dev/hub3'},
   {id:'devzahtjevi',l:'Administracija zahtjeva',i:'adjustments-cog',href:'#/dev/zahtjevi'}]};
@@ -49,8 +51,8 @@ function navLink(n,page,sub){
   // A collapsed rail on wide screens applies to all pages
   if(shellGet('railCollapsed')==='1')rail.classList.add('collapsed');
   rail.innerHTML=`<div class="logo"><i class="ti ti-building-bank" aria-hidden="true"></i><span class="lbl">Partner banka</span></div>
-  <div class="nav">${SHELL_NAV.map(n=>n.group?`<nav class="nav-grp" aria-labelledby="${n.gid}"><div class="nav-gh" id="${n.gid}"><span class="lbl">${n.group}</span></div>${n.items.map(x=>navLink(x,page,true)).join('')}</nav>`:navLink(n,page,false)).join('')}</div>
-  <div class="nav nav-dev" id="navDev"><nav class="nav-grp" aria-labelledby="${SHELL_DEV.gid}"><div class="nav-gh" id="${SHELL_DEV.gid}"><span class="lbl">${SHELL_DEV.group}</span></div>${SHELL_DEV.items.map(x=>navLink(x,page,true)).join('')}</nav></div>
+  <div class="rail-scroll" id="railScroll"><div class="nav">${SHELL_NAV.map(n=>n.group?`<nav class="nav-grp" aria-labelledby="${n.gid}"><div class="nav-gh" id="${n.gid}"><span class="lbl">${n.group}</span></div>${n.items.map(x=>navLink(x,page,true)).join('')}</nav>`:navLink(n,page,false)).join('')}</div>
+  <div class="nav nav-dev" id="navDev"><nav class="nav-grp" aria-labelledby="${SHELL_DEV.gid}"><button type="button" class="nav-gh nav-gh-btn" id="${SHELL_DEV.gid}" aria-expanded="true" aria-controls="navDevItems" title="Sklopi ili proširi Dev sekciju"><span class="lbl">${SHELL_DEV.group}</span><i class="ti ti-chevron-down nav-gh-ic" aria-hidden="true"></i></button><div id="navDevItems">${SHELL_DEV.items.map(x=>navLink(x,page,true)).join('')}</div></nav></div></div>
   <div class="foot"><a class="ghost rail-a11y" href="#/pristupacnost" data-nav="a11y" title="Izjava o pristupačnosti"><i class="ti ti-accessible" aria-hidden="true"></i><span class="lbl">Pristupačnost</span></a><button class="ghost" id="collapse" aria-label="Sklopi izbornik"><i class="ti ti-layout-sidebar-left-collapse" style="font-size:20px" aria-hidden="true"></i><span class="lbl">Sklopi</span></button></div>`;
 
   const subj=shellGet('subject')==='osoba'?'osoba':'firma';
@@ -81,6 +83,8 @@ function navLink(n,page,sub){
   // Page-specific menu items: display settings (menuExtra) and demo settings (menuExtraDemo)
   [['menuExtra','menuSlot'],['menuExtraDemo','menuSlotDemo']].forEach(([t,sl])=>{const tpl=shellEl(t),slot=shellEl(sl);if(tpl)slot.replaceWith(tpl.content.cloneNode(true));else slot.remove();});
   shellEl('devNavSw').addEventListener('click',()=>{shellSet('devNav',shellGet('devNav')==='0'?'1':'0');applyDevNav();});
+  // The Dev group heading collapses and expands its items (setting 'devNavOpen', default expanded)
+  shellEl(SHELL_DEV.gid).addEventListener('click',()=>{shellSet('devNavOpen',shellGet('devNavOpen')==='0'?'1':'0');applyDevNav();});
   applyDevNav();
   // Clicking an item that leads to the current address does nothing (e.g. the active Predlošci item while editing a template leads to the list)
   rail.addEventListener('click',e=>{const a=e.target.closest('a');if(a&&(a.classList.contains('soon')||(a.getAttribute('aria-current')==='page'&&a.href===location.href)))e.preventDefault();});
@@ -88,11 +92,17 @@ function navLink(n,page,sub){
 
 // The top bar's real height drives the sticky offsets (--topbar-h): table header, details panel, scroll padding
 new ResizeObserver(()=>document.documentElement.style.setProperty('--topbar-h',shellEl('top').offsetHeight+'px')).observe(shellEl('top'));
-export function applyDevNav(){const on=shellGet('devNav')!=='0',sw=shellEl('devNavSw');shellEl('navDev').hidden=!on;if(sw)sw.setAttribute('aria-checked',String(on));}
+export function applyDevNav(){
+  const on=shellGet('devNav')!=='0',open=shellGet('devNavOpen')!=='0',sw=shellEl('devNavSw');
+  shellEl('navDev').hidden=!on;if(sw)sw.setAttribute('aria-checked',String(on));
+  shellEl('navDevItems').hidden=!open;shellEl(SHELL_DEV.gid).setAttribute('aria-expanded',String(open));
+}
 // A page with several routes (index.html) changes the active item
 export function shellActive(id){
   document.body.dataset.page=id;
   document.querySelectorAll('#rail a[data-nav]').forEach(a=>{const on=a.dataset.nav===id;a.classList.toggle('on',on);if(on)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
+  // The active item stays visible in the scrolling part of the rail
+  const act=document.querySelector('#railScroll a[aria-current="page"]');if(act&&!act.closest('[hidden]'))act.scrollIntoView({block:'nearest'});
 }
 
 /* ---- Rail: narrow below 900 px, Proširi opens it over the content (closes on outside click or Esc) ---- */
@@ -169,10 +179,14 @@ registerModal('resetDlg',{close:closeReset});
 // Screens drop unsaved changes on the 'reset' notification; then the view reloads from the initial state
 shellEl('resetYes').addEventListener('click',()=>{resetDemo();location.reload();});
 
-/* ---- Drafts counter in the rail (live) ---- */
+/* ---- Counters in the rail (live): unsigned orders on Nalozi za potpis, rejected orders on Pregled naloga ---- */
+function setBadge(key,n,words){
+  document.querySelectorAll(`#rail [data-badge="${key}"]`).forEach(b=>{b.hidden=!n;b.innerHTML=n?`<span aria-hidden="true">${n}</span><span class="vh">, ${n} ${plural(n,...words)}</span>`:'';});
+}
 function updateNavBadge(){
-  const n=TX.filter(t=>t.st==='draft'&&isVisible(t.acc)).length;
-  document.querySelectorAll('#rail [data-badge="drafts"]').forEach(b=>{b.hidden=!n;b.innerHTML=n?`<span aria-hidden="true">${n}</span><span class="vh">, ${n} ${plural(n,'nepotpisan nalog','nepotpisana naloga','nepotpisanih naloga')}</span>`:'';});
+  const cnt=st=>TX.filter(t=>t.st===st&&t.amt<0&&isVisible(t.acc)).length;
+  setBadge('drafts',cnt('draft'),['nepotpisan nalog','nepotpisana naloga','nepotpisanih naloga']);
+  setBadge('rejected',cnt('rej'),['odbijen nalog','odbijena naloga','odbijenih naloga']);
 }
 subscribe(ev=>{if(['tx','executed','external','reset'].includes(ev.type))updateNavBadge();});
 // postavke.js changes the subject (setSubject); the counter is computed after that

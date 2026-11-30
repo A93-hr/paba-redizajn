@@ -8,7 +8,7 @@ import {TX,acc,getRequests,isNotifRead,isVisible,markNotifRead,subscribe,visible
 import {$,TODAY,addDays,money,nowTs,plural} from '../core/util.js';
 import {dHR} from '../lib/docs.js';
 import {goToPromet} from '../router.js';
-import {openOrders} from '../screens/pregled-naloga.js';
+import {openSignList} from '../screens/nalozi-potpis.js';
 import {esc} from './common.js';
 const NOTIF_DAYS=7,NOTIF_MAX=30;
 
@@ -32,7 +32,7 @@ function notifications(){
   const drafts=TX.filter(t=>t.st==='draft'&&isVisible(t.acc));
   if(drafts.length){
     const sum=drafts.reduce((s,t)=>s-t.amt,0),last=drafts.map(t=>auditTs(t,['UNOS','UVOZ DATOTEKE','UNOS S UPLATNICE (PDF417)'])).sort().pop();
-    l.push({key:`drafts:${drafts.map(t=>t.id).sort((a,b)=>a-b).join('.')}`,ts:last,icon:'signature',title:`${drafts.length} ${plural(drafts.length,'nalog čeka','naloga čekaju','naloga čeka')} potpis`,text:`Ukupno ${money(sum)}`,go:()=>openOrders('draft')});
+    l.push({key:`drafts:${drafts.map(t=>t.id).sort((a,b)=>a-b).join('.')}`,ts:last,icon:'signature',title:`${drafts.length} ${plural(drafts.length,'nalog čeka','naloga čekaju','naloga čeka')} potpis`,text:`Ukupno ${money(sum)}`,go:()=>openSignList()});
   }
   // Latest daily statement per account (available the next morning at 06:00)
   visible().forEach(a=>{

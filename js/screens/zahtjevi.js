@@ -6,6 +6,7 @@ import {addRequest,getRequestTypes,getRequests,subscribe} from '../core/store.js
 import {$,USER,nowTs,plural} from '../core/util.js';
 import {dHR} from '../lib/docs.js';
 import {curView} from '../router.js';
+import {sideDrawer} from '../ui/ladica.js';
 import {announce,bindResp,checkResp,closeModal,confirmAction,esc,infoHTML,makeChallenge,norm,onModalClose,openModal,openModalId,registerModal,showChallenge} from '../ui/common.js';
 const REQ_MAX=2000,CBX_MIN=11,QUICK_MAX=6;
 // title and info are copied when the type is chosen and stored with the request
@@ -156,9 +157,7 @@ function renderList(){
       <td>${fmtTs(r.ts)}</td><td class="tp-wrap">${esc(sentTitle(r))}</td><td class="c-desc tp-wrap">${esc(start)}${r.msg.length>80?'…':''}</td><td class="mono">${r.ref}</td><td><span class="badge b-ok">${esc(r.status)}</span></td></tr>`;}).join('')}</tbody></table>`;
   renderAside();
 }
-const reqDrawerMq=matchMedia('(max-width:1280px)');
-function reqSyncDrawer(){const on=reqDrawerMq.matches&&$('#reqAside').classList.contains('open');document.documentElement.classList.toggle('drawer-lock',on);$('#reqAsideBack').hidden=!on;}
-reqDrawerMq.addEventListener('change',()=>{if(!reqDrawerMq.matches)$('#reqAside').classList.remove('open');reqSyncDrawer();});
+const drawer=sideDrawer($('#reqAside'),$('#reqAsideBack'));
 // Default right column: summary of sent requests instead of an empty placeholder
 function asideSummary(){
   const l=getRequests(),last=l.slice(0,3);
@@ -171,7 +170,7 @@ function asideSummary(){
 }
 function renderAside(){
   const as=$('#reqAside'),r=rq.sel?getRequests().find(x=>x.id===rq.sel):null;
-  if(!r){rq.sel=null;as.classList.remove('detail','open');as.innerHTML=asideSummary();reqSyncDrawer();return;}
+  if(!r){rq.sel=null;as.classList.remove('detail','open');as.innerHTML=asideSummary();drawer.sync();return;}
   as.classList.add('detail');
   as.innerHTML=`<div class="card panel">
     <h3 class="dhead"><span>${esc(sentTitle(r))}</span><button type="button" class="ghost" id="reqCloseD" aria-label="Zatvori poruku zahtjeva"><i class="ti ti-x" aria-hidden="true"></i></button></h3>
@@ -183,11 +182,11 @@ function renderAside(){
     <div class="pv-head sub">Povijest</div>
     <table class="audit" aria-label="Povijest zahtjeva"><thead><tr><th scope="col">Korisnik</th><th scope="col">Akcija</th><th scope="col">Vrijeme</th></tr></thead><tbody>${(r.audit||[]).map(x=>`<tr><td>${esc(x.u)}</td><td>${x.a}</td><td>${fmtTs(x.ts)}</td></tr>`).join('')}</tbody></table>
   </div>`;
-  reqSyncDrawer();
+  drawer.sync();
 }
 function openReq(id,focusPanel){
   rq.sel=id;renderList();
-  if(reqDrawerMq.matches){$('#reqAside').classList.add('open');reqSyncDrawer();if(focusPanel)$('#reqCloseD').focus();}
+  if(drawer.active){$('#reqAside').classList.add('open');drawer.sync();if(focusPanel)$('#reqCloseD').focus();}
 }
 function closeReqAside(){const id=rq.sel;rq.sel=null;$('#reqAside').classList.remove('open');renderList();const r=document.querySelector(`[data-req="${id}"]`);if(r)r.focus({preventScroll:true});}
 $('#reqList').addEventListener('click',e=>{const r=e.target.closest('[data-req]');if(r)openReq(+r.dataset.req,true);});

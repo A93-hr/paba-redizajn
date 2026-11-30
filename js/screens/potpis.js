@@ -9,7 +9,7 @@ import {curView,goToPromet,openNewPayment} from '../router.js';
 import {openPay,vopBadge,vopFor} from './brzo-placanje.js';
 import {renderDetail,select} from './detalji.js';
 import {payAfterSign,payFocusStart} from './novo-placanje.js';
-import {openOrders} from './pregled-naloga.js';
+import {openSignList} from './nalozi-potpis.js';
 import {renderAccounts,revealAcc} from './promet-racuni.js';
 import {updateRangeLbl} from './promet-razdoblje.js';
 import {cmpDesc,focusTx,renderAsideDefault,renderList} from './promet.js';
@@ -161,7 +161,7 @@ $('#dPdf').onclick=()=>{if(doneTxs)makeConfirmations(doneTxs.map(t=>t.id),true);
 export function closeNew(){$('#newMenu').classList.remove('open');$('#newBtn').setAttribute('aria-expanded','false');}
 $('#newBtn').onclick=()=>{const m=$('#newMenu'),o=!m.classList.contains('open');m.classList.toggle('open',o);$('#newBtn').setAttribute('aria-expanded',o);if(o)m.querySelector('button').focus();};
 $('#newMenu').addEventListener('click',e=>{const b=e.target.closest('[data-new]');if(!b)return;closeNew();const k=b.dataset.new;k==='quick'?openPay():k==='adv'?openNewPayment():openImport();});
-$('#bannerBtn').onclick=()=>openOrders('draft');
+$('#bannerBtn').onclick=()=>openSignList();
 $('#bannerSign').onclick=signAll;
 // Closing the signing modal: after the result screen focus goes to the order in promet or to Novo plaćanje
 onModalClose('payDlg',()=>{sign=null;if(doneTxs){const t=doneTxs[0];doneTxs=null;if(doneSrc==='adv'){doneSrc=null;payFocusStart();return true;}if(curView==='promet'){focusTx(t.id);return true;}}});

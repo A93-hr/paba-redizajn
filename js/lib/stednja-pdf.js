@@ -2,9 +2,7 @@
    contract draft, depositor information sheet and an excerpt of general terms and rates. savDocs(d) returns the three
    documents with build() → jsPDF doc; d holds the contract data (from the form or a stored saving). */
 import {dHR,newDoc,pdfFooter,pdfHeader,pdfKV,pdfSec,W} from './docs.js';
-import {nf} from '../core/util.js';
-const money=(n,c)=>`${nf.format(n)} ${c}`;
-const pct=n=>`${String(n.toFixed(2)).replace('.',',')} %`;
+import {ccyAmt,pctTxt} from '../core/util.js';
 function demo(doc){
   doc.setFont(doc.FONT,'bold');doc.setFontSize(9);doc.setTextColor(181,18,27);
   doc.text(W(doc,'DEMO – nije pravni dokument'),15,30);
@@ -33,10 +31,10 @@ const contract=d=>async()=>{
   let y=pdfSec(doc,'Ugovaratelji',null,58);
   y=pairs(doc,y,[['Banka','PARTNER BANKA D.D. ZAGREB'],['Deponent',d.ownerName],['Adresa banke','Vončinina 2, 10000 Zagreb'],['Adresa deponenta',d.ownerAddr]]);
   y=pdfSec(doc,'Depozit',null,y+6);
-  const rows=[['Proizvod',d.productName],['Vrsta',d.kindLabel],['Tip štednje',d.type],['Iznos',money(d.amount,d.ccy)],['Ročnost',`${d.term} mj.`],['Datum otvaranja',dHR(d.open)],
-    ['Datum dospijeća',dHR(d.maturity)],['Kamatna stopa',`${pct(d.rate)} godišnje, ${d.rateType}`],['EKS',pct(d.eks)],['Kamata do dospijeća',`${money(d.interest,d.ccy)} (informativno, prije poreza)`],
+  const rows=[['Proizvod',d.productName],['Vrsta',d.kindLabel],['Tip štednje',d.type],['Iznos',ccyAmt(d.amount,d.ccy)],['Ročnost',`${d.term} mj.`],['Datum otvaranja',dHR(d.open)],
+    ['Datum dospijeća',dHR(d.maturity)],['Kamatna stopa',`${pctTxt(d.rate)} godišnje, ${d.rateType}`],['EKS',pctTxt(d.eks)],['Kamata do dospijeća',`${ccyAmt(d.interest,d.ccy)} (informativno, prije poreza)`],
     ['Na dospijeću',d.onMaturityLabel],['Račun terećenja',d.debitIban],['Račun za prijenos',d.payoutIban]];
-  if(d.kind==='renta')rows.push(['Isplata kamate',`${d.rentFreq}, ${money(d.rentPay,d.ccy)} po isplati`]);
+  if(d.kind==='renta')rows.push(['Isplata kamate',`${d.rentFreq}, ${ccyAmt(d.rentPay,d.ccy)} po isplati`]);
   y=pairs(doc,y,rows);
   y=pdfSec(doc,'Odredbe (izvadak)',null,y+6);
   y=para(doc,y,'1. Banka prima depozit na rok i uz kamatnu stopu navedene u ovom ugovoru. Kamata se obračunava od dana uplate do dana dospijeća po proporcionalnoj metodi.');
@@ -49,7 +47,7 @@ const infoSheet=d=>async()=>{
   start(doc,'Informacijski obrazac za deponente',d);
   let y=pdfSec(doc,'Osnovne informacije o zaštiti depozita',null,58);
   y=pairs(doc,y,[['Depoziti u banci','Partner banka d.d. zaštićeni su sustavom osiguranja depozita'],['Ograničenje zaštite','100.000,00 EUR po deponentu u istoj kreditnoj instituciji'],
-    ['Rok isplate','7 radnih dana od nastupa osiguranog slučaja'],['Valuta isplate','EUR'],['Deponent',d.ownerName],['Depozit',`${d.productName}, ${money(d.amount,d.ccy)}`]]);
+    ['Rok isplate','7 radnih dana od nastupa osiguranog slučaja'],['Valuta isplate','EUR'],['Deponent',d.ownerName],['Depozit',`${d.productName}, ${ccyAmt(d.amount,d.ccy)}`]]);
   y=pdfSec(doc,'Dodatne informacije (mock tekst)',null,y+6);
   y=para(doc,y,'Ako je depozit nedostupan jer kreditna institucija nije u mogućnosti ispuniti svoje financijske obveze, deponentima isplatu vrši sustav osiguranja depozita. Isplata obuhvaća najviše 100.000,00 EUR po kreditnoj instituciji.');
   y=para(doc,y,'Svi depoziti u istoj kreditnoj instituciji zbrajaju se kako bi se utvrdila razina pokrića. Ovaj je obrazac pokazni primjer i ne zamjenjuje službeni obrazac.');
@@ -62,7 +60,7 @@ const terms=d=>async()=>{
   y=para(doc,y,'Opći uvjeti uređuju prava i obveze banke i deponenta kod oročenih depozita i rente. Kamatne stope objavljuju se u Odluci o kamatnim stopama i primjenjuju se na dan sklapanja ugovora.');
   y=para(doc,y,'Kod automatskog produljenja depozit se na dan dospijeća oročava na isti rok uz kamatnu stopu važeću na taj dan. Kod isplate na račun glavnica i kamata prenose se na račun za prijenos.');
   y=pdfSec(doc,'Kamatne stope za odabrani proizvod',null,y+6);
-  y=pairs(doc,y,(d.rateTable||[]).map(([t,r])=>[`${t} mj.`,`${pct(r)} godišnje`]));
+  y=pairs(doc,y,(d.rateTable||[]).map(([t,r])=>[`${t} mj.`,`${pctTxt(r)} godišnje`]));
   pdfFooter(doc);return doc;
 };
 export function savDocs(d){

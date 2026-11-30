@@ -15,7 +15,7 @@ export const partija=a=>ibanRaw(a).slice(11);
 
 export const STORE_KEY='paba-demo',STORE_VERSION=8;
 // UI settings survive "Vrati demo podatke"
-export const UI_SETTINGS=['theme','density','aside','railCollapsed','cols','detailSecs','subject','mockAccounts','mockAccountsOsoba','stmtAcc','stmtYm','devNav'];
+export const UI_SETTINGS=['theme','density','aside','railCollapsed','cols','detailSecs','subject','mockAccounts','mockAccountsOsoba','stmtAcc','stmtYm','devNav','devNavOpen','themeDraft'];
 // Old separate localStorage keys; migrated into the store once
 export const LEGACY_STR=['subject','mockAccounts','mockAccountsOsoba','theme','density','aside','railCollapsed','stmtAcc','stmtYm'];
 export const LEGACY_JSON=['cols','detailSecs'];
@@ -123,7 +123,6 @@ export function removeTx(id){const i=TX.findIndex(t=>t.id===id);if(i<0)return;co
 export function addAudit(id,entry,opts){const t=getTx(id);if(!t)return null;return updateTx(id,{audit:(t.audit||[]).concat(entry)},opts);}
 
 /* ---- Postavke ---- */
-export const getSettings=()=>S.settings;
 export const getSetting=(k,def)=>S.settings[k]!==undefined?S.settings[k]:def;
 export function setSetting(k,v){if(S.settings[k]===v)return;S.settings[k]=v;changed({type:'settings',key:k},{silent:true});}
 
