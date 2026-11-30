@@ -2,7 +2,7 @@
 import {OPEN_ST,ST} from '../core/seed.js';
 import {TX,acc,accN,getSetting,getTx,isVisible,setSetting,state,visible} from '../core/store.js';
 import {$,TODAY,addDays,eur,fromIso,lastDay,money,nf,plural,r2,shortDate,toIso} from '../core/util.js';
-import {booked,makeConfirmations,makeCsv,makeXlsx,stmtAccounts,stmtCamt,stmtPdf} from '../lib/docs.js';
+import {booked,dHR,makeConfirmations,makeCsv,makeXlsx,stmtAccounts,stmtCamt,stmtPdf,txNo} from '../lib/docs.js';
 import {openConfirmationHTML} from '../lib/docs-html.js';
 import {curView,goToPromet,openNewPayment} from '../router.js';
 import {openPay,vopBadge} from './brzo-placanje.js';
@@ -14,17 +14,12 @@ import {accAction,closeAccMenus,closePick,closeRename,curIdx,openAccMenu,openPic
 import {cancelRange,closeRange,rangeLabel,updateRangeLbl} from './promet-razdoblje.js';
 import {announce,closeModal,copyWithFeedback,openModal,openModalId,scrollBehavior,setSeg,toast} from '../ui/common.js';
 import {closeRail} from '../ui/shell.js';
-export const COLS=[{id:'time',l:'Vrijeme',w:84,min:0,opt:true},{id:'desc',l:'Opis'},{id:'cp',l:'Protustrana',w:230,min:860,opt:true},{id:'ref',l:'Poziv na broj',w:150,min:1150,opt:true},{id:'kind',l:'Vrsta',w:116,min:1000,opt:true},{id:'amt',l:'Iznos',w:140},{id:'bal',l:'Stanje nakon',w:140,min:940,opt:true},{id:'act',l:'Akcije',w:80}];
+// Reference first; type (Vrsta) and balance after (Stanje nakon) are not table columns (they stay in the details panel)
+export const COLS=[{id:'no',l:'Referencija',w:92},{id:'time',l:'Datum',w:96,min:0,opt:true},{id:'desc',l:'Opis'},{id:'cp',l:'Protustrana',w:230,min:860,opt:true},{id:'ref',l:'Poziv na broj',w:150,min:1150,opt:true},{id:'amt',l:'Iznos',w:140},{id:'act',l:'Akcije',w:80}];
 export const colPref=Object.assign({},getSetting('cols',{}));
 export const userOn=c=>colPref[c.id]!==false;
 export function shownCols(){const w=$('#list').clientWidth||1200;return COLS.filter(c=>!c.opt||(userOn(c)&&w>=c.min));}
 export let colKey='';
-export function dayLabel(d){
-  if(d===TODAY)return 'Danas';
-  if(d===addDays(TODAY,-1))return 'Jučer';
-  const s=new Intl.DateTimeFormat('hr-HR',{weekday:'long',day:'numeric',month:'long',year:d.slice(0,4)===TODAY.slice(0,4)?undefined:'numeric'}).format(fromIso(d));
-  return (d>TODAY?'U najavi · ':'')+s[0].toUpperCase()+s.slice(1);
-}
 export function periodRange(){
   const T=fromIso(TODAY);
   if(state.period==='7')return[addDays(TODAY,-6),TODAY];
@@ -55,20 +50,21 @@ export function filtered(){
 export const cmpDesc=(a,b)=>(b.d+b.tm).localeCompare(a.d+a.tm)||b.id-a.id;
 export function thHTML(c){
   if(c.id==='amt'){const ic=state.sort==='desc'?'arrow-down':state.sort==='asc'?'arrow-up':'arrows-sort';return `<th scope="col" class="num" aria-sort="${state.sort==='desc'?'descending':state.sort==='asc'?'ascending':'none'}"><button class="thsort" data-sort="amt" title="Sortiraj po iznosu">Iznos<i class="ti ti-${ic}" aria-hidden="true"></i></button></th>`;}
-  if(c.id==='time')return `<th scope="col" aria-sort="${state.sort?'none':'descending'}"><button class="thsort" data-sort="time" title="Sortiraj po vremenu">Vrijeme${state.sort?'':'<i class="ti ti-arrow-down" aria-hidden="true"></i>'}</button></th>`;
+  if(c.id==='time')return `<th scope="col" aria-sort="${state.sort?'none':'descending'}"><button class="thsort" data-sort="time" title="Sortiraj po datumu">Datum${state.sort?'':'<i class="ti ti-arrow-down" aria-hidden="true"></i>'}</button></th>`;
   if(c.id==='act')return '<th scope="col"><span class="sr">Akcije</span></th>';
-  return `<th scope="col" class="${c.id==='bal'?'num':''}">${c.l}</th>`;
+  return `<th scope="col">${c.l}</th>`;
 }
 export function cellHTML(id,t,x){
   switch(id){
-    case 'time':return `<td class="mono muted">${x.flat?shortDate(t.d)+' ':''}${t.tm}${t.vd?`<div class="sub vd" title="Datum valute">valuta ${shortDate(t.vd)}</div>`:''}</td>`;
-    case 'desc':{const sub=[t.sub,!x.has.cp?t.cp:'',x.flat&&!x.has.time?shortDate(t.d):'',x.showAcc?acc(t.acc).name:''].filter(Boolean).join(' · ');
-      return `<td><div class="dwrap"><span class="ico"><i class="ti ti-${t.ic}" aria-hidden="true"></i></span><div class="dtxt"><div class="dtop"><span class="ttl">${t.t}</span>${t.st!=='ok'?`<span class="badge ${ST[t.st][1]}">${ST[t.st][0]}</span>`:''}</div>${sub?`<div class="sub">${sub}</div>`:''}</div></div></td>`;}
+    case 'no':return `<td class="mono c-no">${txNo(t)}</td>`;
+    case 'time':return `<td class="mono c-time"${t.vd?` title="Datum valute ${shortDate(t.vd)}"`:''}><div>${dHR(t.d)}.</div><div class="sub">${t.tm}</div></td>`;
+    case 'desc':{const sub=[t.sub,!x.has.cp?t.cp:'',!x.has.time?`${dHR(t.d)}. ${t.tm}`:'',x.showAcc?acc(t.acc).name:''].filter(Boolean).join(' · ');
+      // Icon shows only the direction: inflow (arrow down) or outflow (arrow up)
+      const inflow=t.amt>0,inst=t.kind==='SEPA Inst'||t.exec==='Instant';
+      return `<td><div class="dwrap"><span class="ico ${inflow?'in':'out'}" role="img" aria-label="${inflow?'Uplata':'Isplata'}"><i class="ti ti-arrow-${inflow?'down':'up'}" aria-hidden="true"></i></span><div class="dtxt"><div class="dtop"><span class="ttl">${t.t}</span>${inst?'<span class="badge b-inst"><i class="ti ti-bolt" aria-hidden="true"></i>Instant</span>':''}${t.st!=='ok'?`<span class="badge ${ST[t.st][1]}">${ST[t.st][0]}</span>`:''}</div>${sub?`<div class="sub">${sub}</div>`:''}</div></div></td>`;}
     case 'cp':return `<td title="${t.iban||''}"><div class="ttl" style="font-weight:400">${t.cp}</div>${t.iban?`<div class="sub mono">${t.iban}</div>`:''}</td>`;
     case 'ref':return `<td class="mono">${t.ref||'<span class="muted">—</span>'}</td>`;
-    case 'kind':return `<td><span class="badge b-neu">${t.kind}</span></td>`;
     case 'amt':return `<td class="num"><div class="amt ${t.st==='rej'?'rej':t.st==='draft'||t.st==='sched'?'soft':t.amt>0?'in':''}">${eur(t.amt)}</div>${t.orig?`<div class="sub">${t.orig}</div>`:''}</td>`;
-    case 'bal':return `<td class="num muted">${t.balAfter!=null?money(t.balAfter):'—'}</td>`;
     case 'act':return `<td class="c-act">${t.st==='draft'?`<button class="ghost ia" data-sign="${t.id}" aria-label="Potpiši nalog" title="Potpiši nalog"><i class="ti ti-signature" aria-hidden="true"></i></button>`:''}${canReuse(t)?`<button class="ghost ia" data-reuse="${t.id}" aria-label="Novi iz postojećeg" title="Novi iz postojećeg"><i class="ti ti-copy" aria-hidden="true"></i></button>`:''}<button class="ghost ia" data-pdf="${t.id}" aria-label="Potvrda o plaćanju (PDF)" title="Potvrda (PDF)"><i class="ti ti-file-type-pdf" aria-hidden="true"></i></button></td>`;
   }
   return '<td></td>';
@@ -94,19 +90,12 @@ export function renderList(){
     updatePickUI();return;
   }
   const has={};cols.forEach(c=>has[c.id]=true);
-  const x={flat:!!state.sort,has,showAcc:state.acc==='all'&&accN()>1},span=cols.length+1;
+  const x={has,showAcc:state.acc==='all'&&accN()>1};
   const rowHTML=t=>`<tr class="trow ${state.sel===t.id?'selected':''}" tabindex="0" data-id="${t.id}"><td class="c-sel"><input type="checkbox" class="cb" data-pick="${t.id}" ${state.picked.has(t.id)?'checked':''} aria-label="Odaberi: ${t.t}"></td>${cols.map(c=>cellHTML(c.id,t,x)).join('')}</tr>`;
   let body='';
+  // One flat list, newest first (no day separators); amount sorting when chosen
   if(state.sort)body=[...rows].sort((a,b)=>state.sort==='desc'?Math.abs(b.amt)-Math.abs(a.amt):Math.abs(a.amt)-Math.abs(b.amt)).map(rowHTML).join('');
-  else{
-    const groups={};rows.forEach(t=>(groups[t.d]=groups[t.d]||[]).push(t));
-    body=Object.keys(groups).sort().reverse().map(d=>{
-      const g=groups[d].sort(cmpDesc);
-      const net=g.filter(t=>t.st==='ok'||t.st==='pend').reduce((s,t)=>s+t.amt,0);
-      const last=state.acc!=='all'?g.find(t=>t.balAfter!=null):null;
-      return `<tr class="grp"><th colspan="${span}" scope="rowgroup"><div class="grpin"><span>${dayLabel(d)}</span><span>${d>TODAY?'':'neto '+eur(net)}${last?` · stanje na kraju dana <b>${money(last.balAfter)}</b>`:''}</span></div></th></tr>`+g.map(rowHTML).join('');
-    }).join('');
-  }
+  else body=[...rows].sort(cmpDesc).map(rowHTML).join('');
   $('#list').innerHTML=`<table class="tbl" aria-label="Promet"><colgroup><col style="width:40px">${cols.map(c=>`<col${c.w?` style="width:${c.w}px"`:''}>`).join('')}</colgroup><thead><tr><th scope="col" class="c-sel"><input type="checkbox" id="pickAll" aria-label="Odaberi sve prikazane"></th>${cols.map(thHTML).join('')}</tr></thead><tbody>${body}</tbody></table>`;
   updatePickUI();
 }

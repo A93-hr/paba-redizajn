@@ -67,8 +67,10 @@ Klikabilni prototip internetskog bankarstva za poslovne i fizičke osobe (Firma 
 - Desni panel nema vlastiti scroll; skrola se sa stranicom. Detalji transakcije su sticky.
 
 ### Promet
-- Tablica: Vrijeme, Opis, Protustrana (naziv + IBAN), Poziv na broj, Vrsta, Iznos, Stanje nakon, Akcije. Gumb Stupci; stupci se sami skrivaju na užim ekranima.
-- Najnovije stavke uvijek na vrhu.
+- Tablica: Referencija (prvi stupac, broj naloga), Datum (datum i ispod vrijeme), Opis, Protustrana (naziv + IBAN), Poziv na broj, Iznos, Akcije. Vrsta i Stanje nakon nisu stupci (ostaju u detaljima). Gumb Stupci; stupci se sami skrivaju na užim ekranima.
+- Jedan popis bez razdjelnika po danima (nema redaka Danas, Jučer, petak…), najnovije stavke uvijek na vrhu; sortiranje po iznosu ostaje.
+- Opis do dva reda, sadržaj ćelija okomito centriran. Ikona pokazuje samo smjer: uplata strelica dolje (.ico.in), isplata strelica gore (.ico.out). Instant nalozi (SEPA Inst ili izvršenje Instant) imaju oznaku "Instant" s munjom (.b-inst).
+- Između redaka nema crta; red na hover, označen ili odabran dobiva crtu gore i dolje.
 - Razdoblje: 7 dana / Ovaj mjesec / Prošli mjesec / Razdoblje (mjeseci, kvartali, dani, pametni unos). Odabir se primjenjuje odmah; × poništava razdoblje.
 - Filter "Neizvršeni" = U obradi + U najavi. Nepotpisani nalozi ne utječu na stanje i nisu u prometu (ni u filteru); prikazuju se na ekranu Pregled naloga. Banner "Pregledaj", "Svi nepotpisani nalozi" u panelu Čeka potpis i "Čeka potpis" na Novom plaćanju vode na Pregled naloga → Nepotpisani; goToPromet za nepotpisane naloge otvara Pregled naloga s istaknutim nalozima (openOrders).
 
