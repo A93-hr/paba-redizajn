@@ -2,7 +2,7 @@
    Orders entered by the user (isOrder), all statuses. The account and period pickers are the same components as in promet (the router
    moves them onto this screen; the filter is shared with promet), and a row click opens the same order details panel (#aside, select).
    Drafts and scheduled orders are always shown regardless of the period; for the rest the period applies to the entry date. */
-import {ST,VIA_LABEL,entryOf,isOrder,viaOf} from '../core/seed.js';
+import {ST,ST_CODE,VIA_LABEL,entryOf,isOrder,viaOf} from '../core/seed.js';
 import {TX,acc,getImports,getTx,removeTx,state,subscribe,updateOrderStatus,visible} from '../core/store.js';
 import {$,TODAY,USER,money,nf,nowTs,r2} from '../core/util.js';
 import {dHR,makeConfirmations,makeXlsx,stmtAccounts,txNo} from '../lib/docs.js';
@@ -96,7 +96,7 @@ function render(){
     <thead><tr><th scope="col" class="c-sel"><input type="checkbox" class="cb-all" id="ordAll" aria-label="Označi sve naloge u prikazu" ${allPicked?'checked':''}></th>${sortTh('entry','Unos')}${sortTh('exec','Izvršenje','c-exec')}<th scope="col">Primatelj</th><th scope="col" class="c-desc">Opis</th>${showAcc?'<th scope="col" class="c-acc">Račun</th>':''}${sortTh('amt','Iznos','r')}<th scope="col">Status</th><th scope="col" class="c-mode">Način unosa</th><th scope="col" class="c-act"><span class="vh">Akcije</span></th></tr></thead>
     <tbody>${page.map(t=>{
       const a=acc(t.acc),pk=ov.picked.has(t.id),ex=execDate(t),en=entryTs(t),warn=VOP_WARN.includes(t.vop);
-      return `<tr class="st-row${pk?' picked':''}${state.sel===t.id?' selected':''}${ov.flash.includes(t.id)?' flash':''}" data-id="${t.id}" tabindex="0" aria-label="${esc(t.cp)}, ${amtTxt(t)}, ${ST[t.st][0]}">
+      return `<tr class="st-row${pk?' picked':''}${state.sel===t.id?' selected':''}${ov.flash.includes(t.id)?' flash':''}" data-id="${t.id}" tabindex="0" aria-label="${esc(t.cp)}, ${amtTxt(t)}, ${ST[t.st][0]} (status ${ST_CODE[t.st]})">
         <td class="c-sel"><input type="checkbox" class="st-cb" data-pick="${t.id}" aria-label="Označi nalog: ${esc(t.cp)}" ${pk?'checked':''}></td>
         <td>${dHR(en.slice(0,10))}.<div class="sub">${en.slice(11,16)}</div></td>
         <td class="c-exec">${ex?`${dHR(ex)}.`:'<span class="muted">—</span>'}</td>
@@ -104,7 +104,7 @@ function render(){
         <td class="c-desc tp-wrap">${esc(t.t)}</td>
         ${showAcc?`<td class="c-acc">${a?esc(a.name):''}</td>`:''}
         <td class="r"><b>${amtTxt(t)}</b>${t.orig?`<div class="sub">≈ ${money(t.amt)}</div>`:''}</td>
-        <td class="c-st"><span class="badge ${ST[t.st][1]}">${ST[t.st][0]}</span>${warn?`<span class="ord-warn" role="img" aria-label="Provjera primatelja: ${t.vop}" title="Provjera primatelja: ${t.vop}"><i class="ti ti-alert-triangle" aria-hidden="true"></i></span>`:''}</td>
+        <td class="c-st"><span class="badge ${ST[t.st][1]}" title="Status ${ST_CODE[t.st]}">${ST[t.st][0]}</span>${warn?`<span class="ord-warn" role="img" aria-label="Provjera primatelja: ${t.vop}" title="Provjera primatelja: ${t.vop}"><i class="ti ti-alert-triangle" aria-hidden="true"></i></span>`:''}</td>
         <td class="c-mode">${entryMode(t)}</td>
         <td class="c-act"><span class="ord-acts">${actions(t)}</span></td>
       </tr>`;}).join('')}</tbody></table>

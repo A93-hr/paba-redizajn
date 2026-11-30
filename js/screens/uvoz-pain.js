@@ -12,7 +12,7 @@ import {curView,goToPromet} from '../router.js';
 import {vopBadge,vopFor} from './brzo-placanje.js';
 import {dash} from './detalji.js';
 import {scheduleExec} from './potpis.js';
-import {announce,bindResp,checkResp,closeModal,esc,makeChallenge,openModal,setSeg,showChallenge} from '../ui/common.js';
+import {announce,bindResp,checkResp,esc,makeChallenge,setSeg,showChallenge} from '../ui/common.js';
 export let imp=null; // {file,res,sel:Set,noCover:Set,grpNoCover:Set,ch,done}
 export const impTxs=()=>imp.res.groups.flatMap(g=>g.txs);
 export const impGroupOk=g=>!imp.res.msgErr.length&&!g.err.length&&!imp.grpNoCover.has(g.i);
@@ -140,7 +140,7 @@ impDrop.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preven
 ['dragleave','drop'].forEach(ev=>impDrop.addEventListener(ev,()=>impDrop.classList.remove('over')));
 impDrop.addEventListener('drop',e=>{e.preventDefault();impLoadFile(e.dataTransfer.files[0]);});
 $('#impFile').addEventListener('change',e=>impLoadFile(e.target.files[0]));
-$('#impSample').onclick=()=>openSettings(true);
+$('#impSample').onclick=()=>openSettings();
 $('#impCancel2').onclick=()=>{impDiscardOpen();impReset();renderImpFiles();$('#impDrop').focus();};
 $('#impSave').onclick=()=>{if(!impSelected().length){$('#impErr2').textContent='Označite barem jedan ispravan nalog.';return;}impCommit(false);};
 $('#impSign').onclick=()=>{
@@ -271,14 +271,16 @@ export function drawGenInfo(msg){
   const s=String(painSeq()+1).padStart(4,'0'),ymd=TODAY.replace(/-/g,'');
   $('#gInfo').innerHTML=msg||`Datoteka: <b>UN.${ymd}.${s}.xml</b> · MsgId UN${ymd}${s}<br>Nakon preuzimanja uvezite je preko <b>Novo plaćanje → Uvoz datoteke naloga</b>, ili odmah kliknite „Otvori u uvozu”.`;
 }
-export function openSettings(fromImport){
-  $('#menu').classList.remove('open');
+// Dev → Generator pain.001 is a route (#/dev/pain001); openSettings navigates there (from Nalozi iz datoteke and Ctrl K)
+export const PAIN_GEN_HASH='#/dev/pain001';
+export function openSettings(){if(location.hash!==PAIN_GEN_HASH)location.hash=PAIN_GEN_HASH;else showPainGen();}
+// Route #/dev/pain001 (called by router.js)
+export function showPainGen(){
   $('#gAcc').innerHTML=payAccounts().map(a=>`<option value="${a.id}">${a.name} · ${a.iban} · raspoloživo ${money(a.avail)}</option>`).join('');
   if(payAccounts().some(a=>a.id===state.acc))$('#gAcc').value=state.acc;
   $('#gDate').min=addDays(TODAY,1);if(!$('#gDate').value)$('#gDate').value=addDays(TODAY,5);
   $('#gOpen').hidden=false;
   drawGenInfo();
-  openModal('setDlg',fromImport?'#gAcc':'#setClose');
 }
 export function genBuild(){
   const o=genOpts(),e=genCheck(o);
@@ -291,6 +293,4 @@ $('#gWhen').addEventListener('change',()=>{$('#gDateWrap').hidden=$('#gWhen').va
 $('#gErr').addEventListener('change',()=>{$('#gErrLvl').hidden=!$('#gErr').checked;});
 $('#gErrLvl').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(b)setSeg('#gErrLvl',b.dataset.v);});
 $('#gGo').onclick=()=>{const g=genBuild();if(!g)return;dl(new Blob([g.xml],{type:'application/xml;charset=utf-8'}),g.file);drawGenInfo(`Preuzeto: <b>${g.file}</b> (${g.count} ${plural(g.count,'nalog','naloga','naloga')}).<br>Uvezite je preko <b>Novo plaćanje → Uvoz datoteke naloga</b>.`);};
-$('#gOpen').onclick=()=>{const g=genBuild();if(!g)return;closeModal('setDlg');impLoadText(g.xml,g.file);};
-$('#setClose').onclick=()=>closeModal('setDlg');
-$('#openSettings').onclick=()=>openSettings(false);
+$('#gOpen').onclick=()=>{const g=genBuild();if(!g)return;impLoadText(g.xml,g.file);};

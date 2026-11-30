@@ -7,8 +7,8 @@ import {esc} from '../ui/common.js';
 export const A11Y_HASH='#/dev/a11y';
 const AXE={src:'https://cdnjs.cloudflare.com/ajax/libs/axe-core/4.10.2/axe.min.js',version:'4.10.2'};
 const TAGS=['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa'];
-export const A11Y_ROUTES=[['#/','Računi i promet'],['#/izvodi','Izvodi'],['#/novo-placanje','Novo plaćanje'],['#/pregled-naloga','Pregled naloga'],['#/nalozi-iz-datoteke','Nalozi iz datoteke'],
-  ['#/predlosci','Predlošci'],['#/predlosci/novi','Novi predložak'],['#/zahtjevi','Zahtjevi'],['#/mjenjacnica','Mjenjačnica'],['#/administracija-zahtjeva','Administracija zahtjeva'],
+export const A11Y_ROUTES=[['#/','Računi'],['#/prometi','Prometi'],['#/izvodi','Izvodi'],['#/novo-placanje','Novo plaćanje'],['#/pregled-naloga','Pregled naloga'],['#/nalozi-iz-datoteke','Nalozi iz datoteke'],
+  ['#/predlosci','Predlošci'],['#/predlosci/novi','Novi predložak'],['#/zahtjevi','Zahtjevi'],['#/mjenjacnica','Mjenjačnica'],['#/stednja','Štednja'],['#/stednja/nova','Nova štednja'],['#/dev/zahtjevi','Administracija zahtjeva'],['#/dev/pain001','Generator pain.001'],['#/dev/hub3','Generator HUB-3'],
   ['#/pristupacnost','Izjava o pristupačnosti'],['#/dev/docs','Dokumentacija'],['#/dev/stil','Stilski vodič'],[A11Y_HASH,'Ova stranica (Pristupačnost)']];
 const IMPACTS=[['critical','Kritično'],['serious','Ozbiljno'],['moderate','Umjereno'],['minor','Manje']];
 const ax={running:false,results:null,ts:null};

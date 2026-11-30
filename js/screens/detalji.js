@@ -1,6 +1,6 @@
 /* ---------- Detalji transakcije ---------- */
 import {KNOWN} from '../core/nalog.js';
-import {PURPOSE,ST,ST_CODE,entryOf} from '../core/seed.js';
+import {PURPOSE,ST,ST_CODE,channelLabel,entryOf} from '../core/seed.js';
 import {TX,acc,getSetting,setSetting,state} from '../core/store.js';
 import {fmtCcy} from '../core/tecaj.js';
 import {$,eur,fromIso,money,plural,r2} from '../core/util.js';
@@ -10,7 +10,7 @@ import {renderAsideDefault,renderList} from './promet.js';
 import {esc} from '../ui/common.js';
 export const VOP_INFO={'Potpuno podudaranje':['ok','circle-check','Naziv primatelja odgovara vlasniku IBAN-a.'],'Djelomično podudaranje':['warn','alert-circle','Naziv primatelja djelomično odgovara vlasniku IBAN-a.'],'Ne podudara se':['bad','alert-triangle','Naziv primatelja ne odgovara vlasniku IBAN-a. Plaćanje može završiti na pogrešnom računu.'],'Provjera nije dostupna':['warn','help-circle','Banka primatelja nije mogla provjeriti naziv. Provjerite podatke primatelja.']};
 export const DSEC_KEYS=['payer','payee','amount','vop','exec','audit'];
-export const NO_REUSE=['Naknada','Kamata','Konverzija','Interni','Kartica'];
+export const NO_REUSE=['Naknada','Kamata','Konverzija','Interni','Kartica','Oročenje'];
 export const canReuse=t=>t.amt<0&&!!t.iban&&!NO_REUSE.includes(t.kind)&&!/vlastiti/.test(t.cp);
 export let openSecs=new Set();
 openSecs=new Set(getSetting('detailSecs',[]));
@@ -41,7 +41,7 @@ export function detailSections(t){
   secs.push({k:'exec',title:'Izvršenje i dodatni podaci',hint:`${ST[t.st][0]} (${ST_CODE[t.st]})`,body:kvSec([
     ['Status naloga',`${ST[t.st][0]} (${ST_CODE[t.st]})`],['Broj naloga (IB)',txNo(t)],['Datum unosa',un?fmtTs(un.ts):null],
     ['Datum valute',t.st==='draft'?null:dHR(t.vd||t.d)+'.'],['Datum knjiženja',t.st==='ok'?`${dHR(t.d)}. ${t.tm}`:null],
-    ['Način izvršenja',t.exec],['Troškovna opcija',t.costOpt],['Šifra namjene',purposeTxt(t.purpose)],['Kategorija namjene',purposeTxt(t.purposeCat)]
+    ['Način izvršenja',t.exec],['Kanal',channelLabel(t)||null],['Troškovna opcija',t.costOpt],['Šifra namjene',purposeTxt(t.purpose)],['Kategorija namjene',purposeTxt(t.purposeCat)]
   ].concat((t.extra||[]).map(x=>[esc(x.type),esc(x.value)]),[['Oznaka posla',null]],t.st==='rej'?[['Razlog odbijanja',t.why]]:[]))});
   const au=t.audit||[];
   secs.push({k:'audit',title:'Povijest naloga',hint:au.length?`${au.length} ${plural(au.length,'akcija','akcije','akcija')}`:'',body:au.length

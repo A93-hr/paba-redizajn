@@ -65,7 +65,7 @@ function summaryHTML(t){
   return `<div class="card panel">
     <h3 class="dhead"><span>${esc(t.name)}</span><button type="button" class="ghost" id="tpClose" aria-label="Zatvori sažetak predloška"><i class="ti ti-x" aria-hidden="true"></i></button></h3>
     ${group('Platitelj',[['Račun',a?`${esc(a.name)}<br><span class="sub">${a.iban}</span>`:''],['Model i poziv na broj zaduženja',refTxt(f.dmodel,f.dref)]])}
-    ${group('Primatelj',[['Naziv',esc(f.name)],['IBAN/račun',esc(f.iban)],['Adresa',esc(f.addr)],['Grad',esc(f.city)],['Država',f.ctry?esc(`${ctryName(f.ctry)} (${f.ctry})`):''],['SWIFT/BIC',esc(f.bic)],['Banka primatelja',esc(f.bank)],['Model i poziv na broj odobrenja',refTxt(f.cmodel,f.cref)]])}
+    ${group('Primatelj',[['Naziv',esc(f.name)],['IBAN/račun',esc(f.iban)],['Ulica',esc(f.street||f.addr)],['Kućni broj',esc(f.bno)],['Grad',esc(f.city)],['Država',f.ctry?esc(`${ctryName(f.ctry)} (${f.ctry})`):''],['SWIFT/BIC',esc(f.bic)],['Banka primatelja',esc(f.bank)],['Model i poziv na broj odobrenja',refTxt(f.cmodel,f.cref)]])}
     ${group('Iznos i opis',[['Zadani iznos',amtTxt(f)],['Valuta',amtTxt(f)?'':esc(f.cur&&f.cur!=='EUR'?f.cur:'')],['Opis plaćanja',esc(f.desc)]])}
     ${group('Dodatne opcije',[['Stvarni platitelj',party(f.upname,f.upid)],['Stvarni primatelj',party(f.uename,f.ueid)],['Troškovna opcija',!sepa&&f.cost?esc(f.cost):''],['Šifra namjene',purpTxt(f.purp,PURPOSE_CODES)],['Kategorija namjene',purpTxt(f.cat,CATEGORY_CODES)]])}
     ${group('Dodatni podaci naloga',(f.extra||[]).map(x=>[esc(x.type),esc(x.value)]))}

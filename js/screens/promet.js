@@ -23,12 +23,13 @@ export let colKey='';
 export function periodRange(){
   const T=fromIso(TODAY);
   if(state.period==='7')return[addDays(TODAY,-6),TODAY];
+  if(state.period==='180')return[addDays(TODAY,-179),TODAY];
   if(state.period==='month')return[TODAY.slice(0,8)+'01',TODAY];
   if(state.period==='prev'){const p=new Date(T.getFullYear(),T.getMonth()-1,1,12);return[toIso(p),lastDay(p.getFullYear(),p.getMonth())];}
   return[state.from,state.to];
 }
 export function inPeriod(d){const[f,t]=periodRange();return d>=f&&d<=t;}
-export const periodText=()=>state.period==='custom'?rangeLabel(state.from,state.to):{'7':'Zadnjih 7 dana',month:'Ovaj mjesec',prev:'Prošli mjesec'}[state.period];
+export const periodText=()=>state.period==='custom'?rangeLabel(state.from,state.to):{'7':'Zadnjih 7 dana','180':'Zadnjih 180 dana',month:'Ovaj mjesec',prev:'Prošli mjesec'}[state.period];
 export function filtered(){
   const q=state.q.trim().toLowerCase(),qn=q.replace(/\s/g,''),ids=visible().map(a=>a.id);
   return TX.filter(t=>{
@@ -97,8 +98,12 @@ export function renderList(){
   if(state.sort)body=[...rows].sort((a,b)=>state.sort==='desc'?Math.abs(b.amt)-Math.abs(a.amt):Math.abs(a.amt)-Math.abs(b.amt)).map(rowHTML).join('');
   else body=[...rows].sort(cmpDesc).map(rowHTML).join('');
   $('#list').innerHTML=`<table class="tbl" aria-label="Promet"><colgroup><col style="width:40px">${cols.map(c=>`<col${c.w?` style="width:${c.w}px"`:''}>`).join('')}</colgroup><thead><tr><th scope="col" class="c-sel"><input type="checkbox" id="pickAll" aria-label="Odaberi sve prikazane"></th>${cols.map(thHTML).join('')}</tr></thead><tbody>${body}</tbody></table>`;
+  if(!theadObs)theadObs=new ResizeObserver(es=>{const h=es[0]&&es[0].target.offsetHeight;if(h)document.documentElement.style.setProperty('--thead-h',h+'px');});
+  theadObs.disconnect();const th=$('#list thead');if(th)theadObs.observe(th);
   updatePickUI();
 }
+// Header height of the current table (--thead-h) keeps rows focused with the arrow keys below the sticky header
+export let theadObs=null;
 export function updatePickUI(){
   const ids=filtered().map(t=>t.id);
   document.querySelectorAll('.trow').forEach(r=>r.classList.toggle('picked',state.picked.has(+r.dataset.id)));
@@ -124,7 +129,7 @@ export function showOpen(){state.type='pend';setSeg('#typeSeg','pend');renderLis
 export function topCp(rows,sign){
   const map={};
   rows.forEach(t=>{
-    if(t.st!=='ok'||t.kind==='Interni'||t.kind==='Konverzija')return;
+    if(t.st!=='ok'||t.kind==='Interni'||t.kind==='Konverzija'||t.kind==='Oročenje')return;
     if(sign>0?t.amt<=0:t.amt>=0)return;
     const k=t.cp;map[k]=map[k]||{cp:k,sum:0,n:0};map[k].sum+=Math.abs(t.amt);map[k].n++;
   });
@@ -146,6 +151,7 @@ export function renderInsights(rows){
 export function filtersChanged(){renderList();document.dispatchEvent(new Event('filterchange'));}
 export function renderAsideDefault(){
   // On Pregled naloga the right column (same #aside) shows a hint when no order is selected
+  if(curView==='prometi'){$('#aside').classList.remove('detail');$('#aside').innerHTML='<div class="card panel"><h3>Detalji stavke</h3><div class="sub" style="white-space:normal">Kliknite stavku prometa za sve podatke: platitelj, primatelj, iznos, kanal i povijest naloga.</div></div>';return;}
   if(curView==='orders'){$('#aside').classList.remove('detail');$('#aside').innerHTML='<div class="card panel"><h3>Detalji naloga</h3><div class="sub" style="white-space:normal">Odaberite nalog u popisu za prikaz svih podataka naloga. Nepotpisane naloge označite i potpišite iz trake iznad popisa.</div></div>';return;}
   const drafts=TX.filter(t=>t.st==='draft'&&isVisible(t.acc)).sort(cmpDesc);
   const sched=TX.filter(t=>t.st==='sched'&&isVisible(t.acc)).sort((a,b)=>a.d.localeCompare(b.d));
@@ -212,7 +218,7 @@ document.addEventListener('change',e=>{
   else if(e.target.matches('[data-col]')){colPref[e.target.dataset.col]=e.target.checked;setSetting('cols',Object.assign({},colPref));renderList();drawColPop();const c=$(`[data-col="${e.target.dataset.col}"]`);if(c)c.focus();}
 });
 document.addEventListener('click',e=>{
-  if(e.target.closest('#stmtDlg,#renameDlg,#expDlg,#payDlg,#setDlg,#leaveDlg,#askDlg,#revokeDlg'))return;
+  if(e.target.closest('#stmtDlg,#renameDlg,#expDlg,#payDlg,#leaveDlg,#askDlg,#revokeDlg'))return;
   if(e.target.id==='asideBack'){closeDetail();return;}
   if(!e.target.closest('#newWrap'))closeNew();
   const more=e.target.closest('.more');
@@ -277,7 +283,7 @@ document.addEventListener('keydown',e=>{
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();openPal();}
   else if(e.key==='Escape'&&$('#overlay').classList.contains('open')){closePal();}
   // Shortcuts / (search transactions) and N (quick payment) work on every screen
-  else if(!typing&&e.key==='/'&&!e.ctrlKey&&!e.metaKey){e.preventDefault();goToPromet({focusSearch:true});}
+  else if(!typing&&e.key==='/'&&!e.ctrlKey&&!e.metaKey){e.preventDefault();if(curView==='prometi')$('#trQ').focus();else goToPromet({focusSearch:true});}
   else if(!typing&&e.key.toLowerCase()==='n'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();depSel()&&document.body.dataset.page==='promet'?openInternal('dep'):openPay();}
   else if(document.body.dataset.page!=='promet')return;
   else if(e.key==='Escape'){closeRail();closePal();closePick();closeColPop();closeAccMenus();$('#menu').classList.remove('open');if(state.sel)closeDetail();}

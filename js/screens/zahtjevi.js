@@ -208,10 +208,14 @@ subscribe(ev=>{
 
 // Route #/zahtjevi (called by router.js): ?vrsta=<id> preselects a type, ?fokus=vrsta focuses the type control (Ctrl K)
 export function showRequests(){
-  const p=new URLSearchParams(location.hash.split('?')[1]||''),want=p.get('vrsta'),focus=p.get('fokus');
-  if(want||focus)history.replaceState(null,'','#/zahtjevi');
+  const p=new URLSearchParams(location.hash.split('?')[1]||''),want=p.get('vrsta'),focus=p.get('fokus'),msg=p.get('poruka');
+  if(want||focus||msg)history.replaceState(null,'','#/zahtjevi');
   renderTypes();renderList();
   if(!rq.list.length)return;
-  if(want&&rq.list.some(t=>t.id===want))selectType(want,true);
+  if(want&&rq.list.some(t=>t.id===want)){
+    selectType(want,true);
+    // Prefilled message (e.g. early closing of a saving) only into an empty message field
+    if(msg&&rq.type===want&&!$('#reqMsg').value){$('#reqMsg').value=msg.slice(0,REQ_MAX);reqCount();}
+  }
   else if(want||focus)typeCtl().focus();
 }
