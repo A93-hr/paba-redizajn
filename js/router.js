@@ -15,7 +15,8 @@ import {PAY_HASH,npEditLoaded,npEl,npFill,npRefresh,npReset,npSetMode,npSnap,pay
 import {closeNew} from './screens/potpis.js';
 import {showTplList} from './screens/predlosci.js';
 import {TPL_HASH,openTplEditor} from './screens/predlozak-forma.js';
-import {openOrders,showOrders} from './screens/pregled-naloga.js';
+import {SIGN_HASH,openSignList,showSignList} from './screens/nalozi-potpis.js';
+import {showOrders} from './screens/pregled-naloga.js';
 import {renderAccounts,revealAcc} from './screens/promet-racuni.js';
 import {updateRangeLbl} from './screens/promet-razdoblje.js';
 import {focusTx,renderAsideDefault,renderList} from './screens/promet.js';
@@ -25,15 +26,16 @@ import {SAV_NEW_HASH,showSavNew} from './screens/stednja-nova.js';
 import {TR_HASH,prometiEnter,prometiLeave,showPrometi} from './screens/prometi.js';
 import {showReqAdmin} from './screens/zahtjevi-admin.js';
 import {showAxe} from './dev/axe-provjera.js';
+import {showTests} from './dev/testovi.js';
 import {showA11yStatement} from './screens/pristupacnost.js';
 import {showHubGen} from './screens/uplatnica.js';
 import {reqDirty,reqReset,showRequests} from './screens/zahtjevi.js';
 import {closeAllModals,closeModal,onModalClose,openModal,setSeg} from './ui/common.js';
 import {closeMenu,shellActive} from './ui/shell.js';
 export let curView='promet',leaveCb=null,leaveOk=false,afterPromet=null;
-const VIEWS={promet:'#promView',prometi:'#trView',pay:'#payView',tpl:'#payView',stmt:'#stmtView',tplList:'#tplListView',orders:'#ordView',imp:'#impView',req:'#reqView',reqAdmin:'#raView',fx:'#fxView',devDocs:'#devDocsView',devStyle:'#devStyleView',a11y:'#a11yView',devA11y:'#devA11yView',devPain:'#devPainView',devHub:'#devHubView',sav:'#savView',savNew:'#savNewView'};
-const NAV={promet:'promet',prometi:'prometi',pay:'placanja',tpl:'predlosci',tplList:'predlosci',stmt:'izvodi',orders:'pregled',imp:'datoteke',req:'zahtjevi',reqAdmin:'devzahtjevi',fx:'mjenjacnica',devDocs:'devdocs',devStyle:'devstil',a11y:'a11y',devA11y:'deva11y',devPain:'devpain',devHub:'devhub',sav:'stednja',savNew:'stednja'};
-const TITLES={promet:'Računi',prometi:'Prometi',pay:'Novo plaćanje',tpl:'Predložak',tplList:'Predlošci',stmt:'Izvodi',orders:'Pregled naloga',imp:'Nalozi iz datoteke',req:'Zahtjevi',reqAdmin:'Administracija zahtjeva',fx:'Mjenjačnica',devDocs:'Dokumentacija (Dev)',devStyle:'Stilski vodič (Dev)',a11y:'Izjava o pristupačnosti',devA11y:'Pristupačnost (Dev)',devPain:'Generator pain.001 (Dev)',devHub:'Generator HUB-3 barkoda (Dev)',sav:'Štednja',savNew:'Nova štednja'};
+const VIEWS={devTests:'#devTestsView',promet:'#promView',prometi:'#trView',sign:'#sgnView',pay:'#payView',tpl:'#payView',stmt:'#stmtView',tplList:'#tplListView',orders:'#ordView',imp:'#impView',req:'#reqView',reqAdmin:'#raView',fx:'#fxView',devDocs:'#devDocsView',devStyle:'#devStyleView',a11y:'#a11yView',devA11y:'#devA11yView',devPain:'#devPainView',devHub:'#devHubView',sav:'#savView',savNew:'#savNewView'};
+const NAV={devTests:'devtests',promet:'promet',prometi:'prometi',sign:'potpis',pay:'placanja',tpl:'predlosci',tplList:'predlosci',stmt:'izvodi',orders:'pregled',imp:'datoteke',req:'zahtjevi',reqAdmin:'devzahtjevi',fx:'mjenjacnica',devDocs:'devdocs',devStyle:'devstil',a11y:'a11y',devA11y:'deva11y',devPain:'devpain',devHub:'devhub',sav:'stednja',savNew:'stednja'};
+const TITLES={devTests:'Testovi (Dev)',promet:'Računi',prometi:'Prometi',sign:'Nalozi za potpis',pay:'Novo plaćanje',tpl:'Predložak',tplList:'Predlošci',stmt:'Izvodi',orders:'Pregled naloga',imp:'Nalozi iz datoteke',req:'Zahtjevi',reqAdmin:'Administracija zahtjeva',fx:'Mjenjačnica',devDocs:'Dokumentacija (Dev)',devStyle:'Stilski vodič (Dev)',a11y:'Izjava o pristupačnosti',devA11y:'Pristupačnost (Dev)',devPain:'Generator pain.001 (Dev)',devHub:'Generator HUB-3 barkoda (Dev)',sav:'Štednja',savNew:'Nova štednja'};
 export function routeOf(h){
   h=h||'';
   if(h.startsWith(PAY_HASH))return 'pay';
@@ -47,12 +49,14 @@ export function routeOf(h){
   if(h.startsWith('#/dev/pain001'))return 'devPain';
   if(h.startsWith('#/dev/hub3'))return 'devHub';
   if(h===TR_HASH||h.startsWith(TR_HASH+'?'))return 'prometi';
+  if(h===SIGN_HASH||h.startsWith(SIGN_HASH+'?')||/^#\/pregled-naloga\?(.*&)?status=nepotpisani/.test(h))return 'sign';
   if(h.startsWith(SAV_NEW_HASH))return 'savNew';
   if(h==='#/stednja'||h.startsWith('#/stednja?'))return 'sav';
   if(h.startsWith('#/mjenjacnica'))return 'fx';
   if(h.startsWith('#/dev/docs'))return 'devDocs';
   if(h.startsWith('#/dev/stil'))return 'devStyle';
   if(h.startsWith('#/dev/a11y'))return 'devA11y';
+  if(h.startsWith('#/dev/testovi'))return 'devTests';
   if(h.startsWith('#/pristupacnost'))return 'a11y';
   return 'promet';
 }
@@ -78,7 +82,8 @@ function closeDrawers(){
 // Elements of Računi shown on other screens: slot after which each one is placed (Pregled naloga, Prometi)
 const SHARED_ELS=['#pickWrap','#rangeWrap','#aside','#asideBack'];
 const SHARED={orders:{'#pickWrap':'#ordPickSlot','#rangeWrap':'#ordRangeSlot','#aside':'#ordAsideSlot','#asideBack':'#ordAsideSlot'},
-  prometi:{'#rangeWrap':'#trRangeSlot','#aside':'#trAsideSlot','#asideBack':'#trAsideSlot'}};
+  prometi:{'#rangeWrap':'#trRangeSlot','#aside':'#trAsideSlot','#asideBack':'#trAsideSlot'},
+  sign:{'#aside':'#sgnAsideSlot','#asideBack':'#sgnAsideSlot'}};
 const homes={};
 function mountShared(v){
   const map=SHARED[v]||{};
@@ -121,12 +126,14 @@ export function showView(v){
   else if(v==='reqAdmin'){showReqAdmin();scrollTo(0,0);}
   else if(v==='fx'){showFx();scrollTo(0,0);}
   else if(v==='prometi'){showPrometi();scrollTo(0,0);}
+  else if(v==='sign'){showSignList();scrollTo(0,0);}
   else if(v==='sav'){showSavings();scrollTo(0,0);}
   else if(v==='savNew'){showSavNew();scrollTo(0,0);}
   else if(v==='devDocs'){showDevDocs();scrollTo(0,0);}
   else if(v==='devStyle'){showStyleGuide();scrollTo(0,0);}
   else if(v==='a11y'){showA11yStatement();scrollTo(0,0);}
   else if(v==='devA11y'){showAxe();scrollTo(0,0);}
+  else if(v==='devTests'){showTests();scrollTo(0,0);}
   else if(v==='devPain'){showPainGen();scrollTo(0,0);}
   else if(v==='devHub'){showHubGen();scrollTo(0,0);}
   else if(v==='orders'){showOrders();scrollTo(0,0);}
@@ -156,6 +163,7 @@ addEventListener('hashchange',()=>{
   else if(want==='req')showRequests();
   else if(want==='fx')showFx();
   else if(want==='prometi')showPrometi();
+  else if(want==='sign')showSignList();
   else if(want==='sav')showSavings();
   else if(want==='devDocs')showDevDocs();
   else if(want==='devStyle'){showStyleGuide();scrollTo(0,0);}
@@ -187,7 +195,7 @@ export function goToPromet(o={}){
   closeAllModals();
   // Drafts are not in promet: they are shown on Pregled naloga (highlighted, with details of the first)
   const drafts=(o.ids||[]).filter(id=>{const t=getTx(id);return t&&t.st==='draft';});
-  if(drafts.length&&drafts.length===o.ids.length)return openOrders('draft',drafts);
+  if(drafts.length&&drafts.length===o.ids.length)return openSignList(drafts);
   if(drafts.length)o=Object.assign({},o,{ids:o.ids.filter(id=>!drafts.includes(id))});
   const apply=()=>{
     const txs=(o.ids||[]).map(id=>getTx(id)).filter(Boolean);
@@ -213,8 +221,7 @@ export function goToPromet(o={}){
   };
   if(curView==='promet')apply();else{afterPromet=apply;location.hash='#/';}
 }
-export const payShowInList=t=>{if(t)goToPromet({ids:[t.id]});};
-$('#payToDrafts').addEventListener('click',()=>openOrders('draft'));
+$('#payToDrafts').addEventListener('click',()=>openSignList());
 // Edit a draft in the Novo plaćanje form (saving changes the same order)
 export function openEditOrder(t){pf.pending={src:t,tpl:false,edit:true};if(curView==='pay')consumePending();else location.hash=PAY_HASH;}
 $('#payToOpen').addEventListener('click',()=>goToPromet({type:'pend'}));

@@ -27,7 +27,7 @@ export function tplCardRefresh(d){
 function tplTitle(){
   const t=pf.tplId?tplFind(pf.tplId):null;
   $('#payTitle').textContent=t?`Uredi predložak · ${t.name}`:'Novi predložak';
-  document.title=`Partner banka – ${t?'Uredi predložak':'Novi predložak'} (redizajn 2027)`;
+  document.title=`${t?'Uredi predložak':'Novi predložak'} – Partner banka (redizajn 2027)`;
 }
 // Opens the editor for the route; the loaded template is the form's initial (unchanged) state
 export function openTplEditor(){

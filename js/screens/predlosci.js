@@ -6,8 +6,10 @@ import {acc,deleteTemplate,loadN,putTemplate,state,subscribe} from '../core/stor
 import {$,money,nf} from '../core/util.js';
 import {ctryName,dHR} from '../lib/docs.js';
 import {curView} from '../router.js';
+import {sideDrawer} from '../ui/ladica.js';
+import {rowMenu} from '../ui/rowmenu.js';
 import {esc,registerModal,trackOpen} from '../ui/common.js';
-const tv={sel:null,q:'',menuId:null,menuBtn:null};
+const tv={sel:null,q:''};
 const editHref=id=>`#/predlosci/${encodeURIComponent(id)}`;
 const useHref=id=>`#/novo-placanje?predlozak=${encodeURIComponent(id)}`;
 const NEW_HREF='#/predlosci/novi';
@@ -45,13 +47,7 @@ function renderList(){
 }
 
 /* ---- Right column: hint or template summary (read-only) ---- */
-const ptDrawerMq=matchMedia('(max-width:1280px)');
-function ptSyncDrawer(){
-  const on=ptDrawerMq.matches&&$('#tpAside').classList.contains('open');
-  document.documentElement.classList.toggle('drawer-lock',on);
-  $('#tpAsideBack').hidden=!on;
-}
-ptDrawerMq.addEventListener('change',()=>{if(!ptDrawerMq.matches)$('#tpAside').classList.remove('open');ptSyncDrawer();});
+const drawer=sideDrawer($('#tpAside'),$('#tpAsideBack'));
 // Group of summary rows; empty fields are not shown and a group without fields is left out
 function group(title,rows){
   const r=rows.filter(([,v])=>v!==undefined&&v!==null&&v!=='');
@@ -79,11 +75,11 @@ function renderAside(){
     tv.sel=null;as.classList.remove('detail','open');
     as.innerHTML=`<div class="card panel"><h3>Sažetak predloška</h3><div class="sub" style="white-space:normal">Odaberite predložak u popisu za pregled svih podataka. Iznos predloška je zadani iznos i može se promijeniti pri plaćanju.</div></div>`;
   }else{as.innerHTML=summaryHTML(t);as.classList.add('detail');}
-  ptSyncDrawer();
+  drawer.sync();
 }
 function openSummary(id,focusPanel){
   tv.sel=id;renderList();renderAside();
-  if(ptDrawerMq.matches){$('#tpAside').classList.add('open');ptSyncDrawer();if(focusPanel)$('#tpClose').focus();}
+  if(drawer.active){$('#tpAside').classList.add('open');drawer.sync();if(focusPanel)$('#tpClose').focus();}
   else{const r=document.querySelector(`.st-row[data-id="${id}"]`);if(r)r.focus({preventScroll:true});}
 }
 function closeSummary(){
@@ -124,32 +120,9 @@ function delTpl(id){
 }
 
 /* ---- Row menu ⋯ ---- */
-function openRowMenu(btn){
-  closeRowMenu();
-  const m=$('#tpRowMenu'),r=btn.getBoundingClientRect();
-  tv.menuId=btn.dataset.menu;tv.menuBtn=btn;btn.setAttribute('aria-expanded','true');
-  m.querySelector('[data-m="dup"]').disabled=atLimit();
-  m.querySelector('[data-m="dup"]').title=atLimit()?`Dosegnut je najveći broj predložaka (${TPL_MAX}).`:'';
-  m.classList.add('open');
-  m.style.top=Math.min(r.bottom+4,innerHeight-m.offsetHeight-8)+'px';m.style.left=Math.max(8,r.right-m.offsetWidth)+'px';
-  m.querySelector('button:not([disabled])').focus();
-}
-function closeRowMenu(){$('#tpRowMenu').classList.remove('open');if(tv.menuBtn)tv.menuBtn.setAttribute('aria-expanded','false');}
-$('#tpRowMenu').addEventListener('click',e=>{
-  const b=e.target.closest('[data-m]');if(!b||b.disabled)return;
-  const id=tv.menuId,btn=tv.menuBtn;closeRowMenu();
-  if(b.dataset.m==='edit')location.href=editHref(id);
-  else if(b.dataset.m==='dup')dupTpl(id);
-  else{if(btn)btn.focus();delTpl(id);}
-});
-$('#tpRowMenu').addEventListener('keydown',e=>{
-  if(e.key==='Escape'){e.stopPropagation();const b=tv.menuBtn;closeRowMenu();if(b)b.focus();return;}
-  if(!['ArrowDown','ArrowUp'].includes(e.key))return;e.preventDefault();
-  const bs=[...$('#tpRowMenu').querySelectorAll('button:not([disabled])')],i=bs.indexOf(document.activeElement);
-  bs[(i+(e.key==='ArrowDown'?1:-1)+bs.length)%bs.length].focus();
-});
-addEventListener('scroll',closeRowMenu,true);
-addEventListener('resize',closeRowMenu);
+const menu=rowMenu($('#tpRowMenu'),{isActive:()=>curView==='tplList',
+  prepare:(id,m)=>{const d=m.querySelector('[data-m="dup"]');d.disabled=atLimit();d.title=atLimit()?`Dosegnut je najveći broj predložaka (${TPL_MAX}).`:'';},
+  onAct:(a,id)=>{if(a==='edit')location.href=editHref(id);else if(a==='dup')dupTpl(id);else delTpl(id);}});
 
 /* ---- Events ---- */
 const goNew=()=>{if(!atLimit())location.href=NEW_HREF;};
@@ -157,7 +130,7 @@ $('#tpNew').addEventListener('click',goNew);
 let qT;$('#tpQ').addEventListener('input',e=>{clearTimeout(qT);qT=setTimeout(()=>{tv.q=e.target.value;renderList();},150);});
 $('#tpList').addEventListener('click',e=>{
   if(e.target.closest('[data-new]'))return goNew();
-  const mb=e.target.closest('[data-menu]');if(mb){e.stopPropagation();$('#tpRowMenu').classList.contains('open')&&tv.menuBtn===mb?closeRowMenu():openRowMenu(mb);return;}
+  const mb=e.target.closest('[data-menu]');if(mb){e.stopPropagation();menu.toggle(mb,mb.dataset.menu);return;}
   if(e.target.closest('a'))return;
   const row=e.target.closest('.st-row');if(row)openSummary(row.dataset.id,true);
 });
@@ -174,8 +147,7 @@ $('#tpAside').addEventListener('click',e=>{
   const del=e.target.closest('[data-del]');if(del)delTpl(del.dataset.del);
 });
 $('#tpAsideBack').addEventListener('click',closeSummary);
-document.addEventListener('click',e=>{if(curView==='tplList'&&!e.target.closest('#tpRowMenu')&&!e.target.closest('[data-menu]'))closeRowMenu();});
-document.addEventListener('keydown',e=>{if(curView==='tplList'&&e.key==='Escape'&&tv.sel&&!$('#tpRowMenu').classList.contains('open'))closeSummary();});
+document.addEventListener('keydown',e=>{if(curView==='tplList'&&e.key==='Escape'&&tv.sel&&!menu.isOpen())closeSummary();});
 document.addEventListener('subjectchange',e=>{state.subj=e.detail;state.n=loadN(state.subj);tv.sel=null;$('#tpAside').classList.remove('open');renderList();renderAside();});
 subscribe(ev=>{if(curView==='tplList'&&(ev.type==='external'||ev.type==='templates')){renderList();renderAside();}});
 // Route #/predlosci (called by router.js)

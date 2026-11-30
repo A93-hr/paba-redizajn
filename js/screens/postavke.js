@@ -6,6 +6,7 @@ import {openPay} from './brzo-placanje.js';
 import {select,syncDrawer} from './detalji.js';
 import {openInternal} from './interni.js';
 import {signAll} from './potpis.js';
+import {openSignList} from './nalozi-potpis.js';
 import {openOrders} from './pregled-naloga.js';
 import {renderAccounts} from './promet-racuni.js';
 import {openRange} from './promet-razdoblje.js';
@@ -49,6 +50,7 @@ export const ACTIONS=[
 {l:'Plati uplatnicu (2D barkod HUB-3)',i:'scan',f:()=>openSlip()},
 {l:'Generator HUB-3 barkoda',dev:true,i:'barcode',f:()=>openHubGen()},
 {l:'Generator pain.001',dev:true,i:'file-code',f:()=>openSettings()},
+{l:'Testovi (logika, ekrani, vizual)',dev:true,i:'test-pipe',f:()=>{location.hash='#/dev/testovi';}},
 {l:'Prijenos između vlastitih računa',i:'arrows-right-left',f:()=>openInternal('tr')},
 {l:'Poruke banke',i:'mail',f:()=>openNotices()},
 {l:'Prometi',i:'list-details',f:()=>{location.hash='#/prometi';}},
@@ -65,7 +67,7 @@ export const ACTIONS=[
 {l:'Izvodi',i:'file-text',f:()=>{location.hash='#/izvodi';}},
 {l:'Pregled naloga',i:'list-check',f:()=>{location.hash='#/pregled-naloga';}},
 {l:'Zahtjevi',i:'message-2',f:()=>{location.hash='#/zahtjevi';}},
-{l:'Nepotpisani nalozi',i:'signature',f:()=>openOrders('draft')},
+{l:'Nalozi za potpis',i:'signature',f:()=>openSignList()},
 {l:'Nalozi u najavi',i:'calendar-event',f:()=>openOrders('sched')},
 {l:'Predlošci',i:'template',f:()=>{location.hash='#/predlosci';}},
 {l:'Tamna tema',i:'moon',f:()=>applyTheme('dark')},
