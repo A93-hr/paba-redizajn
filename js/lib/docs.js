@@ -1,4 +1,4 @@
-import {ST,ST_PDF,entryOf} from '../core/seed.js';
+import {ST,ST_PDF,channelLabel,entryOf} from '../core/seed.js';
 import {TX,acc,ibanRaw,state,visible} from '../core/store.js';
 import {fmtCcy} from '../core/tecaj.js';
 import {TODAY,addDays,fromIso,nf,nowHM,r2} from '../core/util.js';
@@ -140,24 +140,30 @@ export async function makeConfirmations(ids,silent){
 }
 
 /* ---- CSV and Excel ---- */
-export const EXP_HEAD=['Referencija','Datum knjiženja','Datum valute','Vrijeme','Račun','IBAN računa','Opis','Protustrana','IBAN protustrane','Poziv na broj','Vrsta','Iznos (EUR)','Originalni iznos','Stanje nakon (EUR)','Status'];
+export const EXP_HEAD=['Referencija','Datum knjiženja','Datum valute','Vrijeme','Račun','IBAN računa','Opis','Protustrana','IBAN protustrane','Poziv na broj','Vrsta','Iznos (EUR)','Originalni iznos','Stanje nakon (EUR)','Status','Kanal'];
 export const sortAsc=l=>[...l].sort((a,b)=>(a.d+a.tm).localeCompare(b.d+b.tm)||a.id-b.id);
-export function makeCsv(list,name){
-  const rows=[EXP_HEAD];
-  sortAsc(list).forEach(t=>{const a=acc(t.acc);rows.push([txNo(t),dHR(t.d),dHR(t.vd||t.d),t.tm,a.name,a.iban,t.desc||t.t,t.cp,t.iban||'',t.ref||'',t.kind,t.amt.toFixed(2).replace('.',','),(t.orig||'').replace('+',''),t.balAfter!=null?t.balAfter.toFixed(2).replace('.',','):'',ST[t.st][0]]);});
+// opts (Prometi, foreign sub-account): ccy, amtOf(t) and balOf(t) in that currency
+const expHead=c=>c&&c!=='EUR'?EXP_HEAD.map(h=>h.replace('(EUR)',`(${c})`)):EXP_HEAD;
+const amtFn=o=>o.amtOf||(t=>t.amt),balFn=o=>o.balOf||(t=>t.balAfter);
+export function makeCsv(list,name,opts={}){
+  const rows=[expHead(opts.ccy)],am=amtFn(opts),bl=balFn(opts);
+  sortAsc(list).forEach(t=>{const a=acc(t.acc),b=bl(t);rows.push([txNo(t),dHR(t.d),dHR(t.vd||t.d),t.tm,a.name,a.iban,t.desc||t.t,t.cp,t.iban||'',t.ref||'',t.kind,am(t).toFixed(2).replace('.',','),(t.orig||'').replace('+',''),b!=null?b.toFixed(2).replace('.',','):'',ST[t.st][0],channelLabel(t)]);});
   dl(new Blob(['\ufeff'+rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}),name);
 }
-export function makeXlsx(list,f,t,accs,name){
+// opts as makeCsv; opts.summary replaces the per-account summary rows (Prometi: filtered items or a sub-account)
+export function makeXlsx(list,f,t,accs,name,opts={}){
   if(!window.XLSX)throw new Error('Biblioteka za Excel nije učitana (provjerite internetsku vezu).');
-  const aoa=[['Partner banka · Izvoz prometa'],[`Razdoblje: ${dHR(f)} - ${dHR(t)}`],[`Računi: ${accs.map(a=>`${a.name} (${a.iban})`).join(', ')}`],[`Izrađeno: ${issued()}`],[],EXP_HEAD];
+  const am=amtFn(opts),bl=balFn(opts);
+  const aoa=[['Partner banka · Izvoz prometa'],[`Razdoblje: ${dHR(f)} - ${dHR(t)}`],[`Računi: ${accs.map(a=>`${a.name} (${a.iban})`).join(', ')}${opts.ccy&&opts.ccy!=='EUR'?' · podračun '+opts.ccy:''}`],[`Izrađeno: ${issued()}`],...(opts.filters?[[`Filteri: ${opts.filters}`]]:[]),[],expHead(opts.ccy)];
   const hr=aoa.length;
-  sortAsc(list).forEach(x=>{const a=acc(x.acc);aoa.push([txNo(x),fromIso(x.d),fromIso(x.vd||x.d),x.tm,a.name,a.iban,x.desc||x.t,x.cp,x.iban||'',x.ref||'',x.kind,x.amt,(x.orig||'').replace('+',''),x.balAfter??'',ST[x.st][0]]);});
+  sortAsc(list).forEach(x=>{const a=acc(x.acc);aoa.push([txNo(x),fromIso(x.d),fromIso(x.vd||x.d),x.tm,a.name,a.iban,x.desc||x.t,x.cp,x.iban||'',x.ref||'',x.kind,am(x),(x.orig||'').replace('+',''),bl(x)??'',ST[x.st][0],channelLabel(x)]);});
   const ws=XLSX.utils.aoa_to_sheet(aoa,{cellDates:true});
   for(let r=hr+1;r<=aoa.length;r++){['B','C'].forEach(c=>{const cl=ws[c+r];if(cl)cl.z='dd.mm.yyyy';});['L','N'].forEach(c=>{const cl=ws[c+r];if(cl&&cl.t==='n')cl.z='#,##0.00';});}
-  ws['!cols']=[10,12,12,7,18,27,42,30,27,18,12,13,15,16,11].map(w=>({wch:w}));
-  ws['!autofilter']={ref:`A${hr}:O${Math.max(hr,aoa.length)}`};
+  ws['!cols']=[10,12,12,7,18,27,42,30,27,18,12,13,15,16,11,22].map(w=>({wch:w}));
+  ws['!autofilter']={ref:`A${hr}:P${Math.max(hr,aoa.length)}`};
   const s2=[['Račun','IBAN',`Početno stanje ${dHR(f)}`,'Uplate','Isplate',`Završno stanje ${dHR(t)}`,'Knjiženih stavaka']];
-  accs.forEach(a=>{const b=booked(a,f,t);s2.push([a.name,a.iban,balAt(a,addDays(f,-1)),r2(b.filter(x=>x.amt>0).reduce((s,x)=>s+x.amt,0)),r2(-b.filter(x=>x.amt<0).reduce((s,x)=>s+x.amt,0)),balAt(a,t),b.length]);});
+  if(opts.summary)s2.push(...opts.summary);
+  else accs.forEach(a=>{const b=booked(a,f,t);s2.push([a.name,a.iban,balAt(a,addDays(f,-1)),r2(b.filter(x=>x.amt>0).reduce((s,x)=>s+x.amt,0)),r2(-b.filter(x=>x.amt<0).reduce((s,x)=>s+x.amt,0)),balAt(a,t),b.length]);});
   const ws2=XLSX.utils.aoa_to_sheet(s2);
   for(let r=2;r<=s2.length;r++)['C','D','E','F'].forEach(c=>{const cl=ws2[c+r];if(cl)cl.z='#,##0.00';});
   ws2['!cols']=[20,28,20,14,14,20,16].map(w=>({wch:w}));
@@ -175,29 +181,32 @@ export function stmtSeq(a,day){const y=day.slice(0,4)+'-01-01';return new Set(TX
 export const stmtFile=(pre,accs,f,t,ext)=>`${pre}_${accs.length===1?ibanRaw(accs[0])+'_':''}${f===t?f:f+'_'+t}.${ext}`;
 
 /* ---- PDF izvod ---- */
-// Statement parts: [{a, f, t, seq}], each part on a new page; seq is the daily statement's sequence number in the year
+// Statement parts: [{a, f, t, seq}], each part on a new page; seq is the daily statement's sequence number in the year.
+// A part with rows (Prometi export) prints those rows with title, filters, ccy, amtOf, balOf and the given opening (ob) and closing (cb) balance
 export const stmtDays=(a,days)=>days.map(d=>({a,f:d,t:d,seq:stmtSeq(a,d)}));
 // opts.seq: daily statement sequence number (only for one account and one day)
 export async function stmtPdf(accs,f,t,opts={}){return stmtPdfParts(accs.map(a=>({a,f,t,seq:opts.seq})),stmtFile('izvod',accs,f,t,'pdf'));}
 export async function stmtPdfParts(parts,file){
-  const p0=parts[0]||{},doc=await newDoc({title:p0.a?`Izvod po računu ${p0.a.name}, ${p0.f===p0.t?dHR(p0.f):dHR(p0.f)+' – '+dHR(p0.t)}${parts.length>1?` i još ${parts.length-1}`:''}`:'Izvod po računu',subject:'Izvod po računu',keywords:'izvod, račun'});
-  parts.forEach(({a,f,t,seq},i)=>{
+  const p0=parts[0]||{},doc=await newDoc({title:p0.title?`${p0.title} ${p0.a.name}, ${dHR(p0.f)} – ${dHR(p0.t)}`:p0.a?`Izvod po računu ${p0.a.name}, ${p0.f===p0.t?dHR(p0.f):dHR(p0.f)+' – '+dHR(p0.t)}${parts.length>1?` i još ${parts.length-1}`:''}`:'Izvod po računu',subject:'Izvod po računu',keywords:'izvod, račun'});
+  parts.forEach((part,i)=>{
+    const {a,f,t,seq}=part,flt=!!part.rows,cc=part.ccy||'EUR',am=amtFn(part),bl=balFn(part);
     if(i)doc.addPage();
-    pdfHeader(doc,'Izvod po računu');
-    const rows=booked(a,f,t),ob=balAt(a,addDays(f,-1)),cb=balAt(a,t);
-    const inS=rows.filter(x=>x.amt>0).reduce((s,x)=>s+x.amt,0),outS=rows.filter(x=>x.amt<0).reduce((s,x)=>s+x.amt,0);
+    pdfHeader(doc,part.title||'Izvod po računu');
+    const rows=flt?sortAsc(part.rows):booked(a,f,t),ob=part.ob??balAt(a,addDays(f,-1)),cb=part.cb??balAt(a,t);
+    const inS=rows.filter(x=>am(x)>0).reduce((s,x)=>s+am(x),0),outS=rows.filter(x=>am(x)<0).reduce((s,x)=>s+am(x),0);
     let y=52;
     const pair=(l1,v1,l2,v2,b1,b2)=>{const h=Math.max(pdfKV(doc,l1,v1,15,y,b1),pdfKV(doc,l2,v2,110,y,b2));y+=h+2.7;};
     const O=ownerOf(a);
     pair('Vlasnik računa',O.name,'Račun',a.name,1,1);
     pair('Adresa',`${O.street} ${O.no}`,'IBAN',a.iban,0,1);
-    pair('Grad',`${O.zip} ${O.city}`,'Valuta','EUR');
-    pair('Broj izvoda',seq?`${seq}/${t.slice(0,4)}`:stmtNo(a,t),f===t?'Datum izvoda':'Razdoblje',f===t?dHR(f):`${dHR(f)} - ${dHR(t)}`,0,1);
+    pair('Grad',`${O.zip} ${O.city}`,'Valuta',cc);
+    if(flt)pair('Filteri',part.filters||'bez dodatnih filtera','Razdoblje',`${dHR(f)} - ${dHR(t)}`,0,1);
+    else pair('Broj izvoda',seq?`${seq}/${t.slice(0,4)}`:stmtNo(a,t),f===t?'Datum izvoda':'Razdoblje',f===t?dHR(f):`${dHR(f)} - ${dHR(t)}`,0,1);
     pair('Datum izrade',issued(),'Banka',`${BANK.name} · ${BANK.bic8}`);
     y+=4;
     const box=(x,lbl,val)=>{doc.setFillColor(248,247,246);doc.setDrawColor(231,228,225);doc.setLineWidth(.2);doc.roundedRect(x,y,43.5,15,1.5,1.5,'FD');doc.setFont(doc.FONT,'normal');doc.setFontSize(7);doc.setTextColor(100);doc.text(W(doc,lbl),x+3,y+5);doc.setFont(doc.FONT,'bold');doc.setFontSize(10);doc.setTextColor(20);doc.text(W(doc,val),x+3,y+11.5);};
-    box(15,`Početno stanje ${dHR(f)}`,fmtN(ob)+' EUR');box(60.5,'Ukupno uplate',fmtN(inS)+' EUR');box(106,'Ukupno isplate',fmtN(Math.abs(outS))+' EUR');box(151.5,`Završno stanje ${dHR(t)}`,fmtN(cb)+' EUR');
-    const body=rows.length?rows.map(x=>[dHR(x.d),dHR(x.vd||x.d),W(doc,`${x.desc||x.t}\n${x.cp}${x.iban?' · '+x.iban:''}\nRef. ${txNo(x)}`),W(doc,x.ref||''),x.amt<0?fmtN(-x.amt):'',x.amt>0?fmtN(x.amt):'',fmtN(x.balAfter)]):[['','',W(doc,'Nema knjiženih transakcija u razdoblju.'),'','','','']];
+    box(15,`Početno stanje ${dHR(f)}`,fmtN(ob)+' '+cc);box(60.5,'Ukupno uplate',fmtN(inS)+' '+cc);box(106,'Ukupno isplate',fmtN(Math.abs(outS))+' '+cc);box(151.5,`Završno stanje ${dHR(t)}`,fmtN(cb)+' '+cc);
+    const body=rows.length?rows.map(x=>{const v=am(x);return[dHR(x.d),dHR(x.vd||x.d),W(doc,`${x.desc||x.t}\n${x.cp}${x.iban?' · '+x.iban:''}\nRef. ${txNo(x)}`),W(doc,x.ref||''),v<0?fmtN(-v):'',v>0?fmtN(v):'',fmtN(bl(x))];}):[['','',W(doc,flt?'Nema prometa za odabrane filtere.':'Nema knjiženih transakcija u razdoblju.'),'','','','']];
     doc.autoTable({startY:y+21,head:[[W(doc,'Datum knj.'),W(doc,'Datum val.'),W(doc,'Opis / protustrana'),W(doc,'Poziv na broj'),'Isplata','Uplata','Stanje']],body,
       styles:{font:doc.FONT,fontSize:7.2,cellPadding:1.6,lineColor:[231,228,225],lineWidth:.1,textColor:[30,30,30],valign:'top'},
       headStyles:{fillColor:[181,18,27],textColor:255,fontStyle:'bold'},
@@ -205,9 +214,9 @@ export async function stmtPdfParts(parts,file){
       margin:{left:15,right:15,top:20,bottom:30}});
     let fy=doc.lastAutoTable.finalY+8;if(fy>262){doc.addPage();fy=30;}
     doc.setFont(doc.FONT,'bold');doc.setFontSize(9);doc.setTextColor(20);
-    doc.text(W(doc,`Završno stanje na dan ${dHR(t)}: ${fmtN(cb)} EUR`),195,fy,{align:'right'});
+    doc.text(W(doc,`Završno stanje na dan ${dHR(t)}: ${fmtN(cb)} ${cc}`),195,fy,{align:'right'});
     doc.setFont(doc.FONT,'normal');doc.setFontSize(7);doc.setTextColor(100);
-    doc.text(W(doc,`Broj stavaka: ${rows.length}. Izvod sadrži izvršene transakcije; nalozi u obradi, u najavi, nepotpisani i odbijeni nisu uključeni.`),15,fy+6);
+    doc.text(W(doc,`Broj stavaka: ${rows.length}. ${flt?'Pregled sadrži proknjižene stavke prema odabranim filterima; stanja su stanja računa.':'Izvod sadrži izvršene transakcije; nalozi u obradi, u najavi, nepotpisani i odbijeni nisu uključeni.'}`),15,fy+6);
   });
   const n=doc.getNumberOfPages();
   for(let i=1;i<=n;i++){doc.setPage(i);pdfFooter(doc);doc.setFont(doc.FONT,'normal');doc.setFontSize(7);doc.setTextColor(100);doc.text(`Stranica ${i} / ${n}`,195,292,{align:'right'});}
@@ -223,7 +232,9 @@ export function xBtc(t){
   const m={Naknada:['ACMT','MDOP','CHRG'],Kamata:['ACMT','MDOP','INTR'],Kartica:['CCRD','POSD','POSD'],Konverzija:['FORX','SPOT','OTHR'],Interni:['PMNT',out?'ICDT':'RCDT','BOOK'],Skupni:['PMNT','ICDT','SALA']}[t.kind]||['PMNT',out?'ICDT':'RCDT','ESCT'];
   return `<BkTxCd><Domn><Cd>${m[0]}</Cd><Fmly><Cd>${m[1]}</Cd><SubFmlyCd>${m[2]}</SubFmlyCd></Fmly></Domn></BkTxCd>`;
 }
-export function xNtry(t){
+// o (Prometi, foreign sub-account): amt and ccy of the entry instead of the EUR amount
+export function xNtry(t,o={}){
+  const v=o.amt??t.amt,cc=o.ccy||'EUR';
   const {payer,payee}=parties(t),no=txNo(t);
   const p=(tag,x)=>{
     const ad=[x.street?`<StrtNm>${xe(x.street)}</StrtNm>`:'',x.no?`<BldgNb>${xe(x.no)}</BldgNb>`:'',x.zip?`<PstCd>${xe(x.zip)}</PstCd>`:'',x.town?`<TwnNm>${xe(x.town)}</TwnNm>`:'',x.ctry?`<Ctry>${xe(x.ctry)}</Ctry>`:''].join('');
@@ -236,25 +247,27 @@ export function xNtry(t){
   return `
       <Ntry>
         <NtryRef>${no}</NtryRef>
-        <Amt Ccy="EUR">${xa(t.amt)}</Amt>
-        <CdtDbtInd>${xi(t.amt)}</CdtDbtInd>
+        <Amt Ccy="${cc}">${xa(v)}</Amt>
+        <CdtDbtInd>${xi(v)}</CdtDbtInd>
         <Sts><Cd>BOOK</Cd></Sts>
         <BookgDt><Dt>${t.d}</Dt></BookgDt>
         <ValDt><Dt>${t.vd||t.d}</Dt></ValDt>
         <AcctSvcrRef>${no}</AcctSvcrRef>
         ${xBtc(t)}
-        <NtryDtls><TxDtls><Refs><AcctSvcrRef>${no}</AcctSvcrRef><EndToEndId>${ref?xe(ref):'NOTPROVIDED'}</EndToEndId></Refs><Amt Ccy="EUR">${xa(t.amt)}</Amt><CdtDbtInd>${xi(t.amt)}</CdtDbtInd>${amtDtls}${xBtc(t)}<RltdPties>${p('Dbtr',payer)}${p('Cdtr',payee)}</RltdPties>${rmt}</TxDtls></NtryDtls>
+        <NtryDtls><TxDtls><Refs><AcctSvcrRef>${no}</AcctSvcrRef><EndToEndId>${ref?xe(ref):'NOTPROVIDED'}</EndToEndId></Refs><Amt Ccy="${cc}">${xa(v)}</Amt><CdtDbtInd>${xi(v)}</CdtDbtInd>${amtDtls}${xBtc(t)}<RltdPties>${p('Dbtr',payer)}${p('Cdtr',payee)}</RltdPties>${rmt}</TxDtls></NtryDtls>
       </Ntry>`;
 }
 export function stmtCamt(accs,f,t,opts={}){return stmtCamtParts(accs.map(a=>({a,f,t,seq:opts.seq})),stmtFile('camt053',accs,f,t,'xml'));}
+// A part with rows (Prometi export) writes those entries with ccy, amtOf and the given opening (ob) and closing (cb) balance
 export function stmtCamtParts(parts,file){
   const now=`${TODAY}T${nowHM()}:00`,msg=`PABA${TODAY.replace(/-/g,'')}${Date.now().toString().slice(-6)}`;
-  const bal=(cd,amt,dt)=>`
-      <Bal><Tp><CdOrPrtry><Cd>${cd}</Cd></CdOrPrtry></Tp><Amt Ccy="EUR">${xa(amt)}</Amt><CdtDbtInd>${xi(amt)}</CdtDbtInd><Dt><Dt>${dt}</Dt></Dt></Bal>`;
-  const stmts=parts.map(({a,f,t,seq},i)=>{
-    const rows=booked(a,f,t),ob=balAt(a,addDays(f,-1)),cb=balAt(a,t);
-    const cr=rows.filter(x=>x.amt>0),db=rows.filter(x=>x.amt<0);
-    const sum=l=>r2(l.reduce((s,x)=>s+Math.abs(x.amt),0)),net=r2(rows.reduce((s,x)=>s+x.amt,0));
+  const bal=(cd,amt,dt,cc)=>`
+      <Bal><Tp><CdOrPrtry><Cd>${cd}</Cd></CdOrPrtry></Tp><Amt Ccy="${cc}">${xa(amt)}</Amt><CdtDbtInd>${xi(amt)}</CdtDbtInd><Dt><Dt>${dt}</Dt></Dt></Bal>`;
+  const stmts=parts.map((part,i)=>{
+    const {a,f,t,seq}=part,cc=part.ccy||'EUR',am=amtFn(part);
+    const rows=part.rows?sortAsc(part.rows):booked(a,f,t),ob=part.ob??balAt(a,addDays(f,-1)),cb=part.cb??balAt(a,t);
+    const cr=rows.filter(x=>am(x)>0),db=rows.filter(x=>am(x)<0);
+    const sum=l=>r2(l.reduce((s,x)=>s+Math.abs(am(x)),0)),net=r2(rows.reduce((s,x)=>s+am(x),0));
     return `
     <Stmt>
       <Id>${stmtNo(a,t)}</Id>
@@ -262,8 +275,8 @@ export function stmtCamtParts(parts,file){
       <LglSeqNb>${seq}</LglSeqNb>`:''}
       <CreDtTm>${now}</CreDtTm>
       <FrToDt><FrDtTm>${f}T00:00:00</FrDtTm><ToDtTm>${t}T23:59:59</ToDtTm></FrToDt>
-      <Acct><Id><IBAN>${ibanRaw(a)}</IBAN></Id><Ccy>EUR</Ccy><Nm>${xe(a.name)}</Nm><Ownr><Nm>${xe(ownerOf(a).name)}</Nm></Ownr><Svcr><FinInstnId><BICFI>${BANK.bic8}</BICFI><Nm>${xe(BANK.name)}</Nm></FinInstnId></Svcr></Acct>${bal('OPBD',ob,f)}${bal('CLBD',cb,t)}
-      <TxsSummry><TtlNtries><NbOfNtries>${rows.length}</NbOfNtries><Sum>${sum(rows).toFixed(2)}</Sum><TtlNetNtry><Amt>${xa(net)}</Amt><CdtDbtInd>${xi(net)}</CdtDbtInd></TtlNetNtry></TtlNtries><TtlCdtNtries><NbOfNtries>${cr.length}</NbOfNtries><Sum>${sum(cr).toFixed(2)}</Sum></TtlCdtNtries><TtlDbtNtries><NbOfNtries>${db.length}</NbOfNtries><Sum>${sum(db).toFixed(2)}</Sum></TtlDbtNtries></TxsSummry>${rows.map(xNtry).join('')}
+      <Acct><Id><IBAN>${ibanRaw(a)}</IBAN></Id><Ccy>${cc}</Ccy><Nm>${xe(a.name)}</Nm><Ownr><Nm>${xe(ownerOf(a).name)}</Nm></Ownr><Svcr><FinInstnId><BICFI>${BANK.bic8}</BICFI><Nm>${xe(BANK.name)}</Nm></FinInstnId></Svcr></Acct>${bal('OPBD',ob,f,cc)}${bal('CLBD',cb,t,cc)}
+      <TxsSummry><TtlNtries><NbOfNtries>${rows.length}</NbOfNtries><Sum>${sum(rows).toFixed(2)}</Sum><TtlNetNtry><Amt>${xa(net)}</Amt><CdtDbtInd>${xi(net)}</CdtDbtInd></TtlNetNtry></TtlNtries><TtlCdtNtries><NbOfNtries>${cr.length}</NbOfNtries><Sum>${sum(cr).toFixed(2)}</Sum></TtlCdtNtries><TtlDbtNtries><NbOfNtries>${db.length}</NbOfNtries><Sum>${sum(db).toFixed(2)}</Sum></TtlDbtNtries></TxsSummry>${rows.map(x=>xNtry(x,{amt:am(x),ccy:cc})).join('')}
     </Stmt>`;
   }).join('');
   const xml=`<?xml version="1.0" encoding="UTF-8"?>

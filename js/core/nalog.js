@@ -15,10 +15,11 @@ export function ibanOk(s){
   let m=0;for(const ch of s.slice(4)+s.slice(0,4)){const v=/\d/.test(ch)?+ch:ch.charCodeAt(0)-55;m=(m*(v>9?100:10)+v)%97;}
   return m===1;
 }
-export function parseAmt(s){s=String(s).trim().replace(/\s/g,'');if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');const n=+s;return isFinite(n)?r2(n):NaN;}
+// Croatian format: decimal comma, dot for thousands ("1.234,56"); without a comma, dots in groups of three are thousands ("18.022")
+export function parseAmt(s){s=String(s).trim().replace(/\s/g,'');if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');else if(/^\d{1,3}(\.\d{3})+$/.test(s))s=s.replace(/\./g,'');const n=+s;return isFinite(n)?r2(n):NaN;}
 export const PAY_COUNTRIES={HR:'Hrvatska',AT:'Austrija',BE:'Belgija',BG:'Bugarska',CY:'Cipar',CZ:'Češka',DK:'Danska',EE:'Estonija',FI:'Finska',FR:'Francuska',DE:'Njemačka',GR:'Grčka',HU:'Mađarska',IE:'Irska',IT:'Italija',LV:'Latvija',LT:'Litva',LU:'Luksemburg',MT:'Malta',NL:'Nizozemska',PL:'Poljska',PT:'Portugal',RO:'Rumunjska',SK:'Slovačka',SI:'Slovenija',ES:'Španjolska',SE:'Švedska',IS:'Island',LI:'Lihtenštajn',NO:'Norveška',CH:'Švicarska',GB:'Ujedinjeno Kraljevstvo',MC:'Monako',SM:'San Marino',AD:'Andora',VA:'Vatikan',BA:'Bosna i Hercegovina',RS:'Srbija',ME:'Crna Gora',MK:'Sjeverna Makedonija',AL:'Albanija',TR:'Turska',US:'Sjedinjene Američke Države',CA:'Kanada',CN:'Kina'};
 // Mock list of SEPA countries (decides the payment type)
-export const SEPA_CC=new Set(['HR','AT','BE','BG','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','CH','GB','MC','SM','AD','VA']);
+export {SEPA_CC} from './seed.js';
 Object.assign(COUNTRIES,PAY_COUNTRIES);
 // ISO 20022 purpose codes (ExternalPurpose) and category purpose codes (ExternalCategoryPurpose) with Croatian labels; no FCOL, INTE or FCIN in categories
 export const PURPOSE_CODES={COST:'Troškovi',SALA:'Plaća',SUPP:'Plaćanje dobavljaču',TAXS:'Porez',VATX:'PDV',RENT:'Najam',GDSV:'Kupnja robe i usluga',GDDS:'Kupnja robe',SCVE:'Kupnja usluga',PENS:'Mirovina',ELEC:'Električna energija',PHON:'Telefon',WTER:'Voda',GASB:'Plin',INSU:'Osiguranje',LOAN:'Kredit',INTC:'Prijenos unutar tvrtke',BONU:'Bonus',CHAR:'Donacija',GOVT:'Plaćanje državi',SSBE:'Socijalna davanja',DIVI:'Dividenda',OTHR:'Ostalo'};
@@ -37,7 +38,7 @@ export const TPL_MAX=30;
 export const tplAll=()=>getTemplates();
 export const tplStore=l=>setTemplates(l,TPL_MAX);
 // Form fields saved in a template
-export function tplFields(d){const f=Object.assign({},d);delete f.date;delete f.instant;delete f.urgent;f.extra=(d.extra||[]).map(x=>Object.assign({},x));return f;}
+export function tplFields(d){const f=Object.assign({},d);delete f.date;delete f.instant;f.extra=(d.extra||[]).map(x=>Object.assign({},x));return f;}
 export const tplFind=id=>tplAll().find(t=>String(t.id)===String(id));
 // "Spremi kao predložak" on Novo plaćanje; the same name replaces the existing template
 export function tplSave(name,d,accId){saveTemplate({id:Date.now(),name,acc:accId,f:tplFields(d),uses:0,lastUsed:null},TPL_MAX);}

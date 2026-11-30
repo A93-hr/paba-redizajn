@@ -1,7 +1,7 @@
 /* ---- App routes (one page, index.html) and leaving forms ----
-   #/ Računi i promet · #/novo-placanje order · #/predlosci/novi and #/predlosci/<id> template (same form)
+   #/ Računi · #/prometi Prometi (booked items with filters in the URL) · #/novo-placanje order · #/predlosci/novi and #/predlosci/<id> template (same form)
    #/predlosci template list · #/izvodi Izvodi (?racun=&mjesec=) · #/pregled-naloga Pregled naloga (?status=&datoteka=)
-   #/nalozi-iz-datoteke pain.001 import · #/zahtjevi Zahtjevi · #/administracija-zahtjeva mock request-type admin · #/mjenjacnica Mjenjačnica (?racun=)
+   #/nalozi-iz-datoteke pain.001 import · #/zahtjevi Zahtjevi · #/dev/zahtjevi mock request-type admin (old #/administracija-zahtjeva) · #/dev/pain001, #/dev/hub3 generators · #/mjenjacnica Mjenjačnica (?racun=) · #/stednja Štednja (?ugovor=) · #/stednja/nova opening a saving
    #/dev/docs[/<file>] Dokumentacija · #/dev/stil[/<section>] Stilski vodič (Dev section) */
 import {tplAll} from './core/nalog.js';
 import {accN,getTx,isVisible,payAccounts,state,subscribe,useTemplate,visible} from './core/store.js';
@@ -19,17 +19,21 @@ import {openOrders,showOrders} from './screens/pregled-naloga.js';
 import {renderAccounts,revealAcc} from './screens/promet-racuni.js';
 import {updateRangeLbl} from './screens/promet-razdoblje.js';
 import {focusTx,renderAsideDefault,renderList} from './screens/promet.js';
-import {showImportView} from './screens/uvoz-pain.js';
+import {showImportView,showPainGen} from './screens/uvoz-pain.js';
+import {showSavings} from './screens/stednja.js';
+import {SAV_NEW_HASH,showSavNew} from './screens/stednja-nova.js';
+import {TR_HASH,prometiEnter,prometiLeave,showPrometi} from './screens/prometi.js';
 import {showReqAdmin} from './screens/zahtjevi-admin.js';
 import {showAxe} from './dev/axe-provjera.js';
 import {showA11yStatement} from './screens/pristupacnost.js';
+import {showHubGen} from './screens/uplatnica.js';
 import {reqDirty,reqReset,showRequests} from './screens/zahtjevi.js';
 import {closeAllModals,closeModal,onModalClose,openModal,setSeg} from './ui/common.js';
 import {closeMenu,shellActive} from './ui/shell.js';
 export let curView='promet',leaveCb=null,leaveOk=false,afterPromet=null;
-const VIEWS={promet:'#promView',pay:'#payView',tpl:'#payView',stmt:'#stmtView',tplList:'#tplListView',orders:'#ordView',imp:'#impView',req:'#reqView',reqAdmin:'#raView',fx:'#fxView',devDocs:'#devDocsView',devStyle:'#devStyleView',a11y:'#a11yView',devA11y:'#devA11yView'};
-const NAV={promet:'promet',pay:'placanja',tpl:'predlosci',tplList:'predlosci',stmt:'izvodi',orders:'pregled',imp:'datoteke',req:'zahtjevi',reqAdmin:'',fx:'mjenjacnica',devDocs:'devdocs',devStyle:'devstil',a11y:'a11y',devA11y:'deva11y'};
-const TITLES={promet:'Računi i promet',pay:'Novo plaćanje',tpl:'Predložak',tplList:'Predlošci',stmt:'Izvodi',orders:'Pregled naloga',imp:'Nalozi iz datoteke',req:'Zahtjevi',reqAdmin:'Administracija zahtjeva',fx:'Mjenjačnica',devDocs:'Dokumentacija (Dev)',devStyle:'Stilski vodič (Dev)',a11y:'Izjava o pristupačnosti',devA11y:'Pristupačnost (Dev)'};
+const VIEWS={promet:'#promView',prometi:'#trView',pay:'#payView',tpl:'#payView',stmt:'#stmtView',tplList:'#tplListView',orders:'#ordView',imp:'#impView',req:'#reqView',reqAdmin:'#raView',fx:'#fxView',devDocs:'#devDocsView',devStyle:'#devStyleView',a11y:'#a11yView',devA11y:'#devA11yView',devPain:'#devPainView',devHub:'#devHubView',sav:'#savView',savNew:'#savNewView'};
+const NAV={promet:'promet',prometi:'prometi',pay:'placanja',tpl:'predlosci',tplList:'predlosci',stmt:'izvodi',orders:'pregled',imp:'datoteke',req:'zahtjevi',reqAdmin:'devzahtjevi',fx:'mjenjacnica',devDocs:'devdocs',devStyle:'devstil',a11y:'a11y',devA11y:'deva11y',devPain:'devpain',devHub:'devhub',sav:'stednja',savNew:'stednja'};
+const TITLES={promet:'Računi',prometi:'Prometi',pay:'Novo plaćanje',tpl:'Predložak',tplList:'Predlošci',stmt:'Izvodi',orders:'Pregled naloga',imp:'Nalozi iz datoteke',req:'Zahtjevi',reqAdmin:'Administracija zahtjeva',fx:'Mjenjačnica',devDocs:'Dokumentacija (Dev)',devStyle:'Stilski vodič (Dev)',a11y:'Izjava o pristupačnosti',devA11y:'Pristupačnost (Dev)',devPain:'Generator pain.001 (Dev)',devHub:'Generator HUB-3 barkoda (Dev)',sav:'Štednja',savNew:'Nova štednja'};
 export function routeOf(h){
   h=h||'';
   if(h.startsWith(PAY_HASH))return 'pay';
@@ -39,7 +43,12 @@ export function routeOf(h){
   if(h.startsWith('#/nalozi-iz-datoteke'))return 'imp';
   if(h.startsWith('#/pregled-naloga')||h==='#/nalozi'||h.startsWith('#/nalozi?'))return 'orders';
   if(h.startsWith('#/zahtjevi'))return 'req';
-  if(h.startsWith('#/administracija-zahtjeva'))return 'reqAdmin';
+  if(h.startsWith('#/dev/zahtjevi')||h.startsWith('#/administracija-zahtjeva'))return 'reqAdmin';
+  if(h.startsWith('#/dev/pain001'))return 'devPain';
+  if(h.startsWith('#/dev/hub3'))return 'devHub';
+  if(h===TR_HASH||h.startsWith(TR_HASH+'?'))return 'prometi';
+  if(h.startsWith(SAV_NEW_HASH))return 'savNew';
+  if(h==='#/stednja'||h.startsWith('#/stednja?'))return 'sav';
   if(h.startsWith('#/mjenjacnica'))return 'fx';
   if(h.startsWith('#/dev/docs'))return 'devDocs';
   if(h.startsWith('#/dev/stil'))return 'devStyle';
@@ -66,13 +75,17 @@ function closeDrawers(){
   ['#asideBack','#stAsideBack','#tpAsideBack','#impAsideBack','#reqAsideBack'].forEach(s=>{const b=$(s);if(b)b.hidden=true;});
 }
 // Account picker, period picker and the details panel (#aside) belong to promet; Pregled naloga reuses the same elements
-const SHARED=[['#pickWrap','#ordPickSlot'],['#rangeWrap','#ordRangeSlot'],['#aside','#ordAsideSlot'],['#asideBack','#ordAsideSlot']];
+// Elements of Računi shown on other screens: slot after which each one is placed (Pregled naloga, Prometi)
+const SHARED_ELS=['#pickWrap','#rangeWrap','#aside','#asideBack'];
+const SHARED={orders:{'#pickWrap':'#ordPickSlot','#rangeWrap':'#ordRangeSlot','#aside':'#ordAsideSlot','#asideBack':'#ordAsideSlot'},
+  prometi:{'#rangeWrap':'#trRangeSlot','#aside':'#trAsideSlot','#asideBack':'#trAsideSlot'}};
 const homes={};
 function mountShared(v){
-  SHARED.slice().reverse().forEach(([sel,slot])=>{
+  const map=SHARED[v]||{};
+  SHARED_ELS.slice().reverse().forEach(sel=>{
     const el=$(sel);if(!el)return;
     if(!homes[sel]){homes[sel]=document.createComment(sel);el.parentNode.insertBefore(homes[sel],el);}
-    if(v==='orders')$(slot).after(el);else homes[sel].after(el);
+    if(map[sel])$(map[sel]).after(el);else homes[sel].after(el);
   });
   // On Pregled naloga the period filters by entry date
   const rw=$('#rangeWrap');if(rw){if(v==='orders')rw.title='Razdoblje se odnosi na datum unosa naloga';else rw.removeAttribute('title');}
@@ -81,7 +94,9 @@ function mountShared(v){
 function consumePending(){const p=pf.pending;pf.pending=null;npFill(p.src,p.tpl);if(p.edit)npEditLoaded(p.src);}
 export function showView(v){
   const prev=curView;curView=v;
-  if(v==='orders'||prev==='orders')mountShared(v);
+  if(prev==='prometi'&&v!=='prometi')prometiLeave();
+  if(v==='prometi'&&prev!=='prometi')prometiEnter();
+  if(SHARED[v]||SHARED[prev])mountShared(v);
   Object.values(VIEWS).forEach(s=>{const el=$(s);if(el)el.hidden=true;});
   $(VIEWS[v]).hidden=false;
   shellActive(NAV[v]);closeMenu();
@@ -105,10 +120,15 @@ export function showView(v){
   else if(v==='req'){showRequests();scrollTo(0,0);}
   else if(v==='reqAdmin'){showReqAdmin();scrollTo(0,0);}
   else if(v==='fx'){showFx();scrollTo(0,0);}
+  else if(v==='prometi'){showPrometi();scrollTo(0,0);}
+  else if(v==='sav'){showSavings();scrollTo(0,0);}
+  else if(v==='savNew'){showSavNew();scrollTo(0,0);}
   else if(v==='devDocs'){showDevDocs();scrollTo(0,0);}
   else if(v==='devStyle'){showStyleGuide();scrollTo(0,0);}
   else if(v==='a11y'){showA11yStatement();scrollTo(0,0);}
   else if(v==='devA11y'){showAxe();scrollTo(0,0);}
+  else if(v==='devPain'){showPainGen();scrollTo(0,0);}
+  else if(v==='devHub'){showHubGen();scrollTo(0,0);}
   else if(v==='orders'){showOrders();scrollTo(0,0);}
   else{
     renderAccounts();renderList();if(!state.sel)renderAsideDefault();
@@ -135,6 +155,8 @@ addEventListener('hashchange',()=>{
   else if(want==='orders')showOrders();
   else if(want==='req')showRequests();
   else if(want==='fx')showFx();
+  else if(want==='prometi')showPrometi();
+  else if(want==='sav')showSavings();
   else if(want==='devDocs')showDevDocs();
   else if(want==='devStyle'){showStyleGuide();scrollTo(0,0);}
   else if(want==='promet'){const f=afterPromet;afterPromet=null;if(f)f();}

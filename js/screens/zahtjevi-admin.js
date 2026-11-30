@@ -1,4 +1,4 @@
-/* Administracija zahtjeva (demo, route #/administracija-zahtjeva): simulated bank interface for the request types in the store.
+/* Administracija zahtjeva (Dev, route #/dev/zahtjevi): simulated bank interface for the request types in the store.
    Table (order, title, active, last change, ⋯ Edit/Duplicate/Delete) and a form with a live preview of the user's Novi zahtjev card.
    Types are generic: no category or icon.
    A type with sent requests cannot be deleted (deactivation is offered). Changes show on Zahtjevi immediately. */

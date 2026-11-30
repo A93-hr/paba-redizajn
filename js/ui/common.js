@@ -2,7 +2,7 @@
 import {$} from '../core/util.js';
 export const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 export const norm=s=>s.toLowerCase().replace(/đ/g,'d').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[–—]/g,'-').replace(/\s+/g,' ').trim();
-export function setSeg(id,v){document.querySelectorAll(id+' button[data-v]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===String(v)));}
+export function setSeg(id,v){document.querySelectorAll(id+' button[data-v]').forEach(b=>b.setAttribute(b.getAttribute('role')==='menuitemradio'?'aria-checked':'aria-pressed',b.dataset.v===String(v)));}
 export function toast(m){const e=$('#toast');e.textContent=m;e.classList.add('show');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('show'),2600);}
 // Challenge/response for signing (mock token: response digit = (7 * challenge digit + 3) mod 10). A challenge is valid for 1 minute.
 export const CHAL_TTL=60000,CHAL_WARN=30000;
@@ -68,7 +68,7 @@ export function infoHTML(text){
 /* ---------- Modali ---------- */
 const lastFocus={};
 // Order decides which modal Escape closes when two are open (generator above import)
-export const MODALS=['askDlg','revokeDlg','reqDlg','leaveDlg','hubDlg','setDlg','stmtDlg','expDlg','payDlg','depDlg','slipDlg'];
+export const MODALS=['askDlg','revokeDlg','reqDlg','leaveDlg','stmtDlg','expDlg','payDlg','depDlg','slipDlg'];
 const closeHooks={};
 // A screen registers cleanup for closing its modal; the hook returns true if it set focus itself
 export function onModalClose(id,fn){closeHooks[id]=fn;}

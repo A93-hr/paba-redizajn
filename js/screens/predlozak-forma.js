@@ -1,5 +1,5 @@
 /* Novo plaćanje form in template mode: routes #/predlosci/novi and #/predlosci/<id> on index.html.
-   Same fields and checks as an order (novo-placanje.js); the amount is a default and optional, no execution date, Hitno, Instant or signing.
+   Same fields and checks as an order (novo-placanje.js); the amount is a default and optional, no execution date, Instant or signing.
    The template list is route #/predlosci (predlosci.js). */
 import {TPL_MAX,tplFields,tplFind} from '../core/nalog.js';
 import {acc,deleteTemplate,putTemplate} from '../core/store.js';

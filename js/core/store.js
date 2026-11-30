@@ -4,7 +4,7 @@
    - Everything is saved in localStorage under one key ('paba-demo') with a version field; on a version mismatch the state is regenerated (seedData).
    - Changes are announced to subscribers (subscribe); changes from another browser tab arrive through the 'storage' event.
    Initial data comes from core/seed.js (seedData). */
-import {NOTICES,RATE_LIST,REQUEST_TYPES,seedData} from './seed.js';
+import {NOTICES,RATE_LIST,REQUEST_TYPES,SEED_SAVINGS,channelOf,seedData} from './seed.js';
 import {TODAY,clockElapsed,nowHM,r2,setClock} from './util.js';
 export const ACCOUNTS=[],TX=[];
 export const acc=id=>ACCOUNTS.find(a=>a.id===id);
@@ -13,7 +13,7 @@ export const ibanRaw=a=>a.iban.replace(/\s/g,'');
 export const depositOnly=a=>a.type==='Štedni'||a.type==='Kredit';
 export const partija=a=>ibanRaw(a).slice(11);
 
-export const STORE_KEY='paba-demo',STORE_VERSION=4;
+export const STORE_KEY='paba-demo',STORE_VERSION=8;
 // UI settings survive "Vrati demo podatke"
 export const UI_SETTINGS=['theme','density','aside','railCollapsed','cols','detailSecs','subject','mockAccounts','mockAccountsOsoba','stmtAcc','stmtYm','devNav'];
 // Old separate localStorage keys; migrated into the store once
@@ -27,7 +27,7 @@ export function storeFill(accounts,tx){ACCOUNTS.length=0;ACCOUNTS.push(...accoun
 export function storeFresh(settings){
   const d=seedData();
   storeFill(d.accounts,d.tx);
-  S={version:STORE_VERSION,accounts:ACCOUNTS,tx:TX,templates:[],imports:[],requests:[],requestTypes:seedRequestTypes(),rateList:seedRateList(),notices:seedNotices(),noticeRead:[],notifRead:[],settings:settings||{},counters:{reqSeq:0,painSeq:0,nextId:900000,nextNo:999600},delivery:{},elapsedMs:0};
+  S={version:STORE_VERSION,accounts:ACCOUNTS,tx:TX,templates:[],imports:[],requests:[],requestTypes:seedRequestTypes(),rateList:seedRateList(),notices:seedNotices(),noticeRead:[],notifRead:[],savings:seedSavings(),settings:settings||{},counters:{reqSeq:0,painSeq:0,nextId:900000,nextNo:999600},delivery:{},elapsedMs:0};
 }
 // One-off migration of old keys (from before the store existed)
 export function storeMigrate(){
@@ -52,6 +52,7 @@ export function storeLoad(){
     if(!Array.isArray(S.notices))S.notices=seedNotices();
     if(!Array.isArray(S.noticeRead))S.noticeRead=[];
     if(!Array.isArray(S.notifRead))S.notifRead=[];
+    if(!Array.isArray(S.savings))S.savings=seedSavings();
   }else{
     // New version: keep UI settings, regenerate everything else
     const keep={};if(raw&&raw.settings)UI_SETTINGS.forEach(k=>{if(raw.settings[k]!==undefined)keep[k]=raw.settings[k];});
@@ -99,7 +100,10 @@ export function queryTx(f={}){
 export const nextTxId=()=>{const v=S.counters.nextId++;storeSave();return v;};
 export const nextOrderNo=()=>{const v=S.counters.nextNo++;storeSave();return String(v);};
 // Adds one or more transactions or orders and recomputes account balances
+// Executed items get their processing channel
+const stampChannel=t=>{if(t.st==='ok'&&t.channel===undefined)t.channel=channelOf(t);};
 export function addOrder(...txs){
+  txs.forEach(stampChannel);
   TX.push(...txs);
   [...new Set(txs.map(t=>t.acc))].forEach(id=>{const a=acc(id);if(a)recomputeBalances(a);});
   changed({type:'tx',ids:txs.map(t=>t.id)});
@@ -108,7 +112,7 @@ export function addOrder(...txs){
 // Changes order fields; remove: names of fields to delete
 export function updateTx(id,patch,opts={}){
   const t=getTx(id);if(!t)return null;
-  Object.assign(t,patch);(opts.remove||[]).forEach(k=>delete t[k]);
+  Object.assign(t,patch);(opts.remove||[]).forEach(k=>delete t[k]);stampChannel(t);
   const a=acc(t.acc);if(a&&!opts.noBalances)recomputeBalances(a);
   changed({type:'tx',ids:[id]},opts);
   return t;
@@ -167,6 +171,25 @@ export function markNoticesShown(){try{sessionStorage.setItem(NOTICE_SESSION,'1'
 /* ---- Activity notifications (bell): read keys; the notifications themselves are derived from transactions and requests ---- */
 export const isNotifRead=key=>S.notifRead.includes(key);
 export function markNotifRead(keys){const add=keys.filter(k=>!S.notifRead.includes(k));if(!add.length)return;S.notifRead.push(...add);if(S.notifRead.length>500)S.notifRead=S.notifRead.slice(-500);changed({type:'notifRead'});}
+
+/* ---- Savings (štednja): {id, no, owner, auth, holder, product, kind, type, amount, ccy, term, open, rate, rateType, rentFreq,
+   onMaturity, debitAcc, payoutAcc, acc, status, closed, signedAt, audit} ---- */
+function seedSavings(){return JSON.parse(JSON.stringify(SEED_SAVINGS));}
+export const getSavings=()=>S.savings.slice();
+export const getSaving=id=>S.savings.find(x=>x.id===id);
+// Contract number ŠT-yyyy-nnnnnn from a counter
+export function nextSavingNo(){const n=(S.counters.savSeq||123)+1;S.counters.savSeq=n;storeSave();return `ŠT-${TODAY.slice(0,4)}-${String(n).padStart(6,'0')}`;}
+// Books a new saving: debits the account (EUR balance or a foreign sub-account) and adds the "Oročenje" transaction
+export function bookSaving(sv,t){
+  const a=acc(t.acc);
+  if(a){
+    if(sv.ccy==='EUR')Object.assign(a,{bal:r2(a.bal-sv.amount),avail:r2(a.avail-sv.amount)});
+    else a.fx=(a.fx||[]).map(([k,v])=>[k,k===sv.ccy?r2(v-sv.amount):v]);
+    emit({type:'account',id:a.id});
+  }
+  S.savings.unshift(sv);changed({type:'savings'});
+  return addOrder(t);
+}
 
 /* ---- Request types (mock bank API): {id, title, info, active, order, updated} ---- */
 function seedRequestTypes(){return JSON.parse(JSON.stringify(REQUEST_TYPES));}

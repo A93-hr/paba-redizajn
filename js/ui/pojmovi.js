@@ -9,7 +9,9 @@ export const GLOSSARY={
   'pain.001':'Standardni XML oblik datoteke s nalozima za plaćanje (ISO 20022). Takvu datoteku izrađuje knjigovodstveni ili platni program.',
   SEPA:'Jedinstveno područje plaćanja u eurima: zemlje EU-a i još nekoliko europskih zemalja.',
   'SWIFT/BIC':'Međunarodna oznaka banke primatelja, 8 ili 11 znakova. Za hrvatske račune nije obavezna.',
-  'HUB-3':'Hrvatski standard za 2D barkod na uplatnici. Barkod sadrži sve podatke za plaćanje.'
+  'HUB-3':'Hrvatski standard za 2D barkod na uplatnici. Barkod sadrži sve podatke za plaćanje.',
+  EKS:'Efektivna kamatna stopa: stvarni godišnji prinos štednje, uz uključen način i učestalost isplate kamate. Služi za usporedbu ponuda.',
+  Renta:'Štednja kod koje uložite veći iznos, a kamatu primate periodično (npr. mjesečno) na svoj račun. Glavnica ostaje oročena do dospijeća.'
 };
 let seq=0;
 export function enhanceTerms(root){

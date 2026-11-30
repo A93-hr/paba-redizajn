@@ -7,7 +7,8 @@ import {TX,acc,ibanRaw,loadN,state,subscribe,visible} from '../core/store.js';
 import {$,TODAY,addDays,fromIso,lastDay,money,nf,pad,plural,r2} from '../core/util.js';
 import {balAt,booked,dHR,stmtCamt,stmtCamtParts,stmtDays,stmtPdf,stmtPdfParts,stmtSeq} from '../lib/docs.js';
 import {openStatementHTML} from '../lib/docs-html.js';
-import {curView,goToPromet} from '../router.js';
+import {curView} from '../router.js';
+import {prometiHash} from './prometi.js';
 import {esc,toast} from '../ui/common.js';
 import {DELIV_FMT,DELIV_FREQ,deliveryOf,openDelivery} from '../ui/dostava.js';
 import {shellGet,shellSet} from '../ui/shell.js';
@@ -211,7 +212,7 @@ $('#stAside').addEventListener('click',e=>{
   if(e.target.closest('#stCyNext')){sv.cardY++;renderAside();$('#stCyNext').focus();return;}
   if(e.target.closest('#stDeliv'))return openDelivery(sv.acc,()=>renderAside());
   const pv=e.target.closest('[data-pv]');if(!pv)return;
-  if(pv.dataset.pv==='promet')goToPromet({acc:sv.acc,from:sv.sel,to:sv.sel});
+  if(pv.dataset.pv==='promet')location.hash=prometiHash({acc:sv.acc,from:sv.sel,to:sv.sel});
   else if(pv.dataset.pv==='html')openStatementHTML(acc(sv.acc),sv.sel,sv.sel);
   else download(pv.dataset.pv,[sv.sel]);
 });

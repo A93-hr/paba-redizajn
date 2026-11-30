@@ -9,6 +9,7 @@ import {$,TODAY,USER,money,nowHM,nowTs,plural} from '../core/util.js';
 import {dHR,makeConfirmations,txNo} from '../lib/docs.js';
 import {curView,goToPromet} from '../router.js';
 import {announce,bindResp,checkResp,closeModal,esc,makeChallenge,norm,onModalClose,openModal,registerModal,showChallenge} from '../ui/common.js';
+import {setMoneyDec} from '../ui/iznos.js';
 const fx={acc:null,from:'EUR',to:null,side:'from',q:null,ch:null,done:null,cash:false};
 export const fxAccounts=()=>visible().filter(a=>a.fx&&a.fx.length&&!a.blocked);
 const ccysOf=a=>['EUR'].concat(a.fx.map(f=>f[0])).filter(hasRate);
@@ -36,6 +37,8 @@ function drawCurs(){
   [['#fxCurFrom',fx.from,'Valuta koju prodajem'],['#fxCurTo',fx.to,'Valuta koju kupujem']].forEach(([sel,c,l])=>{
     $(sel+' b').textContent=c;$(sel).setAttribute('aria-label',`${l}: ${c}, ${ccyName(c)}`);
   });
+  // Amount fields follow the currency's decimals (JPY and HUF without)
+  setMoneyDec($('#fxAmtFrom'),decOf(fx.from));setMoneyDec($('#fxAmtTo'),decOf(fx.to));
 }
 // Recomputes the quote from the side the user typed into; the other side shows the result
 function recalc(){

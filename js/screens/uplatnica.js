@@ -272,11 +272,11 @@ export function hgRandom(){
 }
 export let hgTimer=null,hgSeq=0,hgLast=null,hgInit=false;
 export const hgFill=(v,raw)=>{SLIP_KEYS.forEach(k=>$('#hg_'+k).value=v[k]??'');$('#hgRaw').checked=raw;hgRender();};
-export function openHubGen(){
-  $('#menu').classList.remove('open');
-  if(!hgInit){hgInit=true;hgFill(HUB3_SPEC,false);}else hgRender();
-  openModal('hubDlg','[data-tpl="spec"]');
-}
+// Dev → Generator HUB-3 barkoda is a route (#/dev/hub3); openHubGen navigates there (Ctrl K)
+export const HUB_GEN_HASH='#/dev/hub3';
+export function openHubGen(){if(location.hash!==HUB_GEN_HASH)location.hash=HUB_GEN_HASH;else showHubGen();}
+// Route #/dev/hub3 (called by router.js)
+export function showHubGen(){if(!hgInit){hgInit=true;hgFill(HUB3_SPEC,false);}else hgRender();}
 export function hgFields(raw){
   const f={hdr:HUB3_HDR};
   SLIP_KEYS.forEach(k=>f[k]=$('#hg_'+k).value.trim());
@@ -321,7 +321,7 @@ export async function hgRender(){
 export const hgStamp=()=>`${TODAY.replace(/-/g,'')}_${nowHM().replace(':','')}`;
 $('#hubForm').addEventListener('input',()=>{clearTimeout(hgTimer);hgTimer=setTimeout(hgRender,200);});
 $('#hgRaw').addEventListener('change',hgRender);
-document.querySelectorAll('#hubDlg [data-tpl]').forEach(b=>b.onclick=()=>{const t=b.dataset.tpl;hgFill(t==='spec'?HUB3_SPEC:t==='rand'?hgRandom():HUB3_ERR,t==='err');});
+document.querySelectorAll('#devHubView [data-tpl]').forEach(b=>b.onclick=()=>{const t=b.dataset.tpl;hgFill(t==='spec'?HUB3_SPEC:t==='rand'?hgRandom():HUB3_ERR,t==='err');});
 $('#hgPng').onclick=async()=>{
   if(!hgLast)return;
   const bc=await hub3Draw(hgLast.text,8,8);
@@ -334,7 +334,5 @@ $('#hgPdf').onclick=async()=>{
   catch(err){$('#hgMsgs').insertAdjacentHTML('afterbegin',`<div class="hubmsg bad">PDF nije generiran: ${esc(err.message||err)}</div>`);}
   btn.disabled=false;
 };
-$('#hgPay').onclick=()=>{if(!hgLast)return;const t=hgLast.text;closeModal('hubDlg');openSlip(t);};
-$('#hgClose').onclick=()=>closeModal('hubDlg');
-$('#openHubGen').onclick=openHubGen;
+$('#hgPay').onclick=()=>{if(!hgLast)return;openSlip(hgLast.text);};
 onModalClose('slipDlg',()=>{camStop();const t=slip&&slip.done;slip=null;if(t&&curView==='promet'){focusTx(t.id);return true;}});

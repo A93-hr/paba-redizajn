@@ -1,6 +1,7 @@
 /* ---------- Period picker ---------- */
 import {state} from '../core/store.js';
 import {$,TODAY,addDays,fmtLong,fromIso,lastDay,pad,toIso} from '../core/util.js';
+import {curView} from '../router.js';
 import {filtersChanged} from './promet.js';
 import {norm,setSeg} from '../ui/common.js';
 export const MSHORT=['Sij','Velj','Ožu','Tra','Svi','Lip','Srp','Kol','Ruj','Lis','Stu','Pro'];
@@ -131,8 +132,10 @@ export function openRange(){
 }
 export function closeRange(){$('#rangePop').classList.remove('open');$('#rangeBtn').setAttribute('aria-expanded','false');}
 export function applyRange(from,to){state.period='custom';state.from=from;state.to=to||from;setSeg('#periodSeg','custom');updateRangeLbl();closeRange();filtersChanged();$('#rangeBtn').focus();}
-export function clearRange(){state.period='month';state.from=state.to=null;setSeg('#periodSeg','month');updateRangeLbl();closeRange();filtersChanged();$('#rangeBtn').focus();}
-export function cancelRange(){const p=cal.prev||{period:'month',from:null,to:null};state.period=p.period;state.from=p.from;state.to=p.to;setSeg('#periodSeg',p.period);updateRangeLbl();closeRange();filtersChanged();$('#rangeBtn').focus();}
+// Prometi defaults to the last 180 days, the other screens to the current month
+export const defPeriod=()=>curView==='prometi'?'180':'month';
+export function clearRange(){state.period=defPeriod();state.from=state.to=null;setSeg('#periodSeg',state.period);updateRangeLbl();closeRange();filtersChanged();$('#rangeBtn').focus();}
+export function cancelRange(){const p=cal.prev||{period:defPeriod(),from:null,to:null};state.period=p.period;state.from=p.from;state.to=p.to;setSeg('#periodSeg',p.period);updateRangeLbl();closeRange();filtersChanged();$('#rangeBtn').focus();}
 export function monthClick(ym){
   const y=+ym.slice(0,4),m0=+ym.slice(5)-1,f=ym+'-01';if(f>TODAY)return;
   let t=lastDay(y,m0);if(t>TODAY)t=TODAY;

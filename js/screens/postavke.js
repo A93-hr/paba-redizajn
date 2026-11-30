@@ -47,11 +47,14 @@ export const ACTIONS=[
 {l:'Potpiši nepotpisane naloge',i:'signature',f:()=>signAll()},
 {l:'Nalozi iz datoteke (uvoz pain.001)',i:'file-import',f:()=>openImport()},
 {l:'Plati uplatnicu (2D barkod HUB-3)',i:'scan',f:()=>openSlip()},
-{l:'Generator HUB-3 barkoda',i:'barcode',f:()=>openHubGen()},
-{l:'Generator pain.001',i:'file-code',f:()=>openSettings(false)},
+{l:'Generator HUB-3 barkoda',dev:true,i:'barcode',f:()=>openHubGen()},
+{l:'Generator pain.001',dev:true,i:'file-code',f:()=>openSettings()},
 {l:'Prijenos između vlastitih računa',i:'arrows-right-left',f:()=>openInternal('tr')},
 {l:'Poruke banke',i:'mail',f:()=>openNotices()},
+{l:'Prometi',i:'list-details',f:()=>{location.hash='#/prometi';}},
 {l:'Konverzija valute',i:'arrows-exchange',f:()=>{location.hash='#/mjenjacnica';}},
+{l:'Nova štednja',i:'pig-money',f:()=>{location.hash='#/stednja/nova';}},
+{l:'Moje štednje',i:'pig-money',f:()=>{location.hash='#/stednja';}},
 {l:'Preuzmi izvod (PDF ili CAMT.053)',i:'file-download',f:()=>openStmt()},
 {l:'Izvoz prometa (Excel ili CSV)',i:'table-export',f:()=>openExport()},
 {l:'Odaberi razdoblje prometa',i:'calendar',f:()=>goToPromet({then:openRange})},
@@ -70,18 +73,18 @@ export const ACTIONS=[
 {l:'Kompaktan prikaz',i:'layout-rows',f:()=>applyDensity('compact')},
 {l:'Desni panel: uvijek prikaži',i:'layout-sidebar-right',f:()=>applyAside('pin')},
 {l:'Desni panel: automatski',i:'layout-sidebar-right-collapse',f:()=>applyAside('auto')},
-{l:'Mock: 1 račun',i:'flask',f:()=>setAccountCount(1)},
-{l:'Mock: 3 računa',i:'flask',f:()=>setAccountCount(3)},
-{l:'Mock: 7 računa',i:'flask',f:()=>setAccountCount(7)}];
+{l:'Broj računa: 1',dev:true,i:'flask',f:()=>setAccountCount(1)},
+{l:'Broj računa: 3',dev:true,i:'flask',f:()=>setAccountCount(3)},
+{l:'Broj računa: 7',dev:true,i:'flask',f:()=>setAccountCount(7)}];
 export let palIdx=0,palItems=ACTIONS;
 export function drawPal(){
   const q=$('#palIn').value.toLowerCase();
   const hits=q.length>1?TX.filter(t=>isVisible(t.acc)&&(t.t+' '+t.cp+' '+(t.ref||'')).toLowerCase().includes(q)).slice(0,4).map(t=>({l:t.t+' · '+eur(t.amt),i:'receipt',f:()=>goToPromet({ids:[t.id]})})):[];
   // Request-type actions are rebuilt on every open (the bank manages the types); each opens Zahtjevi with the type preselected
-  const all=ACTIONS.concat([{l:'Novi zahtjev',i:'message-plus',f:()=>{location.hash='#/zahtjevi?fokus=vrsta';}}],activeRequestTypes().map(t=>({l:t.title,i:'message-2',f:()=>{location.hash='#/zahtjevi?vrsta='+encodeURIComponent(t.id);}})),[{l:'Administracija zahtjeva (demo)',i:'adjustments-cog',f:()=>{location.hash='#/administracija-zahtjeva';}}]);
+  const all=ACTIONS.concat([{l:'Novi zahtjev',i:'message-plus',f:()=>{location.hash='#/zahtjevi?fokus=vrsta';}}],activeRequestTypes().map(t=>({l:t.title,i:'message-2',f:()=>{location.hash='#/zahtjevi?vrsta='+encodeURIComponent(t.id);}})),[{l:'Administracija zahtjeva',dev:true,i:'adjustments-cog',f:()=>{location.hash='#/dev/zahtjevi';}}]);
   palItems=all.filter(a=>a.l.toLowerCase().includes(q)).concat(hits);
   palIdx=Math.min(palIdx,Math.max(palItems.length-1,0));
-  $('#palList').innerHTML=palItems.length?palItems.map((a,i)=>`<li class="${i===palIdx?'act':''}" data-i="${i}"><i class="ti ti-${a.i}" aria-hidden="true"></i>${esc(a.l)}${a.k?'<kbd>'+a.k+'</kbd>':''}</li>`).join(''):'<li style="color:var(--text-3)">Nema rezultata</li>';
+  $('#palList').innerHTML=palItems.length?palItems.map((a,i)=>`<li class="${i===palIdx?'act':''}" data-i="${i}"><i class="ti ti-${a.i}" aria-hidden="true"></i>${esc(a.l)}${a.dev?'<span class="badge b-neu dev-badge">Dev</span>':''}${a.k?'<kbd>'+a.k+'</kbd>':''}</li>`).join(''):'<li style="color:var(--text-3)">Nema rezultata</li>';
 }
 export function openPal(){$('#overlay').classList.add('open');$('#palIn').value='';palIdx=0;drawPal();$('#palIn').focus();}
 export function closePal(){$('#overlay').classList.remove('open');}

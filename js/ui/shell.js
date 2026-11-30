@@ -10,7 +10,8 @@ import {plural} from '../core/util.js';
 import {registerModal,trackOpen} from './common.js';
 // Menu items; a group (Plaćanja) is a label with indented sub-items and is always open; badge 'drafts' counts drafts
 export const SHELL_NAV=[
-  {id:'promet',l:'Računi i promet',i:'layout-dashboard',href:'#/'},
+  {id:'promet',l:'Računi',i:'layout-dashboard',href:'#/'},
+  {id:'prometi',l:'Prometi',i:'list-details',href:'#/prometi'},
   {id:'izvodi',l:'Izvodi',i:'file-text',href:'#/izvodi'},
   {group:'Plaćanja',gid:'navGrpPay',items:[
     {id:'placanja',l:'Novo plaćanje',i:'send',href:'#/novo-placanje'},
@@ -19,19 +20,22 @@ export const SHELL_NAV=[
     {id:'predlosci',l:'Predlošci',i:'template',href:'#/predlosci'}]},
   {id:'zahtjevi',l:'Zahtjevi',i:'message-2',href:'#/zahtjevi'},
   {id:'kartice',l:'Kartice',i:'credit-card'},
-  {id:'stednja',l:'Štednja',i:'pig-money'},
+  {id:'stednja',l:'Štednja',i:'pig-money',href:'#/stednja'},
   {id:'krediti',l:'Krediti',i:'cash-banknote'},
   {id:'mjenjacnica',l:'Mjenjačnica',i:'arrows-exchange',href:'#/mjenjacnica'}];
 // Dev group (documentation and style guide) sits at the bottom of the rail, above Sklopi; setting 'devNav' (default on)
 export const SHELL_DEV={group:'Dev',gid:'navGrpDev',items:[
   {id:'devdocs',l:'Dokumentacija',i:'book-2',href:'#/dev/docs'},
   {id:'devstil',l:'Stilski vodič',i:'palette',href:'#/dev/stil'},
-  {id:'deva11y',l:'Pristupačnost',i:'accessible',href:'#/dev/a11y'}]};
+  {id:'deva11y',l:'Pristupačnost',i:'accessible',href:'#/dev/a11y'},
+  {id:'devpain',l:'Generator pain.001',i:'file-code',href:'#/dev/pain001'},
+  {id:'devhub',l:'Generator HUB-3',i:'barcode',href:'#/dev/hub3'},
+  {id:'devzahtjevi',l:'Administracija zahtjeva',i:'adjustments-cog',href:'#/dev/zahtjevi'}]};
 export const SHELL_SUBJECTS=[['firma','Firma d.o.o.'],['osoba','Marko Horvat (osobno)']];
 // Shell settings are kept in store.js
 export const shellGet=k=>{const v=getSetting(k);return v===undefined?null:v;};
 export const shellSet=(k,v)=>setSetting(k,v);
-export const shellSeg=(id,v)=>document.querySelectorAll(id+' button[data-v]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===String(v)));
+export const shellSeg=(id,v)=>document.querySelectorAll(id+' button[data-v]').forEach(b=>b.setAttribute(b.getAttribute('role')==='menuitemradio'?'aria-checked':'aria-pressed',b.dataset.v===String(v)));
 export const shellEl=id=>document.getElementById(id);
 
 // Menu item; title also gives the label in the collapsed rail (icons only)
@@ -55,31 +59,36 @@ function navLink(n,page,sub){
     <span class="demo-tag" title="Demo prototip: svi računi, osobe i iznosi su izmišljeni">${'<i class="ti ti-flask" aria-hidden="true"></i>'}<span class="dt-long">Demo prototip · izmišljeni podaci</span><span class="dt-short" aria-hidden="true">Demo</span></span>
     <span class="notif-wrap" id="notifWrap"><button class="ghost msg-btn" id="notifBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="notifPop" aria-label="Obavijesti" title="Obavijesti"><i class="ti ti-bell" style="font-size:20px" aria-hidden="true"></i><span class="nav-badge msg-badge" id="notifBadge" hidden></span></button></span>
     <button class="ghost msg-btn" id="noticeBtn" aria-haspopup="dialog" aria-label="Poruke banke" title="Poruke banke"><i class="ti ti-mail" style="font-size:20px" aria-hidden="true"></i><span class="nav-badge msg-badge" id="noticeBadge" hidden></span></button>
-    <button class="avatar" id="avatarBtn" aria-haspopup="true" aria-expanded="false" aria-label="Profil i postavke">MH</button>
-    <div class="menu card" id="menu" role="menu">
-      <div style="font-weight:600">Marko Horvat</div>
-      <div style="font-size:12px;color:var(--text-3)">Ovlaštena osoba · 2 potpisa</div>
-      <label>Tema</label>
-      <div class="seg" id="themeSeg"><button data-v="system">Sustav</button><button data-v="light">Svijetla</button><button data-v="dark">Tamna</button></div>
-      <label>Gustoća prikaza</label>
-      <div class="seg" id="densSeg"><button data-v="comfortable">Udobno</button><button data-v="compact">Kompaktno</button></div>
-      <div id="menuSlot"></div>
-      <div style="border-top:1px solid var(--border);margin:12px 0 6px"></div>
-      <a class="ghost" href="#/administracija-zahtjeva" id="reqAdminLink" style="width:100%;justify-content:flex-start"><i class="ti ti-adjustments-cog" aria-hidden="true"></i>Administracija zahtjeva (demo)</a>
-      <a class="ghost" href="#/pristupacnost" style="width:100%;justify-content:flex-start"><i class="ti ti-accessible" aria-hidden="true"></i>Izjava o pristupačnosti</a>
-      <button class="ghost" id="resetDemoBtn" style="width:100%;justify-content:flex-start"><i class="ti ti-restore" aria-hidden="true"></i>Vrati demo podatke</button>
-      <button class="ghost" style="width:100%;justify-content:flex-start"><i class="ti ti-logout" aria-hidden="true"></i>Odjava</button>
+    <button class="avatar" id="avatarBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="menu" aria-label="Profil i postavke">MH</button>
+    <div class="menu card" id="menu" role="menu" aria-label="Profil i postavke">
+      <div class="menu-head" role="presentation"><b>Marko Horvat</b><span>Ovlaštena osoba · 2 potpisa</span><span id="menuSubj"></span></div>
+      <div class="menu-sec" role="group" aria-labelledby="mhView"><div class="menu-h" id="mhView" role="presentation">Postavke prikaza</div>
+        <div class="menu-l" id="mlTheme" role="presentation">Tema</div>
+        <div class="seg menu-seg" id="themeSeg" role="group" aria-labelledby="mlTheme"><button type="button" role="menuitemradio" data-v="system">Sustav</button><button type="button" role="menuitemradio" data-v="light">Svijetla</button><button type="button" role="menuitemradio" data-v="dark">Tamna</button></div>
+        <div class="menu-l" id="mlDens" role="presentation">Gustoća prikaza</div>
+        <div class="seg menu-seg" id="densSeg" role="group" aria-labelledby="mlDens"><button type="button" role="menuitemradio" data-v="comfortable">Udobno</button><button type="button" role="menuitemradio" data-v="compact">Kompaktno</button></div>
+        <div id="menuSlot"></div>
+      </div>
+      <div class="menu-sec" role="group" aria-labelledby="mhDemo"><div class="menu-h" id="mhDemo" role="presentation">Demo</div>
+        <div id="menuSlotDemo"></div>
+        <button type="button" class="menu-it menu-sw" id="devNavSw" role="menuitemcheckbox" aria-checked="true"><span class="sw" aria-hidden="true"></span><span class="menu-t">Prikaži Dev sekciju</span></button>
+        <button type="button" class="menu-it" id="resetDemoBtn" role="menuitem"><i class="ti ti-restore" aria-hidden="true"></i><span class="menu-t">Vrati demo podatke</span></button>
+      </div>
+      <a class="menu-it" href="#/pristupacnost" role="menuitem"><i class="ti ti-accessible" aria-hidden="true"></i><span class="menu-t">Izjava o pristupačnosti</span></a>
+      <div class="menu-sep" role="separator"></div>
+      <button type="button" class="menu-it" role="menuitem"><i class="ti ti-logout" aria-hidden="true"></i><span class="menu-t">Odjava</span></button>
     </div>`;
-  const extra=shellEl('menuExtra'),slot=shellEl('menuSlot');
-  if(extra)slot.replaceWith(extra.content.cloneNode(true));else slot.remove();
-  const dsw=shellEl('devNavSw');
-  if(dsw)dsw.addEventListener('change',()=>{shellSet('devNav',dsw.checked?'1':'0');applyDevNav();});
+  // Page-specific menu items: display settings (menuExtra) and demo settings (menuExtraDemo)
+  [['menuExtra','menuSlot'],['menuExtraDemo','menuSlotDemo']].forEach(([t,sl])=>{const tpl=shellEl(t),slot=shellEl(sl);if(tpl)slot.replaceWith(tpl.content.cloneNode(true));else slot.remove();});
+  shellEl('devNavSw').addEventListener('click',()=>{shellSet('devNav',shellGet('devNav')==='0'?'1':'0');applyDevNav();});
   applyDevNav();
   // Clicking an item that leads to the current address does nothing (e.g. the active Predlošci item while editing a template leads to the list)
   rail.addEventListener('click',e=>{const a=e.target.closest('a');if(a&&(a.classList.contains('soon')||(a.getAttribute('aria-current')==='page'&&a.href===location.href)))e.preventDefault();});
 })();
 
-export function applyDevNav(){const on=shellGet('devNav')!=='0',sw=shellEl('devNavSw');shellEl('navDev').hidden=!on;if(sw)sw.checked=on;}
+// The top bar's real height drives the sticky offsets (--topbar-h): table header, details panel, scroll padding
+new ResizeObserver(()=>document.documentElement.style.setProperty('--topbar-h',shellEl('top').offsetHeight+'px')).observe(shellEl('top'));
+export function applyDevNav(){const on=shellGet('devNav')!=='0',sw=shellEl('devNavSw');shellEl('navDev').hidden=!on;if(sw)sw.setAttribute('aria-checked',String(on));}
 // A page with several routes (index.html) changes the active item
 export function shellActive(id){
   document.body.dataset.page=id;
@@ -107,8 +116,26 @@ document.addEventListener('click',e=>{if(!e.target.closest('#rail'))closeRail();
 syncRailBtn();
 
 /* ---- Profile: menu, theme and density ---- */
+/* Profile menu: role="menu" with menuitem, menuitemradio and menuitemcheckbox items; arrows move through the visible items,
+   Home/End jump, Escape closes and returns focus to the avatar, Tab closes */
+const menuItems=()=>[...shellEl('menu').querySelectorAll('[role=menuitem],[role=menuitemradio],[role=menuitemcheckbox]')].filter(el=>!el.hidden&&el.offsetParent!==null);
 export function closeMenu(){shellEl('menu').classList.remove('open');shellEl('avatarBtn').setAttribute('aria-expanded','false');}
-shellEl('avatarBtn').addEventListener('click',()=>{const o=shellEl('menu').classList.toggle('open');shellEl('avatarBtn').setAttribute('aria-expanded',o);});
+function openMenu(focusLast){
+  const subj=shellEl('subjSel');shellEl('menuSubj').textContent=subj.options[subj.selectedIndex].text;
+  shellEl('menu').classList.add('open');shellEl('avatarBtn').setAttribute('aria-expanded','true');
+  const l=menuItems();l.forEach(el=>{el.tabIndex=-1;});
+  const first=focusLast?l[l.length-1]:(shellEl('menu').querySelector('[role=menuitemradio][aria-checked=true]')||l[0]);if(first)first.focus();
+}
+shellEl('avatarBtn').addEventListener('click',()=>{if(shellEl('menu').classList.contains('open'))closeMenu();else openMenu(false);});
+shellEl('avatarBtn').addEventListener('keydown',e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();openMenu(e.key==='ArrowUp');}});
+shellEl('menu').addEventListener('keydown',e=>{
+  const l=menuItems(),i=l.indexOf(document.activeElement);
+  if(['ArrowDown','ArrowRight'].includes(e.key)){e.preventDefault();l[(i+1)%l.length].focus();}
+  else if(['ArrowUp','ArrowLeft'].includes(e.key)){e.preventDefault();l[(i-1+l.length)%l.length].focus();}
+  else if(e.key==='Home'){e.preventDefault();l[0].focus();}
+  else if(e.key==='End'){e.preventDefault();l[l.length-1].focus();}
+  else if(e.key==='Tab')closeMenu();
+});
 document.addEventListener('click',e=>{if(!e.target.closest('#menu')&&!e.target.closest('#avatarBtn'))closeMenu();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeRail();if(shellEl('menu').classList.contains('open')){closeMenu();shellEl('avatarBtn').focus();}}});
 export const darkMq=matchMedia('(prefers-color-scheme: dark)');

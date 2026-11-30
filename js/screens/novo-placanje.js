@@ -4,31 +4,34 @@
    Routes and leaving the screen are in router.js. */
 import {CATEGORY_CODES,HR_COUNTIES,KNOWN,MODELS,PAY_COUNTRIES,PURPOSE_CODES,SEPA_CC,TPL_MAX,bicOk,fmtIban,ibanOk,oibOk,parseAmt,refOk,tplAll,tplSave} from '../core/nalog.js';
 import {CP,CP_CITY,feeForKind,viaOf} from '../core/seed.js';
-import {TX,acc,addOrder,ibanRaw,isVisible,nextOrderNo,nextTxId,payAccounts,state,updateTx,useTemplate} from '../core/store.js';
+import {TX,acc,addOrder,getSetting,ibanRaw,isVisible,nextOrderNo,nextTxId,payAccounts,state,updateTx,useTemplate} from '../core/store.js';
 import {hasRate,payEur,rateTxt} from '../core/tecaj.js';
 import {$,TODAY,USER,addDays,fromIso,money,nf,nowHM,nowTs,plural,r2} from '../core/util.js';
 import {bankOf,ctryName,dHR,ownerOf,txNo} from '../lib/docs.js';
 import {curView,goToPromet} from '../router.js';
-import {vopBadge,vopFor} from './brzo-placanje.js';
+import {vopCls,vopFor} from './brzo-placanje.js';
 import {startSign} from './potpis.js';
 import {tplCardRefresh} from './predlozak-forma.js';
 import {renderAccounts} from './promet-racuni.js';
 import {renderAsideDefault,renderList} from './promet.js';
 import {esc,focusables,openModal} from '../ui/common.js';
+import {enhanceTerms} from '../ui/pojmovi.js';
+import {isLegalIban,jrrLookup} from '../core/jrr.js';
+import {searchSelect} from '../ui/searchselect.js';
 export const PAY_HASH='#/novo-placanje';
-export const EXTRA_TYPES=['Kućni broj platitelja','Poštanski broj platitelja','Županija platitelja','Kućni broj primatelja','Poštanski broj primatelja','Županija primatelja','OIB primatelja'];
-export const NP_ORDER=['dmodel','dref','iban','name','addr','city','ctry','bic','bank','cmodel','cref','amt','cur','desc','date','upid','upname','ueid','uename','purp','cat'];
+export const EXTRA_TYPES=['Kućni broj platitelja','Poštanski broj platitelja','Županija platitelja','Poštanski broj primatelja','Županija primatelja','OIB primatelja'];
+export const NP_ORDER=['dmodel','dref','iban','name','street','bno','city','ctry','bic','bank','cmodel','cref','amt','cur','desc','date','upid','upname','ueid','uename','purp','cat'];
 export const NP_SEC={upid:'npdUltPayer',upname:'npdUltPayer',ueid:'npdUltPayee',uename:'npdUltPayee',purp:'npdPurp',cat:'npdPurp'};
-export const pf={mode:'order',fromTpl:false,tplId:null,acc:null,extra:[],snap:'',savedId:null,tried:false,pending:null,autoBank:false,pendingTpl:null};
+export const pf={mode:'order',fromTpl:false,reg:null,vopSim:null,regMode:null,tplId:null,acc:null,extra:[],snap:'',savedId:null,tried:false,pending:null,autoBank:false,pendingTpl:null};
 
 /* ---- Mode: order or template ---- */
-// A template has no execution date, Hitno or Instant; the Predložak card replaces the order summary
+// A template has no execution date or Instant; the Predložak card replaces the order summary
 export function npSetMode(mode){
   pf.mode=mode;const tpl=mode==='tpl';
   $('#payView').classList.toggle('tpl-mode',tpl);
   $('#paySide').setAttribute('aria-labelledby',tpl?'tplCardH':'paySumH');
   npEl('amt').closest('.fld').querySelector('.flab').textContent=tpl?'Zadani iznos (nije obavezan)':'Iznos';
-  if(tpl){npEl('urgent').checked=npEl('instant').checked=false;npEl('date').value=TODAY;}
+  if(tpl){npEl('instant').checked=false;npEl('date').value=TODAY;}
   else $('#payTitle').textContent='Novo plaćanje';
 }
 
@@ -39,6 +42,8 @@ export const npEl=k=>$('#np_'+k);
 
 /* ---- Initial filling of the select lists ---- */
 $('#np_dmodel').innerHTML=$('#np_cmodel').innerHTML=MODELS.map(m=>`<option>${m}</option>`).join('');
+// Payer and payee model: searchable select (100 models); the native select keeps the value for the form code
+searchSelect($('#np_dmodel'),{placeholder:'npr. HR00'});searchSelect($('#np_cmodel'),{placeholder:'npr. HR00'});
 $('#np_ctry').innerHTML=Object.entries(PAY_COUNTRIES).map(([c,n])=>`<option value="${c}">${n} (${c})</option>`).join('');
 $('#purpList').innerHTML=Object.entries(PURPOSE_CODES).map(([c,n])=>`<option value="${c}">${c} · ${n}</option>`).join('');
 $('#catList').innerHTML=Object.entries(CATEGORY_CODES).map(([c,n])=>`<option value="${c}">${c} · ${n}</option>`).join('');
@@ -48,8 +53,8 @@ $('#np_date').min=TODAY;
 export function npData(){
   const g=k=>npEl(k).value.trim();
   const c=document.querySelector('input[name=np_cost]:checked');
-  return{dmodel:npEl('dmodel').value,dref:g('dref'),iban:fmtIban(g('iban')),name:g('name'),addr:g('addr'),city:g('city'),ctry:npEl('ctry').value,bic:g('bic').toUpperCase(),bank:g('bank'),
-    cmodel:npEl('cmodel').value,cref:g('cref'),amt:g('amt'),cur:npEl('cur').value,desc:g('desc'),date:npEl('date').value,urgent:npEl('urgent').checked,instant:npEl('instant').checked,
+  return{dmodel:npEl('dmodel').value,dref:g('dref'),iban:fmtIban(g('iban')),name:g('name'),street:g('street'),bno:g('bno'),city:g('city'),ctry:npEl('ctry').value,bic:g('bic').toUpperCase(),bank:g('bank'),
+    cmodel:npEl('cmodel').value,cref:g('cref'),amt:g('amt'),cur:npEl('cur').value,desc:g('desc'),date:npEl('date').value,instant:npEl('instant').checked,
     upid:g('upid'),upname:g('upname'),ueid:g('ueid'),uename:g('uename'),cost:c?c.value:'SHA',purp:g('purp').toUpperCase(),cat:g('cat').toUpperCase(),
     extra:pf.extra.map(x=>({type:x.type,value:x.value.trim()}))};
 }
@@ -62,8 +67,7 @@ export function ownerExtra(a){
 // Payment type from IBAN, currency and execution mode
 export function payKind(d){
   const cc=ibanCc(d),hr=cc==='HR',fx=d.cur!=='EUR',sepa=SEPA_CC.has(cc);
-  if(fx||!sepa)return{kind:'Devizni',label:'Devizno (non SEPA)',sepa:false,exec:d.urgent?'Hitno':'Standardno',fee:feeForKind('Devizni')};
-  if(d.urgent)return{kind:'Hitni',label:'Hitno (non SEPA)',sepa:false,exec:'Hitno',fee:feeForKind('Hitni')};
+  if(fx||!sepa)return{kind:'Devizni',label:'Devizno (non SEPA)',sepa:false,exec:'Standardno',fee:feeForKind('Devizni')};
   if(d.instant)return{kind:'SEPA Inst',label:hr?'SEPA instant':'SEPA instant (prekogranično)',sepa:true,exec:'Instant',fee:feeForKind('SEPA Inst')};
   if(hr)return{kind:'Nacionalni',label:'SEPA nacionalno',sepa:true,exec:'Standardno',fee:feeForKind('Nacionalni')};
   return{kind:'SEPA',label:'SEPA prekogranično',sepa:true,exec:'Standardno',fee:feeForKind('SEPA')};
@@ -81,6 +85,9 @@ export function npValidate(d,forSign){
   else if(!ibanOk(raw))e.iban='IBAN nije ispravan. Provjerite znamenke.';
   else if(a&&raw===ibanRaw(a))e.iban='IBAN primatelja jednak je računu platitelja. Za prijenos između vlastitih računa koristite „Prijenos”.';
   if(!d.name)e.name='Upišite naziv primatelja.';
+  // Payee street and house number are mandatory on orders (optional on templates)
+  if(!d.street&&pf.mode!=='tpl')e.street='Upišite ulicu primatelja.';
+  if(!d.bno&&pf.mode!=='tpl')e.bno='Upišite kućni broj primatelja.';
   const foreign=raw&&!raw.startsWith('HR');
   if(d.bic&&!bicOk(d.bic))e.bic='SWIFT/BIC ima 8 ili 11 znakova (npr. PAZGHR2X).';
   else if(foreign&&!d.bic)e.bic='Za strani IBAN SWIFT/BIC je obavezan.';
@@ -123,7 +130,7 @@ export function npRefresh(){
   const a=acc(pf.acc),d0=npData();
   // Model HR99: payment reference is empty and disabled
   [['dmodel','dref'],['cmodel','cref']].forEach(([m,r])=>{const off=npEl(m).value==='HR99';npEl(r).disabled=off;if(off)npEl(r).value='';});
-  // Instant only for SEPA orders in euro; Hitno and Instant exclude each other
+  // Instant only for SEPA orders in euro
   const ia=instantAllowed(d0);
   npEl('instant').disabled=!ia;if(!ia)npEl('instant').checked=false;
   const d=npData(),k=payKind(d);
@@ -146,7 +153,9 @@ export function npRefresh(){
   // Payee verification (VoP)
   const vop=npVop(d),el=$('#npVop');
   el.className='vop'+(vop?' '+vop.cls:'');
-  el.innerHTML=vop?`<i class="ti ti-${vop.cls==='ok'?'circle-check':vop.cls==='bad'?'alert-triangle':'info-circle'}" aria-hidden="true" style="font-size:16px"></i><span>${esc(vop.txt)}${vop.sugg?` <button type="button" class="linkbtn" data-sugg="${esc(vop.sugg)}">Koristi točan naziv</button>`:''}</span>`:'';
+  npRegVop(vop);
+  // Icons follow the result: ✓ full match, ! partial match, X no match, i check not available
+  el.innerHTML=vop?`<i class="ti ti-${vop.cls==='ok'?'circle-check':vop.cls==='bad'?'circle-x':vop.tag==='Djelomično podudaranje'?'alert-circle':'info-circle'}" aria-hidden="true" style="font-size:16px"></i><span>${vop.more?`<b>${esc(vop.tag)}</b><br>`:''}${esc(vop.txt)}${(vop.more||[]).map(l=>`<br>${esc(l)}`).join('')}${vop.sugg?` <button type="button" class="linkbtn" data-sugg="${esc(vop.sugg)}">Koristi točan naziv</button>`:''}</span>`:'';
   // Summaries in the headers of collapsible sections
   const pt=p=>[p.name,p.id].filter(Boolean).join(' · ');
   $('#npdUltPayerH').textContent=pt({name:d.upname,id:d.upid});
@@ -158,7 +167,17 @@ export function npRefresh(){
   if(pf.tried)npShowErrors(npValidate(d,false),d);
   $('#payDraftCnt').textContent=`(${TX.filter(t=>t.st==='draft'&&isVisible(t.acc)).length})`;
 }
-export function npVop(d){const raw=d.iban.replace(/\s/g,'');return raw&&ibanOk(raw)&&d.name?vopFor(raw,d.name):null;}
+export function npVop(d){
+  if(pf.vopSim&&pf.reg&&pf.reg.data)return VOP_SIM[pf.vopSim](pf.reg.data.name);
+  const raw=d.iban.replace(/\s/g,'');return raw&&ibanOk(raw)&&d.name?vopFor(raw,d.name):null;
+}
+// Dev simulation of the payee check result on the registry card (Simulacija); more: extra lines of the detail message
+export const VOP_SIM={
+  ok:n=>({cls:'ok',tag:'Potpuno podudaranje',txt:'Provjera primatelja: naziv se podudara.'}),
+  partial:n=>({cls:'warn',tag:'Djelomično podudaranje',txt:'Naziv primatelja djelomično se podudara s nazivom vlasnika računa.',
+    more:[`Naziv na računu: ${n.split(' ')[0]} ${n.split(' ').length>1?'…':''}`.trim(),'Provjerite naziv prije potpisa. Ako je primatelj ispravan, možete nastaviti.']}),
+  bad:n=>({cls:'bad',tag:'Ne podudara se',txt:'Naziv primatelja ne podudara se s nazivom vlasnika računa.',
+    more:['Ako nastavite, plaćanje može završiti na pogrešnom računu, a banka ga možda neće moći vratiti.','Prije potpisa morat ćete izričito potvrditi da želite nastaviti.']})};
 export function npSummary(d,k,vop){
   const a=acc(pf.acc),am=npAmounts(d),fut=d.date>TODAY;
   const amtTxt=am.n?(am.fx?`${nf.format(am.n)} ${d.cur}`:money(am.n)):'—';
@@ -172,7 +191,7 @@ export function npSummary(d,k,vop){
       <dt>Naknada</dt><dd>${money(k.fee)} <span class="sub">(procjena)</span></dd>
       <dt>Ukupno terećenje</dt><dd>${am.n?`${am.fx?'≈ ':''}${money(r2(am.eur+k.fee))}`:'—'}</dd>
       <dt>Raspoloživo</dt><dd>${a?money(a.avail):'—'}</dd>
-      <dt>Provjera</dt><dd>${vopBadge(vop&&vop.tag,vop&&vop.txt)}</dd>
+      <dt>Provjera primatelja</dt><dd><span class="badge ${vopCls(vop&&vop.tag)} ps-vop"${vop&&vop.txt?` title="${esc(vop.txt)}"`:''}>${esc((vop&&vop.tag)||'nije provedena')}</span></dd>
     </dl>${over?`<div class="warnline">Iznos i naknada premašuju raspoloživo na računu ${esc(a.name)}.</div>`:''}`;
   $('#pbAmt').textContent=amtTxt;
   $('#pbTo').textContent=d.name?`→ ${d.name}`:'Primatelj nije upisan';
@@ -243,9 +262,10 @@ export function npReset(keepAcc){
   const accs=payAccounts();
   if(!keepAcc||!accs.some(a=>a.id===pf.acc))pf.acc=accs.some(a=>a.id===state.acc)?state.acc:(accs[0]||{}).id;
   pf.fromTpl=false;
-  ['dref','iban','name','addr','city','bic','bank','cref','amt','desc','upid','upname','ueid','uename','purp','cat','tplName','tName'].forEach(k=>npEl(k).value='');
+  ['dref','iban','name','street','bno','city','bic','bank','cref','amt','desc','upid','upname','ueid','uename','purp','cat','tplName','tName'].forEach(k=>npEl(k).value='');
   npEl('dmodel').value=npEl('cmodel').value='HR99';npEl('ctry').value='HR';npEl('cur').value='EUR';npEl('date').value=TODAY;
-  npEl('urgent').checked=npEl('instant').checked=npEl('tplOn').checked=false;$('#np_tplName').closest('.fld').hidden=true;
+  npEl('instant').checked=npEl('tplOn').checked=false;
+  pf.reg=null;pf.vopSim=null;npShowReg(null);$('#np_tplName').closest('.fld').hidden=true;
   npSetCost('SHA');pf.autoBank=false;pf.savedId=null;pf.tried=false;
   pf.extra=pf.acc?ownerExtra(acc(pf.acc)):[];npDrawExtra();
   npShowErrors({},npData());
@@ -260,19 +280,23 @@ export function npFill(src,fromTpl){
   const f=fromTpl?src.f:null;
   if(f){
     if(payAccounts().some(a=>a.id===src.acc))pf.acc=src.acc;
-    ['dmodel','dref','iban','name','addr','city','ctry','bic','bank','cmodel','cref','amt','cur','desc','upid','upname','ueid','uename','purp','cat'].forEach(k=>{if(f[k]!==undefined)npEl(k).value=f[k];});
+    ['dmodel','dref','iban','name','street','bno','city','ctry','bic','bank','cmodel','cref','amt','cur','desc','upid','upname','ueid','uename','purp','cat'].forEach(k=>{if(f[k]!==undefined)npEl(k).value=f[k];});
     npSetCost(f.cost);pf.extra=(f.extra||[]).map(x=>Object.assign({},x));
+    // Older templates: one address field and the payee house number as extra data
+    if(f.street===undefined&&f.addr)npEl('street').value=f.addr;
+    const xb=pf.extra.findIndex(x=>x.type==='Kućni broj primatelja');
+    if(xb>=0){if(!npEl('bno').value)npEl('bno').value=pf.extra[xb].value;pf.extra.splice(xb,1);}
   }else{
     const t=src,o=t.orig?t.orig.replace('+','').trim().split(' '):null,[cm,cr]=splitRef(t.ref),[dm,dr]=splitRef(t.debtRef);
     if(payAccounts().some(a=>a.id===t.acc))pf.acc=t.acc;
-    npEl('iban').value=t.iban||'';npEl('name').value=t.cp||'';npEl('addr').value=[t.street,t.bno].filter(Boolean).join(' ');
+    npEl('iban').value=t.iban||'';npEl('name').value=t.cp||'';npEl('street').value=t.street||'';npEl('bno').value=t.bno||'';
     npEl('city').value=[t.zip,t.city].filter(Boolean).join(' ');
     const cc=(t.iban||'').replace(/\s/g,'').slice(0,2);npEl('ctry').value=PAY_COUNTRIES[t.ctry]?t.ctry:PAY_COUNTRIES[cc]?cc:'HR';
     npEl('bic').value=t.bic||'';npEl('bank').value=t.bank||'';
     npEl('cmodel').value=MODELS.includes(cm)?cm:'HR99';npEl('cref').value=cr;npEl('dmodel').value=MODELS.includes(dm)?dm:'HR99';npEl('dref').value=dr;
     npEl('cur').value=o&&hasRate(o[1])?o[1]:'EUR';npEl('amt').value=o&&hasRate(o[1])?o[0]:nf.format(-t.amt);
     npEl('desc').value=t.desc||t.t||'';
-    npEl('urgent').checked=t.exec==='Hitno';npEl('instant').checked=t.kind==='SEPA Inst';
+    npEl('instant').checked=t.kind==='SEPA Inst';
     npEl('purp').value=t.purpose&&PURPOSE_CODES[t.purpose]?t.purpose:'';npEl('cat').value=t.purposeCat&&CATEGORY_CODES[t.purposeCat]?t.purposeCat:'';
     if(t.ultPayer){npEl('upid').value=t.ultPayer.id||'';npEl('upname').value=t.ultPayer.name||'';}
     if(t.ultPayee){npEl('ueid').value=t.ultPayee.id||'';npEl('uename').value=t.ultPayee.name||'';}
@@ -284,6 +308,8 @@ export function npFill(src,fromTpl){
   npRefresh();
   // A filled form is a new change: leaving asks for confirmation
   pf.snap='';
+  // A registry IBAN shows its payee data read-only; a complete manual payee collapses as well
+  npRegistry();npCollapseManual();
 }
 // Editing a draft (Pregled naloga → Uredi): saving and signing change the same order
 export function npEditLoaded(t){
@@ -300,12 +326,162 @@ export function npBankFromIban(){
   else if(pf.autoBank){npEl('bic').value='';npEl('bank').value='';pf.autoBank=false;}
 }
 
+/* ---- Payee from the (mock) Jedinstveni registar računa ----
+   A valid business IBAN fills the payee's IBAN, name, address, city and country automatically (overwriting them). They are shown
+   read-only in the card "Primatelj" above the order card (like the payer data); their input fields are hidden, the order card is
+   titled "Podaci naloga" and the payee name check (VoP) moves into the registry card. "Uredi" turns the card into fields:
+   only IBAN is editable, "Ažuriraj" looks the new IBAN up, "Odustani" goes back. Leaving the registry IBAN clears those fields. */
+const regRows=()=>[npEl('iban').closest('label'),npEl('name').closest('.fld'),npEl('street').closest('.np-row'),npEl('city').closest('.np-row'),npEl('bic').closest('.np-row')];
+// The payee's model and reference row moves into the registry card (editable, as on the payer card) and back
+const refRow=()=>npEl('cmodel').closest('.np-row');
+let refHome=null;
+// VoP next to the payee name in the registry card; the details box below the card data only when it is not a full match
+export function npRegVop(vop){
+  const b=$('#npRegVop');if(b)b.innerHTML=vop?`<span class="badge ${vopCls(vop.tag)} reg-vop" title="${esc(vop.txt)}">${esc(vop.tag)}</span>`:'';
+  if(pf.regMode==='view')$('#npVop').hidden=!vop||vop.cls==='ok';
+}
+// mode: null (no registry data), 'loading', 'view' or 'edit'
+export function npShowReg(mode){
+  const on=!!mode,r=pf.reg&&pf.reg.data,card=$('#npReg');pf.regMode=mode;
+  regRows().forEach(el=>{el.hidden=on;});
+  card.hidden=!on;$('#npRegEdit').hidden=mode!=='view';$('.np-sim').hidden=mode!=='view'||getSetting('devNav')==='0';simClose();$('.pay-cards').classList.toggle('has-reg',on);$('.pay-cards').classList.toggle('reg-edit',mode==='edit');
+  $('#npPayeeH').textContent=on?'Podaci naloga':'Primatelj';
+  const vop=$('#npVop'),row=refRow();
+  if(!refHome){refHome=document.createComment('cmodel row');row.before(refHome);}
+  if(on){card.appendChild(vop);card.appendChild(row);}else{npEl('iban').closest('label').after(vop);refHome.after(row);vop.hidden=false;}
+  const body=$('#npRegBody');
+  const ibanTxt=()=>{const bk=bankOf(pf.reg.iban);return `${esc(fmtIban(pf.reg.iban))}${bk.bic?` <span class="reg-bank">- ${esc(bk.bic)}${bk.name?` (${esc(bk.name)})`:''}</span>`:''}`;};
+  if(mode==='loading')body.innerHTML=`<dl class="kv kv-sec np-ro"><dt>IBAN/račun</dt><dd>${ibanTxt()}</dd><dt>Naziv</dt><dd class="reg-loading">Učitavam…</dd></dl>`;
+  else if(mode==='view')body.innerHTML=`<dl class="kv kv-sec np-ro"><dt>IBAN/račun</dt><dd>${ibanTxt()}</dd><dt>Naziv</dt><dd><span class="reg-name">${esc(r.name)}</span> <span id="npRegVop"></span></dd><dt>Adresa</dt><dd>${esc(r.street)} ${esc(r.bno)}</dd><dt>Grad</dt><dd>${esc(r.zip)} ${esc(r.city)}</dd><dt>Država</dt><dd>${esc(ctryName(r.ctry))}</dd></dl>`;
+  else if(mode==='edit'){
+    const dis=(id,l,v)=>`<label class="fld"><span class="flab">${l}</span><input id="${id}" value="${esc(v)}" disabled></label>`;
+    body.innerHTML=`<div class="np-reg-form">
+      <label class="fld"><span class="flab"><span><span data-term="IBAN">IBAN</span>/račun</span></span><input id="npRegIban" value="${esc(fmtIban(pf.reg.iban))}" list="cpList" autocomplete="off" spellcheck="false" aria-describedby="npRegIban_e"><span class="ferr" id="npRegIban_e"></span></label>
+      ${dis('npRegName','Naziv',r.name)}
+      <div class="np-row np-row-street">${dis('npRegStreet','Ulica',r.street)}${dis('npRegBno','Kućni broj',r.bno)}</div>
+      <div class="np-row np-row-2">${dis('npRegCity','Grad',`${r.zip} ${r.city}`)}${dis('npRegCtry','Država',ctryName(r.ctry))}</div>
+      <div class="dlg-actions"><button type="button" class="btn" id="npRegCancel">Odustani</button><button type="button" class="btn primary" id="npRegSave">Ažuriraj</button></div>
+    </div>`;
+    enhanceTerms(body);
+  }else body.innerHTML='';
+  if(on){const d=npData(),v=npVop(d);npRegVop(v);vop.hidden=mode==='edit'||mode==='loading'||!v||v.cls==='ok';}
+}
+export function npRegistry(){
+  const iban=npEl('iban').value.replace(/\s/g,'').toUpperCase();
+  if(!isLegalIban(iban)||!ibanOk(iban)){
+    // Leaving registry data clears it; manually entered data (pf.reg.manual) stays in the fields
+    if(pf.reg&&!pf.reg.manual){pf.reg=null;['name','street','bno','city'].forEach(k=>{npEl(k).value='';});}
+    else pf.reg=null;
+    npShowReg(null);return;
+  }
+  if(pf.reg&&pf.reg.iban===iban&&pf.reg.data){npShowReg('view');return;}
+  const fromField=document.activeElement===npEl('iban');
+  pf.reg={iban,data:null};pf.vopSim=null;npShowReg('loading');
+  if(fromField){const h=$('#npRegH');h.tabIndex=-1;h.focus();}
+  jrrLookup(iban).then(r=>{
+    if(!pf.reg||pf.reg.iban!==iban)return;
+    if(!r){pf.reg=null;npShowReg(null);return;}
+    pf.reg.data=r;
+    npEl('name').value=r.name;npEl('street').value=r.street;npEl('bno').value=r.bno;npEl('city').value=`${r.zip} ${r.city}`;npEl('ctry').value=r.ctry;
+    npShowReg('view');npRefresh();
+  });
+}
+/* Payee entered by hand (IBAN outside the registry, e.g. a natural person): once IBAN, name, street and house number are filled
+   and focus leaves the payee fields, the data collapses into the same read-only card (pf.reg.manual); Uredi opens the fields again */
+const payeeKeys=['iban','name','street','bno','city','ctry','bic','bank'];
+export function npCollapseManual(){
+  if(pf.reg)return;
+  const iban=npEl('iban').value.replace(/\s/g,'').toUpperCase(),name=npEl('name').value.trim(),street=npEl('street').value.trim(),bno=npEl('bno').value.trim();
+  if(!iban||!ibanOk(iban)||isLegalIban(iban)||!name||!street||!bno)return;
+  const m=/^(\d{5})\s+(.+)$/.exec(npEl('city').value.trim());
+  pf.reg={iban,manual:true,data:{name,street,bno,zip:m?m[1]:'',city:m?m[2]:npEl('city').value.trim(),ctry:npEl('ctry').value}};
+  npShowReg('view');npRefresh();
+}
+$('#payFormAdv').addEventListener('focusout',e=>{
+  if(!payeeKeys.some(k=>e.target===npEl(k)))return;
+  const next=e.relatedTarget;
+  setTimeout(()=>{
+    const a=document.activeElement;if(payeeKeys.some(k=>a===npEl(k)))return;
+    const was=!!pf.reg;npCollapseManual();
+    // Collapsing moves the model row into the card: keep focus on the element the user went to, or on Uredi
+    if(!was&&pf.reg){if(next&&next.isConnected&&next.offsetParent!==null)next.focus();else $('#npRegEdit').focus();}
+  },0);
+});
+// Live preview while editing the registry card: the disabled fields follow the IBAN being typed
+let regPrevSeq=0,regPrevMode='reg';
+function regPreview(){
+  const raw=$('#npRegIban').value.replace(/\s/g,'').toUpperCase(),set=(v)=>{const r=v||{};$('#npRegName').value=r.name||'';$('#npRegStreet').value=r.street||'';$('#npRegBno').value=r.bno||'';$('#npRegCity').value=r.city?`${r.zip} ${r.city}`:'';$('#npRegCtry').value=r.ctry?ctryName(r.ctry):'';};
+  const seq=++regPrevSeq,manual=ibanOk(raw)&&!isLegalIban(raw);
+  ['#npRegName','#npRegStreet','#npRegBno','#npRegCity'].forEach(id=>{$(id).disabled=!manual;});
+  // Typed manual data stays while the IBAN remains outside the registry; switching between states clears the fields
+  const mode=manual?'manual':ibanOk(raw)?'reg':'none',changed=mode!==regPrevMode;regPrevMode=mode;
+  if(mode!=='reg'){
+    if(changed||mode==='none')set(null);
+    if(manual)$('#npRegCtry').value=ctryName(raw.slice(0,2));
+    return;
+  }
+  $('#npRegName').value='Učitavam…';
+  jrrLookup(raw).then(r=>{if(seq===regPrevSeq&&$('#npRegIban'))set(r);});
+}
+// Uredi → fields (only IBAN editable, the rest follows the registry live); Ažuriraj takes the new IBAN, Odustani returns to the read-only card
+function regSave(){
+  const inp=$('#npRegIban'),raw=inp.value.replace(/\s/g,'').toUpperCase(),err=m=>{inp.setAttribute('aria-invalid','true');$('#npRegIban_e').textContent=m;inp.focus();};
+  if(!raw)return err('Upišite IBAN primatelja.');
+  if(!ibanOk(raw))return err('IBAN nije ispravan. Provjerite znamenke.');
+  if(pf.reg&&raw===pf.reg.iban){npShowReg('view');$('#npRegEdit').focus();return;}
+  if(!isLegalIban(raw)){
+    // IBAN outside the registry: the data typed in the card is taken; complete data collapses again, otherwise the plain fields open
+    const v=id=>$(id).value.trim(),cc=raw.slice(0,2);
+    npEl('iban').value=fmtIban(raw);npBankFromIban();
+    npEl('name').value=v('#npRegName');npEl('street').value=v('#npRegStreet');npEl('bno').value=v('#npRegBno');npEl('city').value=v('#npRegCity');
+    if(PAY_COUNTRIES[cc])npEl('ctry').value=cc;
+    pf.reg=null;pf.vopSim=null;npShowReg(null);npCollapseManual();npRefresh();
+    setTimeout(()=>{(pf.reg?$('#npRegEdit'):['name','street','bno'].map(npEl).find(e=>!e.value.trim())||npEl('city')).focus();},0);
+    return;
+  }
+  npEl('iban').value=fmtIban(raw);npBankFromIban();
+  npRegistry();npRefresh();
+  setTimeout(()=>{$('#npRegEdit').focus();},0);
+}
+/* Simulacija (Dev): forces the payee check result shown on the registry card and used for the order */
+function simClose(){const m=$('#npSimMenu');if(m){m.classList.remove('open');$('#npSimBtn').setAttribute('aria-expanded','false');}}
+function simOpen(){
+  document.querySelectorAll('#npSimMenu [data-sim]').forEach(b=>b.setAttribute('aria-checked',String(b.dataset.sim===pf.vopSim)));
+  $('#npSimMenu').classList.add('open');$('#npSimBtn').setAttribute('aria-expanded','true');
+  ($('#npSimMenu [aria-checked="true"]')||$('#npSimMenu [data-sim]')).focus();
+}
+$('#npSimBtn').addEventListener('click',e=>{e.stopPropagation();$('#npSimMenu').classList.contains('open')?simClose():simOpen();});
+$('#npSimMenu').addEventListener('click',e=>{
+  const b=e.target.closest('[data-sim]');if(!b)return;
+  pf.vopSim=b.dataset.sim;simClose();npRefresh();npShowReg('view');$('#npSimBtn').focus();
+});
+$('#npSimMenu').addEventListener('keydown',e=>{
+  if(e.key==='Escape'){e.preventDefault();e.stopPropagation();simClose();$('#npSimBtn').focus();return;}
+  if(e.key!=='ArrowDown'&&e.key!=='ArrowUp')return;e.preventDefault();
+  const bs=[...$('#npSimMenu').querySelectorAll('[data-sim]')],i=bs.indexOf(document.activeElement);bs[(i+(e.key==='ArrowDown'?1:-1)+bs.length)%bs.length].focus();
+});
+document.addEventListener('click',e=>{if(!e.target.closest('.np-sim'))simClose();});
+$('#npRegEdit').addEventListener('click',()=>{
+  if(pf.reg&&pf.reg.manual){pf.reg=null;pf.vopSim=null;npShowReg(null);npEl('iban').focus();return;}
+  npShowReg('edit');regPrevMode='reg';const i=$('#npRegIban');i.focus();i.select();
+});
+$('#npReg').addEventListener('click',e=>{
+  if(e.target.closest('#npRegSave'))regSave();
+  else if(e.target.closest('#npRegCancel')){npShowReg('view');$('#npRegEdit').focus();}
+});
+$('#npReg').addEventListener('keydown',e=>{
+  if(!e.target.closest('#npRegIban'))return;
+  if(e.key==='Enter'){e.preventDefault();regSave();}
+  else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();npShowReg('view');$('#npRegEdit').focus();}
+});
+$('#npReg').addEventListener('input',e=>{if(e.target.id==='npRegIban'){e.target.removeAttribute('aria-invalid');$('#npRegIban_e').textContent='';regPreview();}});
+
 /* ---- Form events ---- */
 export const npForm=$('#payFormAdv');
 npForm.addEventListener('submit',e=>e.preventDefault());
 npForm.addEventListener('input',e=>{
   const k=e.target.dataset.k;
-  if(k==='iban')npBankFromIban();
+  if(k==='iban'){npBankFromIban();const raw=npEl('iban').value.replace(/\s/g,'').toUpperCase();if(ibanOk(raw)&&isLegalIban(raw))npRegistry();}
   if(k==='bic'||k==='bank')pf.autoBank=false;
   npRefresh();
 });
@@ -316,14 +492,13 @@ npForm.addEventListener('change',e=>{
     const kn=KNOWN.find(([,i])=>i.replace(/\s/g,'')===v.replace(/\s/g,'').toUpperCase());
     if(kn&&!npEl('name').value){npEl('name').value=kn[0];if(CP_CITY[kn[0]]&&!npEl('city').value)npEl('city').value=CP_CITY[kn[0]];}
     npBankFromIban();
+    npRegistry();
   }
   if(id==='np_name'){
     const n=npEl('name').value.trim();
     if(CP[n]&&!npEl('iban').value){npEl('iban').value=CP[n];npBankFromIban();}
     if(CP_CITY[n]&&!npEl('city').value)npEl('city').value=CP_CITY[n];
   }
-  if(id==='np_urgent'&&npEl('urgent').checked)npEl('instant').checked=false;
-  if(id==='np_instant'&&npEl('instant').checked)npEl('urgent').checked=false;
   if(id==='np_purp'||id==='np_cat'){const el=e.target;el.value=el.value.trim().toUpperCase().slice(0,4);}
   npRefresh();
 });
@@ -382,7 +557,7 @@ document.addEventListener('click',e=>{
 // keep: existing draft being updated (keeps number and history)
 export function npBuild(d,k,st,signedAudit,keep){
   const a=acc(pf.acc),am=npAmounts(d),raw=d.iban.replace(/\s/g,''),town=/^(\d{5})\s+(.+)$/.exec(d.city),vop=npVop(d),fut=st==='sched';
-  const t={id:keep?keep.id:nextTxId(),no:keep?keep.no:nextOrderNo(),d:fut?d.date:TODAY,tm:fut?'08:00':nowHM(),t:d.desc,cp:d.name,iban:fmtIban(raw),street:d.addr||undefined,zip:town?town[1]:undefined,city:(town?town[2]:d.city)||undefined,ctry:d.ctry,
+  const t={id:keep?keep.id:nextTxId(),no:keep?keep.no:nextOrderNo(),d:fut?d.date:TODAY,tm:fut?'08:00':nowHM(),t:d.desc,cp:d.name,iban:fmtIban(raw),street:d.street||undefined,bno:d.bno||undefined,zip:town?town[1]:undefined,city:(town?town[2]:d.city)||undefined,ctry:d.ctry,
     ref:d.cmodel+(d.cmodel!=='HR99'&&d.cref?' '+d.cref:''),debtRef:d.dmodel+(d.dmodel!=='HR99'&&d.dref?' '+d.dref:''),
     kind:k.kind,amt:-am.eur,fee:k.fee,st,acc:a.id,ic:'send',exec:k.exec,costOpt:k.sepa?'SHA':d.cost,purpose:d.purp||null,purposeCat:d.cat||null,
     ultPayer:d.upid||d.upname?{id:d.upid,name:d.upname}:null,ultPayee:d.ueid||d.uename?{id:d.ueid,name:d.uename}:null,
@@ -394,6 +569,8 @@ export function npBuild(d,k,st,signedAudit,keep){
 // Focus the first invalid field (a collapsed section opens)
 export function npFocusFirst(e,d){
   const k=npKeys(d).find(x=>e[x]);if(!k)return;
+  // IBAN errors while the registry card is shown appear in its edit mode (the plain IBAN field is hidden)
+  if(k==='iban'&&pf.reg&&pf.reg.data){npShowReg('edit');const i=$('#npRegIban');i.setAttribute('aria-invalid','true');$('#npRegIban_e').textContent=e.iban;i.focus();return;}
   if(NP_SEC[k])$('#'+NP_SEC[k]).open=true;
   if(/^x\d+$/.test(k))$('#npdExtra').open=true;
   npEl(k).focus();
