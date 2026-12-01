@@ -5,8 +5,13 @@
    - foreign to foreign goes through EUR (source at buy, target at sell).
    Rounding favours the client: amounts the client pays are rounded down, amounts the client receives are rounded up.
    The same rules cover foreign-currency payment orders (payEur, rateTxt). */
+import {LOCALE,lang,t} from './i18n.js';
 import {getRateList,state} from './store.js';
-export const CCY_NAMES={EUR:'Euro',USD:'Američki dolar',GBP:'Britanska funta',CHF:'Švicarski franak',CZK:'Češka kruna',BAM:'Konvertibilna marka',AUD:'Australski dolar',CAD:'Kanadski dolar',DKK:'Danska kruna',HUF:'Mađarska forinta',JPY:'Japanski jen',NOK:'Norveška kruna',SEK:'Švedska kruna',PLN:'Poljski zlot'};
+const CCY_NAMES_HR={EUR:'Euro',USD:'Američki dolar',GBP:'Britanska funta',CHF:'Švicarski franak',CZK:'Češka kruna',BAM:'Konvertibilna marka',AUD:'Australski dolar',CAD:'Kanadski dolar',DKK:'Danska kruna',HUF:'Mađarska forinta',JPY:'Japanski jen',NOK:'Norveška kruna',SEK:'Švedska kruna',PLN:'Poljski zlot'};
+// Currency names in the UI language (Intl for languages other than Croatian, the first letter capitalised)
+const CCY_DN=(()=>{try{return lang==='hr'?null:new Intl.DisplayNames(LOCALE,{type:'currency'});}catch(e){return null;}})();
+const ccyDn=(c,n)=>{try{const v=CCY_DN&&CCY_DN.of(c);return v&&v!==c?v.charAt(0).toUpperCase()+v.slice(1):n;}catch(e){return n;}};
+export const CCY_NAMES=Object.fromEntries(Object.entries(CCY_NAMES_HR).map(([c,n])=>[c,ccyDn(c,n)]));
 export const ccyName=c=>CCY_NAMES[c]||c;
 // Currencies traded without minor units
 const DEC={JPY:0,HUF:0};
@@ -19,10 +24,10 @@ export const rateRow=c=>getRateList().rows.find(r=>r.ccy===c);
 // k: buy, sell, mid, cashBuy, cashSell
 export const rateOf=(c,k)=>c==='EUR'?1:(rateRow(c)||{})[k]||0;
 export const hasRate=c=>c==='EUR'||rateOf(c,'sell')>0;
-export const listLabel=()=>{const l=getRateList();return `Tečajna lista br. ${l.no} od ${l.date.split('-').reverse().join('.')}.`;};
+export const listLabel=()=>{const l=getRateList();return t('tecaj.listLabel',{no:l.no,date:l.date.split('-').reverse().join('.')});};
 // Limit for conversions at list rates, by subject in the header
 export const fxLimit=()=>state.subj==='osoba'?500:5000;
-export const fxLimitWho=()=>state.subj==='osoba'?'fizičke osobe':'pravne osobe';
+export const fxLimitWho=()=>state.subj==='osoba'?t('tecaj.whoPerson'):t('tecaj.whoLegal');
 
 const EPS=1e-7;
 const roundDown=(n,c)=>{const f=10**decOf(c);return Math.floor(n*f+EPS)/f;};
@@ -48,8 +53,8 @@ export function fxQuote(from,to,amt,side){
 // Rate lines shown with a quote (cross conversions show both rates)
 export function quoteRates(q){
   const l=[];
-  if(q.from!=='EUR')l.push(`Kupovni tečaj za devize 1 EUR = ${fmtRate(q.rateFrom)} ${q.from}`);
-  if(q.to!=='EUR')l.push(`Prodajni tečaj za devize 1 EUR = ${fmtRate(q.rateTo)} ${q.to}`);
+  if(q.from!=='EUR')l.push(t('tecaj.buyRate',{rate:fmtRate(q.rateFrom),ccy:q.from}));
+  if(q.to!=='EUR')l.push(t('tecaj.sellRate',{rate:fmtRate(q.rateTo),ccy:q.to}));
   return l;
 }
 // Booking description "Kupoprodaja valute {source}/{rate} - {target}/{rate}" with alphabetic codes, source always first (e.g. EUR/1.000000 - USD/1.063786)
@@ -57,6 +62,6 @@ export const convDesc=q=>`Kupoprodaja valute ${q.from}/${q.rateFrom.toFixed(6)} 
 
 /* ---- Cover for foreign-currency payment orders: the client buys the currency at the selling rate ---- */
 export const payEur=(amt,cur)=>cur==='EUR'?amt:rateOf(cur,'sell')?roundDown(amt/rateOf(cur,'sell'),'EUR'):0;
-export const rateTxt=cur=>`Prodajni tečaj za devize 1 EUR = ${fmtRate(rateOf(cur,'sell'))} ${cur}`;
+export const rateTxt=cur=>t('tecaj.sellRate',{rate:fmtRate(rateOf(cur,'sell')),ccy:cur});
 // Currencies accepted by the pain.001 parser (map currency → selling rate)
 export const payRates=()=>Object.fromEntries([['EUR',1]].concat(getRateList().rows.filter(r=>r.sell).map(r=>[r.ccy,r.sell])));

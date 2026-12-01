@@ -18,7 +18,7 @@ Svaka nova komponenta ili ekran mora proći ovaj popis prije nego što se smatra
 - Sve se može napraviti tipkovnicom: Tab, Shift+Tab, Enter, razmak, strelice u izbornicima i popisima, Escape zatvara.
 - Fokus je uvijek vidljiv u obje teme i nije skriven ispod gornje trake (`scroll-padding-top`).
 - Modal se prijavljuje s `registerModal` (×, Escape, zarobljen fokus, povrat fokusa). Skočni elementi (izbornici, popisi) vraćaju fokus na gumb koji ih je otvorio.
-- Ništa se ne radi samo povlačenjem: uz povlačenje uvijek postoji gumb (strelice vrpce, "Odaberi datoteku").
+- Ništa se ne radi samo povlačenjem: uz povlačenje uvijek postoji gumb (strelice vrpce, "Odaberi datoteku", Pomakni gore i dolje u navigaciji Editora teme).
 - Područje koje se skrola (npr. tekst barkoda, prompt) mora se moći fokusirati ili sadržavati nešto što se fokusira; inače dobiva `tabindex="0"`, `role="region"` i naziv (`aria-labelledby` ili `aria-label`).
 - Sadržaj koji je samo vizualni primjer (demo ekran u Editoru teme) ima `aria-hidden="true"`, a njegove kontrole `tabindex="-1"`, da ne smetaju tipkovnici i čitaču ekrana.
 
@@ -33,7 +33,7 @@ Svaka nova komponenta ili ekran mora proći ovaj popis prije nego što se smatra
 - U tokovima plaćanja nema toast poruka. Ishod je u istom modalu ili u samom elementu.
 
 ### Izgled
-- Kontrast teksta najmanje 4,5:1, velikog teksta i ikona te rubova kontrola najmanje 3:1, u svijetloj i tamnoj temi. Boje se zadaju samo tokenima iz `:root` i `[data-theme=dark]`. Tekst na pozadini `--brand` koristi `--on-brand`. Parovi tokena koji moraju proći su `CONTRAST_PAIRS` u `js/core/tema.js`; Editor teme ih provjerava uživo i ne dopušta izvoz teme koja ne prolazi.
+- Kontrast teksta najmanje 4,5:1, velikog teksta i ikona te rubova kontrola najmanje 3:1, u svijetloj i tamnoj temi. Boje se zadaju samo tokenima iz `:root` i `[data-theme=dark]`. Tekst na pozadini `--brand` koristi `--on-brand`. Parovi tokena koji moraju proći su `CONTRAST_PAIRS` u `js/core/tema.js`; Editor teme ih provjerava uživo i ne dopušta izvoz teme (JSON ni styles.css) koja ne prolazi; rezerva styles_default.css mora ih također proći.
 - Boja nije jedini nositelj značenja (status ima tekst, priljev ima predznak +).
 - Cilj klika ili dodira najmanje 24 × 24 px.
 - Sadržaj radi na 320 px širine i pri povećanju od 400 % bez vodoravnog pomicanja stranice. Iznimka su široke tablice, koje se pomiču unutar svoje kartice.

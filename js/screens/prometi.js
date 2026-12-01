@@ -1,11 +1,11 @@
-/* Prometi (route #/prometi): booked items (status 8) of one account or one foreign sub-account, with filters (period, direction,
+/* Prometi (route #/prometi): booked items (status 7) of one account or one foreign sub-account, with filters (period, direction,
    search, amount range, currency, channel), summary, export, sorting and paging. Filter state is kept in the URL.
    The period picker and the details panel are the same elements as on Računi (router.js moves them here, mountShared);
    while Prometi is shown it has its own period (default the last 180 days) and Računi gets its period back on leaving. */
 import {parseAmt} from '../core/nalog.js';
 import {CHANNELS,channelKey} from '../core/seed.js';
 import {TX,acc,ibanRaw,isVisible,state,subscribe,visible} from '../core/store.js';
-import {$,TODAY,addDays,nf,plural,r2} from '../core/util.js';
+import {$,TODAY,addDays,nf,r2} from '../core/util.js';
 import {dHR,makeCsv,makeXlsx,stmtCamtParts,stmtPdfParts,txNo} from '../lib/docs.js';
 import {curView} from '../router.js';
 import {select} from './detalji.js';
@@ -15,11 +15,14 @@ import {announce,esc,openModalId,setSeg} from '../ui/common.js';
 import {accountPicker} from '../ui/racun-pick.js';
 import {searchSelect} from '../ui/searchselect.js';
 import {sortTh} from '../ui/tablica.js';
+// Namespace import: t is used here for the transaction and the period end
+import * as i18n from '../core/i18n.js';
 export const TR_HASH='#/prometi';
 const SIZES=[15,25,50,100];
 const DEF={dir:'all',q:'',min:'',max:'',ch:'',sort:'date-desc',page:1,size:25};
 const tr=Object.assign({acc:null,ccy:'EUR',stash:null,lastSel:null},DEF);
-const DIR_LABEL={in:'Uplate',out:'Isplate'};
+const DIR_LABEL={in:i18n.t('prometi.dirIn'),out:i18n.t('prometi.dirOut')};
+const items=n=>i18n.tp('prometi.items',n);
 const fmt=(v,c)=>`${nf.format(Math.abs(v))} ${c}`;
 const signed=(v,c)=>`${v<0?'−':''}${fmt(v,c)}`;
 const num=v=>{const n=parseAmt(v);return v&&isFinite(n)?n:null;};
@@ -116,24 +119,24 @@ function syncControls(){
 function renderHead(){
   const a=curAcc(),c=tr.ccy,b=subBal(a,c);
   $('#trPick b').textContent=a.name+(c!=='EUR'?` · ${c}`:'');
-  $('#trAccLine').textContent=`${a.name}${c!=='EUR'?` · devizni podračun ${c}`:''} · ${a.iban}`;
+  $('#trAccLine').textContent=`${a.name}${c!=='EUR'?i18n.t('prometi.accFxSub',{c}):''} · ${a.iban}`;
   $('#trBal').textContent=signed(b,c);$('#trBal').classList.toggle('neg',b<0);
   $('#trCcy').innerHTML=['EUR',...(a.fx||[]).map(x=>x[0])].map(x=>`<option${x===c?' selected':''}>${x}</option>`).join('');
   $('#trCcy').disabled=!(a.fx&&a.fx.length);
 }
 function chips(){
   const l=[];
-  if(state.period!=='180')l.push(['period',`Razdoblje: ${periodText()}`]);
-  if(tr.dir!=='all')l.push(['dir',`Smjer: ${DIR_LABEL[tr.dir]}`]);
-  if(tr.q)l.push(['q',`Pretraga: „${tr.q}”`]);
-  if(num(tr.min)!=null)l.push(['min',`Iznos od ${fmt(num(tr.min),tr.ccy)}`]);
-  if(num(tr.max)!=null)l.push(['max',`Iznos do ${fmt(num(tr.max),tr.ccy)}`]);
-  if(tr.ccy!=='EUR')l.push(['ccy',`Valuta: ${tr.ccy}`]);
-  if(tr.ch)l.push(['ch',`Kanal: ${CHANNELS[tr.ch]}`]);
+  if(state.period!=='180')l.push(['period',i18n.t('prometi.chipPeriod',{v:periodText()})]);
+  if(tr.dir!=='all')l.push(['dir',i18n.t('prometi.chipDir',{v:DIR_LABEL[tr.dir]})]);
+  if(tr.q)l.push(['q',i18n.t('prometi.chipQ',{q:tr.q})]);
+  if(num(tr.min)!=null)l.push(['min',i18n.t('prometi.chipMin',{v:fmt(num(tr.min),tr.ccy)})]);
+  if(num(tr.max)!=null)l.push(['max',i18n.t('prometi.chipMax',{v:fmt(num(tr.max),tr.ccy)})]);
+  if(tr.ccy!=='EUR')l.push(['ccy',i18n.t('prometi.chipCcy',{v:tr.ccy})]);
+  if(tr.ch)l.push(['ch',i18n.t('prometi.chipCh',{v:CHANNELS[tr.ch]})]);
   return l;
 }
 const filterText=()=>chips().map(c=>c[1]).join(', ');
-const thSort=(key,label,cls)=>sortTh({key,label,cls,attr:'trsort',dir:tr.sort.startsWith(key)?tr.sort.split('-')[1]:null,title:`Sortiraj po ${key==='date'?'datumu':'iznosu'}`});
+const thSort=(key,label,cls)=>sortTh({key,label,cls,attr:'trsort',dir:tr.sort.startsWith(key)?tr.sort.split('-')[1]:null,title:i18n.t(key==='date'?'promet.sortDate':'promet.sortAmt')});
 function render(){
   if(curView!=='prometi')return;
   const a=curAcc();if(!a)return;
@@ -144,30 +147,30 @@ function render(){
   const ch=chips(),more=['min','max','ccy','ch'].filter(k=>ch.some(x=>x[0]===k)).length;
   $('#trMoreCnt').hidden=!more;$('#trMoreCnt').textContent=more;
   $('#trChips').hidden=!ch.length;
-  $('#trChips').innerHTML=ch.length?`<ul class="tr-chiplist" aria-label="Aktivni filteri">${ch.map(([k,l])=>`<li><span class="chip-flt">${esc(l)}<button type="button" class="ghost" data-trclr="${k}" aria-label="Ukloni filter: ${esc(l)}"><i class="ti ti-x" aria-hidden="true"></i></button></span></li>`).join('')}</ul><button type="button" class="linkbtn" data-trclr="all">Poništi sve</button>`:'';
+  $('#trChips').innerHTML=ch.length?`<ul class="tr-chiplist" aria-label="${i18n.t('prometi.activeFilters')}">${ch.map(([k,l])=>`<li><span class="chip-flt">${esc(l)}<button type="button" class="ghost" data-trclr="${k}" aria-label="${i18n.t('prometi.removeFilter',{v:esc(l)})}"><i class="ti ti-x" aria-hidden="true"></i></button></span></li>`).join('')}</ul><button type="button" class="linkbtn" data-trclr="all">${i18n.t('prometi.clearAll')}</button>`:'';
   const tile=(l,v,cls)=>`<div class="tr-tile"><b class="${cls||''}">${v}</b><span>${l}</span></div>`;
-  $('#trTiles').innerHTML=tile(`${plural(rows.length,'stavka','stavke','stavki')}`,String(rows.length))+tile('Ukupno uplate',fmt(inS,c),inS?'in':'')+tile('Ukupno isplate',fmt(outS,c))
-    +tile(`Početno stanje ${dHR(f)}.`,signed(ob,c),ob<0?'neg':'')+tile(`Završno stanje ${dHR(t)}.`,signed(cb,c),cb<0?'neg':'');
+  $('#trTiles').innerHTML=tile(i18n.tp('prometi.itemsWord',rows.length),String(rows.length))+tile(i18n.t('prometi.totalIn'),fmt(inS,c),inS?'in':'')+tile(i18n.t('prometi.totalOut'),fmt(outS,c))
+    +tile(i18n.t('prometi.openBal',{d:dHR(f)}),signed(ob,c),ob<0?'neg':'')+tile(i18n.t('prometi.closeBal',{d:dHR(t)}),signed(cb,c),cb<0?'neg':'');
   const pages=Math.max(1,Math.ceil(rows.length/tr.size));tr.page=Math.min(tr.page,pages);
-  $('#trCount').textContent=`${rows.length} ${plural(rows.length,'stavka','stavke','stavki')} za odabrane filtere${rows.length?`, stranica ${tr.page} od ${pages}`:''}.`;
+  $('#trCount').textContent=i18n.t('prometi.count',{items:items(rows.length),page:rows.length?i18n.t('prometi.pageOf',{p:tr.page,pages}):''});
   if(!rows.length){
-    $('#trList').innerHTML='<div class="empty"><i class="ti ti-search" aria-hidden="true"></i><p>Nema prometa za odabrane filtere.</p><button type="button" class="btn" data-trclr="all">Poništi filtere</button></div>';
+    $('#trList').innerHTML=`<div class="empty"><i class="ti ti-search" aria-hidden="true"></i><p>${i18n.t('prometi.empty')}</p><button type="button" class="btn" data-trclr="all">${i18n.t('promet.resetFilters')}</button></div>`;
     $('#trPager').hidden=true;$('#trExpBtn').disabled=true;writeUrl();return;
   }
   $('#trExpBtn').disabled=false;
   const page=rows.slice((tr.page-1)*tr.size,tr.page*tr.size);
-  $('#trList').innerHTML=`<table class="stmt-table tr-table"><caption class="vh">Proknjiženi promet: ${esc(a.name)}${c!=='EUR'?' '+c:''}, ${esc(periodText())}. Stranica ${tr.page} od ${pages}.</caption>
+  $('#trList').innerHTML=`<table class="stmt-table tr-table"><caption class="vh">${i18n.t('prometi.caption',{name:esc(a.name)+(c!=='EUR'?' '+c:''),period:esc(periodText()),p:tr.page,pages})}</caption>
     <colgroup><col class="c-date"><col><col><col class="c-amt"><col class="c-amt"><col class="c-amt"></colgroup>
-    <thead><tr>${thSort('date','Datum')}<th scope="col">Platitelj/Primatelj</th><th scope="col">Opis</th>${thSort('amt','Isplata','r')}${thSort('amt','Uplata','r')}<th scope="col" class="r">Stanje nakon</th></tr></thead>
-    <tbody>${page.map(({t:x,amt,bal})=>`<tr class="st-row${state.sel===x.id?' selected':''}" data-trid="${x.id}" tabindex="0" aria-label="${dHR(x.d)}., ${esc(x.cp)}, ${amt<0?'isplata':'uplata'} ${fmt(amt,c)}">
-      <td><div>${dHR(x.d)}.</div>${x.vd&&x.vd!==x.d?`<div class="sub">Valuta ${dHR(x.vd)}.</div>`:''}<div class="sub mono">${txNo(x)}</div></td>
+    <thead><tr>${thSort('date',i18n.t('prometi.colDate'))}<th scope="col">${i18n.t('prometi.colCp')}</th><th scope="col">${i18n.t('prometi.colDesc')}</th>${thSort('amt',i18n.t('prometi.colOut'),'r')}${thSort('amt',i18n.t('prometi.colIn'),'r')}<th scope="col" class="r">${i18n.t('prometi.colBal')}</th></tr></thead>
+    <tbody>${page.map(({t:x,amt,bal})=>`<tr class="st-row${state.sel===x.id?' selected':''}" data-trid="${x.id}" tabindex="0" aria-label="${dHR(x.d)}., ${esc(x.cp)}, ${i18n.t(amt<0?'prometi.rowDebit':'prometi.rowCredit')} ${fmt(amt,c)}">
+      <td><div>${dHR(x.d)}.</div>${x.vd&&x.vd!==x.d?`<div class="sub">${i18n.t('prometi.valueDate',{d:dHR(x.vd)})}</div>`:''}<div class="sub mono">${txNo(x)}</div></td>
       <td class="tr-wrap"><div>${esc(x.cp)}</div>${x.city?`<div class="sub">${esc(x.city)}</div>`:''}${x.iban?`<div class="sub mono">${esc(x.iban)}</div>`:''}</td>
       <td class="tr-wrap"><div>${esc(x.t)}</div>${x.ref?`<div class="sub mono">${esc(x.ref)}</div>`:''}</td>
       <td class="r">${amt<0?fmt(amt,c):''}</td><td class="r tr-in">${amt>0?fmt(amt,c):''}</td><td class="r${bal<0?' neg':''}">${signed(bal,c)}</td></tr>`).join('')}</tbody></table>`;
   const btn=(go,ic,l,dis)=>`<button type="button" class="ghost ia" data-trpage="${go}" aria-label="${l}" title="${l}"${dis?' disabled':''}><i class="ti ti-${ic}" aria-hidden="true"></i></button>`;
   $('#trPager').hidden=false;
-  $('#trPager').innerHTML=`<label class="tr-size">Stavki po stranici <select id="trSize">${SIZES.map(n=>`<option${n===tr.size?' selected':''}>${n}</option>`).join('')}</select></label>
-    <span class="tr-pages">${btn(1,'chevrons-left','Prva stranica',tr.page===1)}${btn(tr.page-1,'chevron-left','Prethodna stranica',tr.page===1)}<span class="tr-pagelbl">stranica ${tr.page} od ${pages}</span>${btn(tr.page+1,'chevron-right','Sljedeća stranica',tr.page===pages)}${btn(pages,'chevrons-right','Zadnja stranica',tr.page===pages)}</span>`;
+  $('#trPager').innerHTML=`<label class="tr-size">${i18n.t('prometi.perPage')} <select id="trSize">${SIZES.map(n=>`<option${n===tr.size?' selected':''}>${n}</option>`).join('')}</select></label>
+    <span class="tr-pages">${btn(1,'chevrons-left',i18n.t('prometi.first'),tr.page===1)}${btn(tr.page-1,'chevron-left',i18n.t('prometi.prev'),tr.page===1)}<span class="tr-pagelbl">${i18n.t('prometi.pageLbl',{p:tr.page,pages})}</span>${btn(tr.page+1,'chevron-right',i18n.t('prometi.next'),tr.page===pages)}${btn(pages,'chevrons-right',i18n.t('prometi.last'),tr.page===pages)}</span>`;
   writeUrl();
 }
 // Any filter change goes back to the first page
@@ -175,10 +178,10 @@ const changed=()=>{tr.page=1;render();};
 
 /* ---- Account picker (accounts and foreign sub-accounts as separate currencies) ---- */
 const picker=accountPicker({btn:$('#trPick'),pop:$('#trPickPop'),input:$('#trPickIn'),list:$('#trPickList'),onOpen:()=>closeExp(),
-  items:()=>visible().flatMap(a=>[{a,c:'EUR'},...(a.fx||[]).map(x=>({a,c:x[0]}))]).map(({a,c})=>({a,c,name:a.name+(c!=='EUR'?` · ${c}`:''),sub:c!=='EUR'?'Devizni podračun':a.iban,
+  items:()=>visible().flatMap(a=>[{a,c:'EUR'},...(a.fx||[]).map(x=>({a,c:x[0]}))]).map(({a,c})=>({a,c,name:a.name+(c!=='EUR'?` · ${c}`:''),sub:c!=='EUR'?i18n.t('promet.fxSub'):a.iban,
     search:ibanRaw(a)+a.type+c,right:signed(subBal(a,c),c),neg:subBal(a,c)<0,cls:c!=='EUR'?'pick-sub':''})),
   selected:i=>i.a.id===tr.acc&&i.c===tr.ccy,
-  onPick:i=>{setAcc(i.a.id,i.c);announce(`Račun: ${i.a.name}${i.c!=='EUR'?', podračun '+i.c:''}.`);}});
+  onPick:i=>{setAcc(i.a.id,i.c);announce(i18n.t('prometi.annAcc',{name:i.a.name,sub:i.c!=='EUR'?i18n.t('prometi.annSub',{c:i.c}):''}));}});
 function setAcc(id,c){tr.acc=id;tr.ccy=c||'EUR';if(state.sel)select(null);changed();}
 
 /* ---- Export (all filtered items, not only the current page) ---- */
@@ -207,17 +210,17 @@ $('#trExpMenu').addEventListener('click',async e=>{
       makeXlsx(list,f,t,[a],base+'.xlsx',Object.assign({summary:[[a.name+(c!=='EUR'?' · '+c:''),a.iban,ob,inS,outS,cb,rows.length]]},opts));
     }else if(b.dataset.exp==='camt')stmtCamtParts([Object.assign({a,f,t,rows:list,ob,cb},opts)],base+'.xml');
     else{
-      if(!window.jspdf)throw new Error('Biblioteka za PDF nije učitana (provjerite internetsku vezu).');
-      await stmtPdfParts([Object.assign({a,f,t,rows:list,title:'Pregled prometa',ob,cb},opts)],base+'.pdf');
+      if(!window.jspdf)throw new Error(i18n.t('prometi.pdfLib'));
+      await stmtPdfParts([Object.assign({a,f,t,rows:list,title:i18n.t('prometi.pdfTitle'),ob,cb},opts)],base+'.pdf');
     }
-    announce(`Izvoz je preuzet: ${rows.length} ${plural(rows.length,'stavka','stavke','stavki')}.`);
-  }catch(err){$('#trExpErr').textContent='Izvoz nije uspio: '+err.message;}
+    announce(i18n.t('prometi.exported',{items:items(rows.length)}));
+  }catch(err){$('#trExpErr').textContent=i18n.t('promet.exportFail',{msg:err.message});}
 });
 
 /* ---- Filters ---- */
 // Channel: searchable select (shared component); the native select keeps the value
-$('#trCh').innerHTML='<option value="">Svi kanali</option>'+Object.entries(CHANNELS).map(([k,l])=>`<option value="${k}">${l}</option>`).join('');
-searchSelect($('#trCh'),{placeholder:'Svi kanali'});
+$('#trCh').innerHTML=`<option value="">${i18n.t('prometi.allChannels')}</option>`+Object.entries(CHANNELS).map(([k,l])=>`<option value="${k}">${l}</option>`).join('');
+searchSelect($('#trCh'),{placeholder:i18n.t('prometi.allChannels')});
 function clearFilter(k){
   if(k==='all'){Object.assign(tr,DEF,{size:tr.size});tr.ccy='EUR';state.period='180';state.from=state.to=null;}
   else if(k==='period'){state.period='180';state.from=state.to=null;}
@@ -232,7 +235,7 @@ function amountInput(){
   clearTimeout(at);at=setTimeout(()=>{
     tr.min=$('#trMin').value;tr.max=$('#trMax').value;
     const lo=num(tr.min),hi=num(tr.max),bad=lo!=null&&hi!=null&&hi<lo;
-    $('#trMax_e').textContent=bad?'Iznos do mora biti veći od iznosa od.':'';
+    $('#trMax_e').textContent=bad?i18n.t('prometi.errMax'):'';
     if(bad)$('#trMax').setAttribute('aria-invalid','true');else $('#trMax').removeAttribute('aria-invalid');
     changed();
   },250);

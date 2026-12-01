@@ -1,12 +1,17 @@
 /* Dev → Stilski vodič → Editor teme: the colour tokens (light and dark) and three radius tokens (frames and navigation,
    buttons, input fields) are edited with a live demo screen and a draft for the whole app (js/ui/tema-nacrt.js).
    Izvoz teme writes JSON (paba-theme/1); Uvoz teme reads it back, shows the differences and gives a prompt for Claude.
-   The prompt for the current draft is also built live. Export, import and the prompt are blocked while a contrast pair fails. */
-import {RADIUS_TOKENS,THEMES,THEME_GROUPS,THEME_LABEL,changedOf,checkContrast,contrastRatio,draftPrompt,fixContrast,fixPair,mergeTheme,relatedFor,shadesFor,normColor,normRadius,themeJson,themePrompt,validateTheme} from '../core/tema.js';
-import {TODAY,nowHMS} from '../core/util.js';
+   The prompt for the current draft is also built live. Export, import and the prompt are blocked while a contrast pair fails.
+   The demo's navigation (order, labels, icons) is edited in js/dev/tema-nav-editor.js and is part of the same draft.
+   Izvezi styles.css gives styles.css with the draft's tokens (ready to replace the file); styles_default.css is the backup of the
+   default theme, from which styles.css can be rebuilt with the default tokens. */
+import {RADIUS_TOKENS,THEMES,THEME_GROUPS,THEME_LABEL,changedOf,checkContrast,contrastRatio,cssTokens,cssWithTokens,draftPrompt,fixContrast,fixPair,mergeTheme,relatedFor,shadesFor,normColor,normRadius,themeJson,themePrompt,validateTheme} from '../core/tema.js';
+import {TODAY,fetchFresh,nowHMS} from '../core/util.js';
 import {dl} from '../lib/docs.js';
 import {announce,confirmAction,copyWithFeedback,esc,scrollBehavior} from '../ui/common.js';
-import {applyTheme} from '../ui/shell.js';
+import {SHELL_NAV,applyTheme} from '../ui/shell.js';
+import {navFrom} from '../core/tema-nav.js';
+import {bindNav,navChanges,navPanelHTML,renderNav,selectDemoNav} from './tema-nav-editor.js';
 import {baseTheme,getDraft,setDraft} from '../ui/tema-nacrt.js';
 const te={root:null,base:null,imp:null,file:'',active:null};
 const cur=()=>document.documentElement.dataset.theme==='dark'?'dark':'light';
@@ -19,13 +24,9 @@ const id=k=>'te'+k.replace(/-/g,'_');
 function save(v){const d=getDraft()||{};setDraft(Object.assign(changedOf(te.base,v),{name:d.name||'',notes:d.notes||''}));}
 function setToken(th,k,c){const v=vals();v[th][k]=c;save(v);}
 
-/* ---- Demo screen: real app classes, not interactive (inert) ---- */
+/* ---- Demo screen: real app classes; the navigation is rendered from the draft (renderNav) ---- */
 const DEMO=`<div class="te-demo-app">
-  <div class="te-demo-rail"><div class="te-demo-logo">${ico('building-bank')}<span>Partner banka</span></div><div class="nav">
-    <a class="on">${ico('layout-dashboard')}<span>Računi</span></a><a>${ico('list-details')}<span>Prometi</span></a><a>${ico('file-text')}<span>Izvodi</span></a>
-    <div class="nav-gh"><span>Plaćanja</span></div>
-    <a class="sub">${ico('send')}<span>Novo plaćanje</span></a><a class="sub">${ico('signature')}<span>Nalozi za potpis</span><span class="nav-badge">3</span></a><a class="sub">${ico('list-check')}<span>Pregled naloga</span><span class="nav-badge">1</span></a><a class="sub">${ico('template')}<span>Predlošci</span></a>
-    <a>${ico('message-2')}<span>Zahtjevi</span></a><a>${ico('pig-money')}<span>Štednja</span></a><a>${ico('arrows-exchange')}<span>Mjenjačnica</span></a></div>
+  <div class="te-demo-rail"><div class="te-demo-logo">${ico('building-bank')}<span>Partner banka</span></div><div class="nav" id="teDemoNav"></div>
     <div class="te-demo-foot"><a>${ico('accessible')}<span>Pristupačnost</span></a></div></div>
   <div class="te-demo-main">
     <div class="te-demo-top"><span class="search">${ico('search')}<span class="t">Pretraži ili upiši naredbu</span><kbd>Ctrl K</kbd></span><span class="demo-tag">${ico('flask')}Demo</span><span class="ghost">${ico('bell')}</span><span class="avatar">MH</span></div>
@@ -89,10 +90,11 @@ function render(){
         <section class="te-suggest" id="teSuggest" aria-label="Prijedlozi nijansi" aria-live="polite"></section>
         ${THEME_GROUPS.map(([g,ks])=>`<fieldset class="te-grp"><legend>${g}</legend>${ks.map(k=>rowHTML(th,k,v)).join('')}</fieldset>`).join('')}
         <fieldset class="te-grp"><legend>Zaobljenja (obje teme)</legend><div id="teRadii">${radiusHTML(v)}</div></fieldset>
+        ${navPanelHTML()}
         <section class="te-grp te-consec" aria-labelledby="teConH"><div class="te-con-h"><h3 id="teConH">Kontrast · ${THEME_LABEL[th]} tema</h3><button type="button" class="btn" id="teFixAll">${ico('wand')}Popravi automatski</button></div><div id="teContrast"></div><div class="te-fixmsg" id="teFixMsg" aria-live="polite"></div></section>
       </div>
       <div class="te-demo-wrap">
-        <p class="te-demo-cap" id="teDemoCap">${ico('eye')}Demo ekran: prijeđite mišem i kliknite (retci, kartice računa, segmenti, navigacija) za hover i odabir. Ništa se ne sprema.</p>
+        <p class="te-demo-cap" id="teDemoCap">${ico('eye')}Demo ekran: prijeđite mišem i kliknite (retci, kartice računa, segmenti, navigacija) za hover i odabir. Stavke navigacije mogu se povući na novo mjesto, a dvoklik uređuje naziv i ikonu.</p>
         <p class="te-hl-cap" id="teHlCap" aria-live="polite"></p>
         <div class="te-demo-scroll" tabindex="0" role="region" aria-labelledby="teDemoCap"><div class="te-demo" aria-hidden="true">${DEMO_HTML}</div></div>
       </div>
@@ -102,7 +104,13 @@ function render(){
         <label class="fld"><span class="flab">Naziv teme</span><input id="teName" maxlength="80" value="${esc(d.name||'')}" autocomplete="off"></label>
         <label class="fld"><span class="flab">Napomena</span><textarea id="teNotes" rows="3" maxlength="1000">${esc(d.notes||'')}</textarea></label>
         <div class="err" id="teExpErr" role="alert"></div>
-        <button type="button" class="btn primary" id="teExport" aria-describedby="teExpErr">${ico('download')}Izvezi JSON</button>
+        <div class="te-demo-row"><button type="button" class="btn primary" id="teExport" aria-describedby="teExpErr">${ico('download')}Izvezi JSON</button><button type="button" class="btn" id="teExportCss" aria-describedby="teExpErr teCssHint">${ico('file-type-css')}Izvezi styles.css</button></div>
+        <p class="sub" id="teCssHint">styles.css s tokenima iz nacrta; ostala pravila ostaju ista, pa se datoteka u korijenu repozitorija samo zamijeni. Navigacija nije u CSS-u (JSON i prompt).</p>
+        <div id="teCssMsg" aria-live="polite"></div>
+        <div class="te-backup"><h4>Zadana tema (rezerva)</h4>
+          <p class="sub" id="teBkStatus">Provjera styles_default.css…</p>
+          <button type="button" class="btn" id="teRestoreCss">${ico('restore')}Preuzmi styles.css sa zadanom temom</button>
+          <div id="teBkMsg" aria-live="polite"></div></div>
       </section>
       <section class="card panel" aria-labelledby="teImpH"><h3 id="teImpH">Uvoz teme</h3>
         <div class="drop te-drop" id="teDrop" tabindex="0" role="button" aria-describedby="teDropHint">${ico('file-upload')}<b>Povucite JSON teme ovdje</b><span class="sub">ili</span><span class="btn" aria-hidden="true">${ico('folder-open')}Odaberi datoteku</span><span class="sub" id="teDropHint">${te.file?`Odabrano: ${esc(te.file)}`:'Datoteka .json iz Editora teme (paba-theme/1). Enter ili razmak otvara odabir datoteke.'}</span></div>
@@ -118,7 +126,7 @@ function render(){
       </section>
     </div>
   </div>`;
-  refresh();renderImport();
+  renderNav();refresh();renderImport();backupStatus();
   setActive(te.active);
 }
 // Contrast table, status and export state after every change (the inputs stay, so focus is kept)
@@ -129,11 +137,11 @@ function refresh(){
       :`<tr class="bad"><td>${goto(c.theme,c.fg)} na ${goto(c.theme,c.bg)}<div class="sub">najmanje ${ratioTxt(c.min)}</div><button type="button" class="linkbtn te-fix1" data-fix="${c.theme}|${c.fg}|${c.bg}|${c.min}" aria-label="Automatski popravi ${c.fg} na ${c.bg}">${ico('wand')}Automatski</button></td><td class="r"><b>${ratioTxt(c.ratio)}</b></td><td><span class="te-bad" role="img" aria-label="ne prolazi">${ico('circle-x')}</span></td></tr>`).join('')}</tbody></table>
     <p class="te-other">${THEME_LABEL[other][0].toUpperCase()+THEME_LABEL[other].slice(1)} tema: ${badO?`<b class="neg">${badO} ${badO===1?'par ne prolazi':'para ne prolaze'}</b> (${bad.filter(c=>c.theme===other).map(c=>goto(other,c.fg)).join(', ')})`:'svi parovi prolaze'}.</p>`;
   $e('#teFixAll').disabled=!bad.length;
-  const ch=changedOf(te.base,v),n=THEMES.reduce((s,x)=>s+Object.keys(ch[x]).length,0)+Object.keys(ch.shared).length;
+  const ch=changedOf(te.base,v),n=THEMES.reduce((s,x)=>s+Object.keys(ch[x]).length,0)+Object.keys(ch.shared).length+navChanges();
   $e('#teStatus').textContent=n?`Nacrt: ${n} ${n===1?'promjena':n<5?'promjene':'promjena'}`:'Nema promjena (zadana tema)';
   $e('#teDiscard').disabled=!n;
   renderDraftPrompt(v,bad.length);
-  $e('#teExport').disabled=!!bad.length;
+  $e('#teExport').disabled=!!bad.length;$e('#teExportCss').disabled=!!bad.length;
   $e('#teExpErr').innerHTML=bad.length?`Izvoz nije moguć: ${bad.length} ${bad.length===1?'par ne prolazi':'para ne prolaze'} provjeru kontrasta. Kliknite token za prijelaz na polje ili koristite Popravi automatski.<ul class="te-golist">${bad.map(c=>`<li>${THEME_LABEL[c.theme]}: ${goto(c.theme,c.fg)} na ${goto(c.theme,c.bg)} (${ratioTxt(c.ratio)}, treba ${ratioTxt(c.min)})</li>`).join('')}</ul>`:'';
 }
 // A token in an error or in the contrast table is a link to its field (switching the edited theme if needed)
@@ -227,14 +235,56 @@ function updateRadius(k){
   $e(`[data-rreset="${k}"]`).disabled=v.shared[k]===te.base.shared[k];
 }
 
+/* ---- styles.css export and the default theme backup (styles_default.css) ---- */
+async function fetchText(path){const r=await fetchFresh(path);if(!r.ok)throw new Error(`${path}: HTTP ${r.status}`);return r.text();}
+const nTok=n=>`${n} ${n%10===1&&n%100!==11?'token':'tokena'}`;
+function cssMsg(sel,html){const m=$e(sel);if(m)m.innerHTML=html;}
+// Reads the backup and checks it: all tokens present and every contrast pair passing
+async function readBackup(){
+  const [css,bk]=await Promise.all([fetchText('styles.css'),fetchText('styles_default.css')]),d=cssTokens(bk);
+  if(d.errors.length)throw new Error(`styles_default.css nije ispravan: ${d.errors.join(' ')}`);
+  const bad=checkContrast(d.vals).filter(c=>!c.ok);
+  if(bad.length)throw new Error(`zadana tema u styles_default.css ne prolazi kontrast (${bad.map(c=>`${THEME_LABEL[c.theme]}: ${c.fg} na ${c.bg}`).join('; ')})`);
+  return{css,def:d.vals,diff:cssWithTokens(css,d.vals)};
+}
+async function backupStatus(){
+  const el=$e('#teBkStatus');if(!el)return;
+  try{const b=await readBackup(),n=b.diff.changed.length;
+    el.textContent=n?`styles.css se od zadane teme (styles_default.css) razlikuje u ${nTok(n)}.`:'styles.css koristi zadanu temu iz styles_default.css.';
+    $e('#teRestoreCss').disabled=!n;
+  }catch(err){el.innerHTML=`<span class="neg">Rezerva nije dostupna: ${esc(err.message)}.</span>`;$e('#teRestoreCss').disabled=true;}
+}
+async function exportCss(){
+  const v=vals();if(checkContrast(v).some(c=>!c.ok))return refresh();
+  try{
+    const r=cssWithTokens(await fetchText('styles.css'),v);
+    if(r.errors.length){cssMsg('#teCssMsg',`<div class="err">styles.css nema očekivana pravila tokena: ${esc(r.errors.join(' '))}</div>`);return;}
+    dl(new Blob([r.css],{type:'text/css'}),'styles.css');
+    cssMsg('#teCssMsg',`<div class="stinfo">Preuzet je styles.css (${r.changed.length?`promijenjeno: ${nTok(r.changed.length)}`:'bez promjena tokena'}). Zamijenite njime styles.css u korijenu repozitorija, a nacrt zatim vratite na zadanu temu.${navChanges()?' Promjene navigacije nisu u CSS-u: za njih kopirajte prompt.':''}</div>`);
+    announce('styles.css s tokenima iz nacrta je preuzet.');
+  }catch(err){cssMsg('#teCssMsg',`<div class="err">styles.css se ne može učitati (${esc(err.message)}).</div>`);}
+}
+async function restoreCss(){
+  try{
+    const b=await readBackup();
+    if(!b.diff.changed.length){cssMsg('#teBkMsg','<div class="stinfo">styles.css već koristi zadanu temu.</div>');return;}
+    dl(new Blob([b.diff.css],{type:'text/css'}),'styles.css');
+    cssMsg('#teBkMsg',`<div class="stinfo">Preuzet je styles.css sa zadanom temom (vraćeno: ${nTok(b.diff.changed.length)}; ostala pravila iz trenutačnog styles.css ostaju). Zamijenite njime styles.css u korijenu repozitorija.</div>`);
+    announce('styles.css sa zadanom temom je preuzet.');
+  }catch(err){cssMsg('#teBkMsg',`<div class="err">${esc(err.message)}.</div>`);}
+}
+
 /* ---- Import ---- */
 function renderImport(){
   const box=$e('#teImp'),r=te.imp;if(!r){box.innerHTML='';return;}
   const list=(l,cls)=>l.length?`<ul class="te-msgs ${cls}">${l.map(m=>`<li>${esc(m)}</li>`).join('')}</ul>`:'';
   if(!r.ok){box.innerHTML=`<div class="err te-block" role="alert"><b>Uvoz je blokiran.</b> Tema se ne može primijeniti ni pretvoriti u prompt dok se ne isprave greške.</div>${list(r.errors,'bad')}${list(r.warnings,'warn')}${r.contrastOnly?`<button type="button" class="btn" id="teImpFix">${ico('wand')}Popravi kontrast automatski</button>`:''}`;return;}
   const fixed=r.fixed&&r.fixed.length?`<div class="stinfo">Kontrast popravljen automatski: ${r.fixed.map(c=>`${THEME_LABEL[c.theme]} <code>${c.token}</code> ${c.from} → ${c.to}`).join('; ')}.</div>`:'';
-  box.innerHTML=fixed+`<div class="stinfo"><b>${esc(r.theme.name||'Tema bez naziva')}</b>${r.theme.notes?`<br>${esc(r.theme.notes)}`:''}<br>${r.diff.length} ${r.diff.length===1?'promjena':r.diff.length<5?'promjene':'promjena'} · svi parovi kontrasta prolaze</div>${list(r.warnings,'warn')}
-    ${r.diff.length?`<table class="stmt-table te-diff" aria-label="Promjene u temi"><thead><tr><th scope="col">Tema</th><th scope="col">Token</th><th scope="col">Sada</th><th scope="col">Novo</th></tr></thead><tbody>${r.diff.map(d=>`<tr><td>${d.theme==='shared'?'obje':THEME_LABEL[d.theme]}</td><td><code>${d.token}</code></td><td>${sw(d.from)}${d.from}</td><td>${sw(d.to)}${d.to}</td></tr>`).join('')}</tbody></table>`:'<p class="sub">Tema je jednaka trenutačnoj.</p>'}
+  const nd=r.navDiff||[],nc=r.diff.length+nd.length;
+  box.innerHTML=fixed+`<div class="stinfo"><b>${esc(r.theme.name||'Tema bez naziva')}</b>${r.theme.notes?`<br>${esc(r.theme.notes)}`:''}<br>${nc} ${nc===1?'promjena':nc<5?'promjene':'promjena'} · svi parovi kontrasta prolaze</div>${list(r.warnings,'warn')}
+    ${r.diff.length?`<table class="stmt-table te-diff" aria-label="Promjene u temi"><thead><tr><th scope="col">Tema</th><th scope="col">Token</th><th scope="col">Sada</th><th scope="col">Novo</th></tr></thead><tbody>${r.diff.map(d=>`<tr><td>${d.theme==='shared'?'obje':THEME_LABEL[d.theme]}</td><td><code>${d.token}</code></td><td>${sw(d.from)}${d.from}</td><td>${sw(d.to)}${d.to}</td></tr>`).join('')}</tbody></table>`:''}
+    ${nd.length?`<ul class="te-msgs">${nd.map(d=>`<li>Navigacija: ${esc(d.type==='order'?`redoslijed ${d.scope?'u grupi':'glavnih stavki'}: ${d.to.join(', ')}`:d.type==='label'?`naziv „${d.from}” → „${d.to}”`:`ikona ${d.label}: ${d.from} → ${d.to}`)}</li>`).join('')}</ul>`:''}
+    ${nc?'':'<p class="sub">Tema je jednaka trenutačnoj.</p>'}
     <div class="te-demo-row"><button type="button" class="btn" id="teApply">${ico('eye')}Primijeni kao nacrt</button><button type="button" class="btn primary" id="teCopy">${ico('copy')}Kopiraj prompt za Claude</button></div>
     <pre class="hubtxt te-prompt" id="tePrompt" tabindex="0" role="region" aria-label="Prompt za Claude">${esc(themePrompt(r))}</pre>`;
 }
@@ -280,7 +330,7 @@ function bind(){
       const row=e.target.closest('.trow');if(row){demo.querySelectorAll('.trow').forEach(r=>r.classList.toggle('selected',r===row));return;}
       const card=e.target.closest('.acc');if(card){demo.querySelectorAll('.acc-sel').forEach(x=>x.setAttribute('aria-pressed',String(card.contains(x))));return;}
       const sg=e.target.closest('.seg button');if(sg){sg.parentElement.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===sg)));return;}
-      const nav=e.target.closest('.nav a');if(nav){demo.querySelectorAll('.nav a').forEach(x=>x.classList.toggle('on',x===nav));return;}
+      const nav=e.target.closest('.nav a[data-nk]');if(nav){selectDemoNav(nav.dataset.nk);return;}
       const sw=e.target.closest('.switch');if(sw){const c=sw.querySelector('input');c.checked=!c.checked;}
       return;
     }
@@ -306,7 +356,7 @@ function bind(){
     const rr=e.target.closest('[data-rreset]');if(rr){const k=rr.dataset.rreset,v=vals();v.shared[k]=te.base.shared[k];save(v);updateRadius(k);refresh();$e(`#${id(k)}`).focus();return;}
     if(e.target.closest('#teDrop')){$e('#teFile').click();return;}
     if(e.target.closest('#teDiscard')){
-      confirmAction('Vratiti zadanu temu?','Sve promjene boja i zaobljenja u nacrtu bit će odbačene; aplikacija se vraća na teme iz styles.css.','Vrati zadanu temu',()=>{setDraft(null);te.imp=null;te.file='';render();announce('Vraćena je zadana tema.');$e('[data-tth]').focus();});
+      confirmAction('Vratiti zadanu temu?','Sve promjene boja, zaobljenja i navigacije u nacrtu bit će odbačene; aplikacija se vraća na teme iz styles.css.','Vrati zadanu temu',()=>{setDraft(null);te.imp=null;te.file='';render();announce('Vraćena je zadana tema.');$e('[data-tth]').focus();});
       return;
     }
     const dc=e.target.closest('#teDraftCopy');if(dc){const v=vals(),d=getDraft()||{},p=draftPrompt(te.base,v,{name:d.name||'',notes:d.notes||'',created:`${TODAY}T${nowHMS()}`});if(p)copyWithFeedback(dc,p);return;}
@@ -318,6 +368,8 @@ function bind(){
       dl(new Blob([JSON.stringify(json,null,2)],{type:'application/json'}),`tema-${slug}-${TODAY}.json`);
       announce('Tema je izvezena kao JSON.');return;
     }
+    if(e.target.closest('#teExportCss')){exportCss();return;}
+    if(e.target.closest('#teRestoreCss')){restoreCss();return;}
     if(e.target.closest('#teCheck')){const t=$e('#tePaste').value.trim();if(t)runImport(t);else{te.imp={ok:false,errors:['Zalijepite JSON teme.'],warnings:[]};renderImport();}return;}
     if(e.target.closest('#teApply')&&te.imp&&te.imp.ok){const v=te.imp.theme.vals;setDraft(Object.assign(changedOf(te.base,v),{name:te.imp.theme.name,notes:te.imp.theme.notes}));render();announce('Uvezena tema je primijenjena kao nacrt.');return;}
     const cp=e.target.closest('#teCopy');if(cp&&te.imp&&te.imp.ok)copyWithFeedback(cp,themePrompt(te.imp));
@@ -325,6 +377,6 @@ function bind(){
 }
 // Mounted by the style guide (section Editor teme); base values are read once from the loaded styles
 export function mountThemeEditor(el){
-  te.root=el;if(!te.base)te.base=baseTheme();
-  bind();render();
+  te.root=el;if(!te.base){te.base=baseTheme();te.base.nav=navFrom(SHELL_NAV);}
+  bind();bindNav({root:el,base:te.base,vals,save,changed:refresh});render();
 }

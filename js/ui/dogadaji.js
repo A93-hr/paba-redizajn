@@ -5,7 +5,8 @@
    The panel is a non-modal popup under the bell: Escape or an outside click closes it and focus returns to the bell. */
 import {isOrder} from '../core/seed.js';
 import {TX,acc,getRequests,isNotifRead,isVisible,markNotifRead,subscribe,visible} from '../core/store.js';
-import {$,TODAY,addDays,money,nowTs,plural} from '../core/util.js';
+import {t as tr,tp} from '../core/i18n.js';
+import {$,TODAY,addDays,money,nowTs} from '../core/util.js';
 import {dHR} from '../lib/docs.js';
 import {goToPromet} from '../router.js';
 import {openSignList} from '../screens/nalozi-potpis.js';
@@ -13,7 +14,7 @@ import {esc} from './common.js';
 const NOTIF_DAYS=7,NOTIF_MAX=30;
 
 $('#notifWrap').insertAdjacentHTML('beforeend',`<div class="card notif-pop" id="notifPop" role="dialog" aria-labelledby="notifTitle" hidden>
-  <div class="notif-head"><h3 id="notifTitle">Obavijesti</h3><button type="button" class="linkbtn" id="notifAll">Označi sve kao pročitano</button></div>
+  <div class="notif-head"><h3 id="notifTitle">${tr('shell.notifications')}</h3><button type="button" class="linkbtn" id="notifAll">${tr('notif.markAll')}</button></div>
   <ul class="notice-list notif-list" id="notifList"></ul>
 </div>`);
 
@@ -25,37 +26,37 @@ function notifications(){
   TX.forEach(t=>{
     if(!isVisible(t.acc)||t.d<from)return;
     const a=acc(t.acc);
-    if(t.kind==='Konverzija'&&t.st==='ok')l.push({key:`ok:${t.id}`,ts:auditTs(t,['POTPIS']),icon:'arrows-exchange',title:'Konverzija izvršena',text:`${t.sub||t.t} · ${a.name}`,go:()=>goToPromet({ids:[t.id]})});
-    else if(isOrder(t)&&t.st==='ok')l.push({key:`ok:${t.id}`,ts:auditTs(t,['IZVRŠENJE']),icon:'circle-check',title:'Nalog izvršen',text:`${t.cp} · ${amtOf(t)} · ${a.name}`,go:()=>goToPromet({ids:[t.id]})});
-    else if(isOrder(t)&&t.st==='rej')l.push({key:`rej:${t.id}`,ts:auditTs(t,['ODBIJANJE','OPOZIV']),icon:'circle-x',title:'Nalog odbijen',text:`${t.cp} · ${amtOf(t)}${t.why?' · '+t.why:''}`,go:()=>goToPromet({ids:[t.id]})});
+    if(t.kind==='Konverzija'&&t.st==='ok')l.push({key:`ok:${t.id}`,ts:auditTs(t,['POTPIS']),icon:'arrows-exchange',title:tr('notif.convDone'),text:`${t.sub||t.t} · ${a.name}`,go:()=>goToPromet({ids:[t.id]})});
+    else if(isOrder(t)&&t.st==='ok')l.push({key:`ok:${t.id}`,ts:auditTs(t,['IZVRŠENJE']),icon:'circle-check',title:tr('notif.orderDone'),text:`${t.cp} · ${amtOf(t)} · ${a.name}`,go:()=>goToPromet({ids:[t.id]})});
+    else if(isOrder(t)&&t.st==='rej')l.push({key:`rej:${t.id}`,ts:auditTs(t,['ODBIJANJE','OPOZIV']),icon:'circle-x',title:tr('notif.orderRej'),text:`${t.cp} · ${amtOf(t)}${t.why?' · '+t.why:''}`,go:()=>goToPromet({ids:[t.id]})});
   });
   const drafts=TX.filter(t=>t.st==='draft'&&isVisible(t.acc));
   if(drafts.length){
     const sum=drafts.reduce((s,t)=>s-t.amt,0),last=drafts.map(t=>auditTs(t,['UNOS','UVOZ DATOTEKE','UNOS S UPLATNICE (PDF417)'])).sort().pop();
-    l.push({key:`drafts:${drafts.map(t=>t.id).sort((a,b)=>a-b).join('.')}`,ts:last,icon:'signature',title:`${drafts.length} ${plural(drafts.length,'nalog čeka','naloga čekaju','naloga čeka')} potpis`,text:`Ukupno ${money(sum)}`,go:()=>openSignList()});
+    l.push({key:`drafts:${drafts.map(t=>t.id).sort((a,b)=>a-b).join('.')}`,ts:last,icon:'signature',title:tp('notif.drafts',drafts.length),text:tr('notif.total',{amount:money(sum)}),go:()=>openSignList()});
   }
   // Latest daily statement per account (available the next morning at 06:00)
   visible().forEach(a=>{
     const d=TX.filter(t=>t.acc===a.id&&t.st==='ok'&&t.d>=from&&t.d<TODAY).map(t=>t.d).sort().pop();if(!d)return;
     const ts=`${addDays(d,1)} 06:00:00`;if(ts>now)return;
-    l.push({key:`stmt:${a.id}:${d}`,ts,icon:'file-text',title:'Novi dnevni izvod',text:`${a.name} · ${dHR(d)}.`,go:()=>{location.hash=`#/izvodi?racun=${encodeURIComponent(a.id)}&mjesec=${d.slice(0,7)}`;}});
+    l.push({key:`stmt:${a.id}:${d}`,ts,icon:'file-text',title:tr('notif.stmt'),text:`${a.name} · ${dHR(d)}.`,go:()=>{location.hash=`#/izvodi?racun=${encodeURIComponent(a.id)}&mjesec=${d.slice(0,7)}`;}});
   });
-  getRequests().filter(r=>r.ts.slice(0,10)>=from).forEach(r=>l.push({key:`req:${r.id}`,ts:r.ts,icon:'message-2',title:'Zahtjev poslan',text:`${r.title} · ${r.ref}`,go:()=>{location.hash='#/zahtjevi';}}));
+  getRequests().filter(r=>r.ts.slice(0,10)>=from).forEach(r=>l.push({key:`req:${r.id}`,ts:r.ts,icon:'message-2',title:tr('notif.req'),text:`${r.title} · ${r.ref}`,go:()=>{location.hash='#/zahtjevi';}}));
   return l.filter(n=>n.ts<=now).sort((a,b)=>b.ts.localeCompare(a.ts)).slice(0,NOTIF_MAX).map(n=>Object.assign(n,{read:n.ts.slice(0,10)<TODAY||isNotifRead(n.key)}));
 }
-const whenTxt=ts=>{const d=ts.slice(0,10),hm=ts.slice(11,16);return d===TODAY?`danas ${hm}`:d===addDays(TODAY,-1)?`jučer ${hm}`:`${dHR(d).slice(0,6)} ${hm}`;};
+const whenTxt=ts=>{const d=ts.slice(0,10),hm=ts.slice(11,16);return d===TODAY?tr('notif.today',{hm}):d===addDays(TODAY,-1)?tr('notif.yesterday',{hm}):`${dHR(d).slice(0,6)} ${hm}`;};
 
 let cur=[];
 function renderBadge(){
   const n=notifications().filter(x=>!x.read).length,b=$('#notifBadge');
   b.hidden=!n;b.innerHTML=n?`<span aria-hidden="true">${n>9?'9+':n}</span>`:'';
-  $('#notifBtn').setAttribute('aria-label',n?`Obavijesti, ${n} ${plural(n,'nepročitana','nepročitane','nepročitanih')}`:'Obavijesti');
+  $('#notifBtn').setAttribute('aria-label',n?tp('notif.badge',n):tr('shell.notifications'));
 }
 function renderList(){
   cur=notifications();
   $('#notifAll').disabled=!cur.some(n=>!n.read);
-  $('#notifList').innerHTML=cur.length?cur.map((n,i)=>`<li><button type="button" class="notice-it notif-it${n.read?'':' unread'}" data-i="${i}"><span class="notice-dot" aria-hidden="true"></span><i class="ti ti-${n.icon} notif-ic" aria-hidden="true"></i><span class="notice-it-m"><b>${esc(n.title)}</b><span class="sub">${esc(n.text)}</span><span class="notif-when">${whenTxt(n.ts)}</span></span>${n.read?'':'<span class="vh">, nepročitano</span>'}</button></li>`).join('')
-    :`<li class="stmt-empty">Nema novih obavijesti u zadnjih ${NOTIF_DAYS} dana.</li>`;
+  $('#notifList').innerHTML=cur.length?cur.map((n,i)=>`<li><button type="button" class="notice-it notif-it${n.read?'':' unread'}" data-i="${i}"><span class="notice-dot" aria-hidden="true"></span><i class="ti ti-${n.icon} notif-ic" aria-hidden="true"></i><span class="notice-it-m"><b>${esc(n.title)}</b><span class="sub">${esc(n.text)}</span><span class="notif-when">${whenTxt(n.ts)}</span></span>${n.read?'':`<span class="vh">${tr('ui.unreadVh')}</span>`}</button></li>`).join('')
+    :`<li class="stmt-empty">${tr('notif.empty',{days:NOTIF_DAYS})}</li>`;
 }
 const isOpen=()=>!$('#notifPop').hidden;
 function openNotif(){renderList();$('#notifPop').hidden=false;$('#notifBtn').setAttribute('aria-expanded','true');const b=$('#notifList button')||$('#notifAll');if(b)b.focus();}

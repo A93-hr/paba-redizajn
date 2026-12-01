@@ -3,8 +3,9 @@
    Extends COUNTRIES from lib/docs.js. */
 import {CP,PURPOSE} from './seed.js';
 import {getTemplates,saveTemplate} from './store.js';
+import {t} from './i18n.js';
 import {pad,r2} from './util.js';
-import {COUNTRIES} from '../lib/docs.js';
+import {COUNTRIES,regionName} from '../lib/docs.js';
 export const KNOWN=Object.entries(CP).filter(([n])=>!/vlastiti/.test(n));
 export const fmtIban=s=>s.replace(/\s/g,'').toUpperCase().replace(/(.{4})/g,'$1 ').trim();
 // Mod 97; known IBANs of mock counterparties (CP) always pass
@@ -17,16 +18,23 @@ export function ibanOk(s){
 }
 // Croatian format: decimal comma, dot for thousands ("1.234,56"); without a comma, dots in groups of three are thousands ("18.022")
 export function parseAmt(s){s=String(s).trim().replace(/\s/g,'');if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');else if(/^\d{1,3}(\.\d{3})+$/.test(s))s=s.replace(/\./g,'');const n=+s;return isFinite(n)?r2(n):NaN;}
-export const PAY_COUNTRIES={HR:'Hrvatska',AT:'Austrija',BE:'Belgija',BG:'Bugarska',CY:'Cipar',CZ:'Češka',DK:'Danska',EE:'Estonija',FI:'Finska',FR:'Francuska',DE:'Njemačka',GR:'Grčka',HU:'Mađarska',IE:'Irska',IT:'Italija',LV:'Latvija',LT:'Litva',LU:'Luksemburg',MT:'Malta',NL:'Nizozemska',PL:'Poljska',PT:'Portugal',RO:'Rumunjska',SK:'Slovačka',SI:'Slovenija',ES:'Španjolska',SE:'Švedska',IS:'Island',LI:'Lihtenštajn',NO:'Norveška',CH:'Švicarska',GB:'Ujedinjeno Kraljevstvo',MC:'Monako',SM:'San Marino',AD:'Andora',VA:'Vatikan',BA:'Bosna i Hercegovina',RS:'Srbija',ME:'Crna Gora',MK:'Sjeverna Makedonija',AL:'Albanija',TR:'Turska',US:'Sjedinjene Američke Države',CA:'Kanada',CN:'Kina'};
+const PAY_COUNTRIES_HR={HR:'Hrvatska',AT:'Austrija',BE:'Belgija',BG:'Bugarska',CY:'Cipar',CZ:'Češka',DK:'Danska',EE:'Estonija',FI:'Finska',FR:'Francuska',DE:'Njemačka',GR:'Grčka',HU:'Mađarska',IE:'Irska',IT:'Italija',LV:'Latvija',LT:'Litva',LU:'Luksemburg',MT:'Malta',NL:'Nizozemska',PL:'Poljska',PT:'Portugal',RO:'Rumunjska',SK:'Slovačka',SI:'Slovenija',ES:'Španjolska',SE:'Švedska',IS:'Island',LI:'Lihtenštajn',NO:'Norveška',CH:'Švicarska',GB:'Ujedinjeno Kraljevstvo',MC:'Monako',SM:'San Marino',AD:'Andora',VA:'Vatikan',BA:'Bosna i Hercegovina',RS:'Srbija',ME:'Crna Gora',MK:'Sjeverna Makedonija',AL:'Albanija',TR:'Turska',US:'Sjedinjene Američke Države',CA:'Kanada',CN:'Kina'};
+// Country names in the UI language (Intl for languages other than Croatian)
+export const PAY_COUNTRIES=Object.fromEntries(Object.entries(PAY_COUNTRIES_HR).map(([c,n])=>[c,regionName(c,n)]));
 // Mock list of SEPA countries (decides the payment type)
 export {SEPA_CC} from './seed.js';
 Object.assign(COUNTRIES,PAY_COUNTRIES);
 // ISO 20022 purpose codes (ExternalPurpose) and category purpose codes (ExternalCategoryPurpose) with Croatian labels; no FCOL, INTE or FCIN in categories
-export const PURPOSE_CODES={COST:'Troškovi',SALA:'Plaća',SUPP:'Plaćanje dobavljaču',TAXS:'Porez',VATX:'PDV',RENT:'Najam',GDSV:'Kupnja robe i usluga',GDDS:'Kupnja robe',SCVE:'Kupnja usluga',PENS:'Mirovina',ELEC:'Električna energija',PHON:'Telefon',WTER:'Voda',GASB:'Plin',INSU:'Osiguranje',LOAN:'Kredit',INTC:'Prijenos unutar tvrtke',BONU:'Bonus',CHAR:'Donacija',GOVT:'Plaćanje državi',SSBE:'Socijalna davanja',DIVI:'Dividenda',OTHR:'Ostalo'};
-export const CATEGORY_CODES={SALA:'Plaća',SUPP:'Plaćanje dobavljaču',TAXS:'Porez',VATX:'PDV',PENS:'Mirovina',INTC:'Prijenos unutar tvrtke',TRAD:'Trgovina',CASH:'Upravljanje gotovinom',DIVI:'Dividenda',GOVT:'Plaćanje državi',LOAN:'Kredit',SSBE:'Socijalna davanja',TREA:'Riznica',BONU:'Bonus',OTHR:'Ostalo'};
+export const PURPOSE_CODES=Object.fromEntries(['COST','SALA','SUPP','TAXS','VATX','RENT','GDSV','GDDS','SCVE','PENS','ELEC','PHON','WTER','GASB','INSU','LOAN','INTC','BONU','CHAR','GOVT','SSBE','DIVI','OTHR'].map(c=>[c,t('nalog.purpose.'+c)]));
+export const CATEGORY_CODES=Object.fromEntries(['SALA','SUPP','TAXS','VATX','PENS','INTC','TRAD','CASH','DIVI','GOVT','LOAN','SSBE','TREA','BONU','OTHR'].map(c=>[c,t('nalog.category.'+c)]));
 Object.assign(PURPOSE,PURPOSE_CODES,CATEGORY_CODES);
 // 20 counties and the City of Zagreb (extra order data for a Croatian address)
 export const HR_COUNTIES=['Zagrebačka','Krapinsko-zagorska','Sisačko-moslavačka','Karlovačka','Varaždinska','Koprivničko-križevačka','Bjelovarsko-bilogorska','Primorsko-goranska','Ličko-senjska','Virovitičko-podravska','Požeško-slavonska','Brodsko-posavska','Zadarska','Osječko-baranjska','Šibensko-kninska','Vukovarsko-srijemska','Splitsko-dalmatinska','Istarska','Dubrovačko-neretvanska','Međimurska','Grad Zagreb'];
+// VoP results and extra data types are stored in orders and templates in Croatian (data values); these give the label shown
+const VOP_KEY={'Potpuno podudaranje':'match','Djelomično podudaranje':'close','Ne podudara se':'noMatch','Provjera nije dostupna':'unavailable'};
+export const vopLabel=tag=>VOP_KEY[tag]?t('nalog.vopTag.'+VOP_KEY[tag]):(tag||'');
+export const XKEY={'Kućni broj platitelja':'payerNo','Poštanski broj platitelja':'payerZip','Županija platitelja':'payerCounty','Poštanski broj primatelja':'payeeZip','Županija primatelja':'payeeCounty','OIB primatelja':'payeeOib'};
+export const xLabel=type=>XKEY[type]?t('nalog.extra.'+XKEY[type]):(type||'');
 export const MODELS=Array.from({length:100},(_,i)=>'HR'+pad(i));
 // OIB: ISO 7064, MOD 11,10
 export function oibOk(s){if(!/^\d{11}$/.test(s))return false;let a=10;for(let i=0;i<10;i++){a=(a+ +s[i])%10;if(a===0)a=10;a=(a*2)%11;}let c=11-a;if(c===10)c=0;return c===+s[10];}

@@ -1,5 +1,6 @@
 /* pain.001.001.09 (HR scheme, guide v1.9): parser, validator and mock file generator.
    There is no XSD, so the rules are checked in code. Field labels (1.1, 2.75…) follow the HR guide. */
+import {t as tr} from '../core/i18n.js';
 import {CP,CP_CITY,EMPLOYEES} from '../core/seed.js';
 import {ibanRaw} from '../core/store.js';
 import {TODAY,fromIso,nowHMS} from '../core/util.js';
@@ -24,20 +25,20 @@ export function painTextErr(v,nat,isId){
   const re=nat?CH_NAT:CH_BASE;
   if(!re.test(v)){
     const bad=[...v].find(c=>!re.test(c));
-    return /[ČĆŠŽĐčćšžđ]/.test(bad)?`dijakritik „${bad}” dopušten je samo u nacionalnim EUR nalozima`:`nedopušten znak „${bad}”`;
+    return /[ČĆŠŽĐčćšžđ]/.test(bad)?tr('pain.diacritic',{c:bad}):tr('pain.badChar',{c:bad});
   }
-  if(/^[ -]/.test(v))return 'ne smije počinjati razmakom ili znakom „-”';
-  if(isId&&(/^\/|\/$/.test(v)||v.includes('//')))return '„/” ne smije biti na početku ili kraju niti dva puta zaredom';
+  if(/^[ -]/.test(v))return tr('pain.noLeadSpace');
+  if(isId&&(/^\/|\/$/.test(v)||v.includes('//')))return tr('pain.slashPos');
   return null;
 }
 export function painAmtErr(s){
-  if(s==null||s==='')return 'obavezan';
-  if(/^-/.test(s))return 'ne smije biti negativan';
-  if(/,/.test(s))return 'decimalni separator mora biti točka';
-  if(/\.\d{3,}$/.test(s))return 'najviše 2 decimale';
-  if(!/^\d+(\.\d{1,2})?$/.test(s))return 'neispravan format iznosa';
-  if(+s>999999999.99)return 'prelazi tehnički limit 999.999.999,99';
-  if(+s===0)return 'mora biti veći od nule';
+  if(s==null||s==='')return tr('pain.required');
+  if(/^-/.test(s))return tr('pain.negative');
+  if(/,/.test(s))return tr('pain.decPoint');
+  if(/\.\d{3,}$/.test(s))return tr('pain.max2dec');
+  if(!/^\d+(\.\d{1,2})?$/.test(s))return tr('pain.amtFormat');
+  if(+s>999999999.99)return tr('pain.amtLimit');
+  if(+s===0)return tr('pain.amtZero');
   return null;
 }
 export const painIsDate=s=>/^\d{4}-\d{2}-\d{2}$/.test(s||'')&&!isNaN(new Date(s+'T12:00:00'))&&new Date(s+'T12:00:00').toISOString().slice(0,10)===s;
@@ -49,13 +50,13 @@ export function painAddrErr(pa,exDate,nat){
   const lines=xKids(pa,'AdrLine').map(e=>e.textContent.trim()),town=xTxt(pa,'TwnNm'),ctry=xTxt(pa,'Ctry');
   for(const v of [xTxt(pa,'StrtNm'),xTxt(pa,'BldgNb'),xTxt(pa,'PstCd'),town,...lines]){const e=painTextErr(v,nat);if(e)return e;}
   if(lines.length&&!town){
-    if(!exDate||exDate>=PAIN_UNSTRUCT_FROM)return 'nestrukturirana adresa (samo AdrLine) nije dopuštena za naloge s datumom izvršenja od 15. 11. 2026.';
+    if(!exDate||exDate>=PAIN_UNSTRUCT_FROM)return tr('pain.unstruct');
     return null;
   }
-  if(!town||!ctry)return 'strukturirana ili hibridna adresa mora imati TwnNm i Ctry';
-  if(!/^[A-Z]{2}$/.test(ctry))return 'Ctry mora biti dvoslovni kod države (npr. HR)';
-  if(lines.length>2)return 'hibridna adresa smije imati najviše 2 AdrLine';
-  if(lines.some(l=>l.length>70))return 'AdrLine smije imati najviše 70 znakova';
+  if(!town||!ctry)return tr('pain.structAddr');
+  if(!/^[A-Z]{2}$/.test(ctry))return tr('pain.ctryCode');
+  if(lines.length>2)return tr('pain.hybridLines');
+  if(lines.some(l=>l.length>70))return tr('pain.adrLineLen');
   return null;
 }
 export const painRefDisp=s=>s&&/^HR\d{2}/.test(s)?(s.length>4?s.slice(0,4)+' '+s.slice(4):s):s;
@@ -68,20 +69,20 @@ export function painParse(xml,file,ctx){
   const me=(f,l,m)=>R.msgErr.push({f,m:l?`${l}: ${m}`:m});
   let doc=null;
   try{doc=new DOMParser().parseFromString(xml,'application/xml');}catch(e){}
-  if(!doc||doc.getElementsByTagName('parsererror').length){me('','','Datoteka nije ispravan XML.');return R;}
+  if(!doc||doc.getElementsByTagName('parsererror').length){me('','',tr('pain.notXml'));return R;}
   const root=doc.documentElement,ci=xKid(root,'CstmrCdtTrfInitn');
-  if(root.localName!=='Document'||!ci){me('','','Korijen poruke mora biti Document/CstmrCdtTrfInitn (pain.001).');return R;}
-  if(root.namespaceURI===PAIN_NS_STD)R.warn.push('Datoteka koristi standardni ISO namespace (pain.001.001.09), a ne HR shemu (scthr). Prihvaćeno, ali provjerite je li izrađena prema HR uputi.');
-  else if(root.namespaceURI!==PAIN_NS){me('','',`Nepodržan namespace „${root.namespaceURI||'—'}”. Očekuje se ${PAIN_NS}.`);return R;}
+  if(root.localName!=='Document'||!ci){me('','',tr('pain.badRoot'));return R;}
+  if(root.namespaceURI===PAIN_NS_STD)R.warn.push(tr('pain.stdNs'));
+  else if(root.namespaceURI!==PAIN_NS){me('','',tr('pain.badNs',{ns:root.namespaceURI||'—',exp:PAIN_NS}));return R;}
 
   const gh=xKid(ci,'GrpHdr');
-  if(!gh){me('1.0','GrpHdr','zaglavlje poruke je obavezno');return R;}
+  if(!gh){me('1.0','GrpHdr',tr('pain.hdrRequired'));return R;}
   const H=R.hdr={msgId:xTxt(gh,'MsgId'),creDtTm:xTxt(gh,'CreDtTm'),nb:xTxt(gh,'NbOfTxs'),sum:xTxt(gh,'CtrlSum'),
     initiator:xTxt(gh,'InitgPty/Nm')||xTxt(gh,'InitgPty/Id/OrgId/Othr/Id')||xTxt(gh,'InitgPty/Id/PrvtId/Othr/Id')};
 
   const ids=new Set();let total=0,count=0;
   const pis=xKids(ci,'PmtInf');
-  if(!pis.length)me('2.0','Grupa naloga','poruka mora imati barem jednu grupu (PmtInf)');
+  if(!pis.length)me('2.0',tr('pain.lGroup'),tr('pain.noGroups'));
   pis.forEach((p,gi)=>{
     const G={i:gi,id:xTxt(p,'PmtInfId'),mtd:xTxt(p,'PmtMtd'),batch:false,nbRaw:xTxt(p,'NbOfTxs'),sumRaw:xTxt(p,'CtrlSum'),
       reqDate:xTxt(p,'ReqdExctnDt/Dt'),dbtrNm:xTxt(p,'Dbtr/Nm'),dbtrIban:xTxt(p,'DbtrAcct/Id/IBAN'),chrg:xTxt(p,'ChrgBr'),
@@ -90,33 +91,33 @@ export function painParse(xml,file,ctx){
     const pti=xKid(p,'PmtTpInf'),gPrty=xTxt(pti,'InstrPrty'),gSvc=xTxt(pti,'SvcLvl/Cd'),gCtgy=xTxt(pti,'CtgyPurp/Cd');
     G.prty=gPrty;G.svc=gSvc;G.ctgy=gCtgy;
 
-    if(!G.id)ge('2.1','PmtInfId','obavezan');
-    else{if(G.id.length>35)ge('2.1','PmtInfId','najviše 35 znakova');if(ids.has(G.id))ge('2.1','PmtInfId',`„${G.id}” se ponavlja u poruci`);ids.add(G.id);}
-    if(G.mtd!=='TRF'&&G.mtd!=='CHK')ge('2.2','Način plaćanja (PmtMtd)','mora biti TRF');
-    if(G.mtd==='CHK'&&gSvc==='SEPA')ge('2.2','Način plaćanja (PmtMtd)','CHK je dopušten samo za non SEPA naloge');
+    if(!G.id)ge('2.1','PmtInfId',tr('pain.required'));
+    else{if(G.id.length>35)ge('2.1','PmtInfId',tr('pain.max35'));if(ids.has(G.id))ge('2.1','PmtInfId',tr('pain.dupId',{id:G.id}));ids.add(G.id);}
+    if(G.mtd!=='TRF'&&G.mtd!=='CHK')ge('2.2',tr('pain.lPmtMtd'),tr('pain.mustTrf'));
+    if(G.mtd==='CHK'&&gSvc==='SEPA')ge('2.2',tr('pain.lPmtMtd'),tr('pain.chkNonSepa'));
     const bb=xTxt(p,'BtchBookg');
-    if(bb!=null&&bb!=='true'&&bb!=='false')ge('2.3','Skupno terećenje (BtchBookg)','dopušteno je true ili false');
+    if(bb!=null&&bb!=='true'&&bb!=='false')ge('2.3',tr('pain.lBatch'),tr('pain.trueFalse'));
     G.batch=bb==='true';
-    if(gPrty&&gPrty!=='NORM'&&gPrty!=='HIGH')ge('2.7','Prioritet (InstrPrty)','dopušteno je NORM ili HIGH');
-    if(gSvc==='SEPA'&&gPrty&&gPrty!=='NORM')ge('2.7','Prioritet (InstrPrty)','za SEPA samo NORM');
-    if(gCtgy&&BAD_CTGY.includes(gCtgy))ge('2.14','Kategorija namjene (CtgyPurp)',`kod ${gCtgy} nije dopušten`);
-    if(!G.reqDate)ge('2.17','Datum izvršenja (ReqdExctnDt/Dt)','obavezan');
-    else if(!painIsDate(G.reqDate))ge('2.18','Datum izvršenja','mora biti u obliku GGGG-MM-DD');
-    else if(G.reqDate<ctx.today)ge('2.18','Datum izvršenja','ne smije biti prije današnjeg datuma');
-    if(!G.dbtrNm)ge('2.22','Naziv platitelja','obavezan');else if(G.dbtrNm.length>70)ge('2.22','Naziv platitelja','najviše 70 znakova');
-    if(xAt(p,'DbtrAcct/Id/Othr'))ge('2.47','Račun platitelja','dopušten je samo IBAN');
-    if(!G.dbtrIban)ge('2.47','IBAN platitelja','obavezan');
+    if(gPrty&&gPrty!=='NORM'&&gPrty!=='HIGH')ge('2.7',tr('pain.lPrty'),tr('pain.normHigh'));
+    if(gSvc==='SEPA'&&gPrty&&gPrty!=='NORM')ge('2.7',tr('pain.lPrty'),tr('pain.sepaNorm'));
+    if(gCtgy&&BAD_CTGY.includes(gCtgy))ge('2.14',tr('pain.lCtgy'),tr('pain.codeNotAllowed',{code:gCtgy}));
+    if(!G.reqDate)ge('2.17',tr('pain.lReqDate'),tr('pain.required'));
+    else if(!painIsDate(G.reqDate))ge('2.18',tr('pain.lExecDate'),tr('pain.dateFmt'));
+    else if(G.reqDate<ctx.today)ge('2.18',tr('pain.lExecDate'),tr('pain.pastDate'));
+    if(!G.dbtrNm)ge('2.22',tr('pain.lPayerName'),tr('pain.required'));else if(G.dbtrNm.length>70)ge('2.22',tr('pain.lPayerName'),tr('pain.max70'));
+    if(xAt(p,'DbtrAcct/Id/Othr'))ge('2.47',tr('pain.lPayerAcc'),tr('pain.onlyIban'));
+    if(!G.dbtrIban)ge('2.47',tr('pain.lPayerIban'),tr('pain.required'));
     else{
       const raw=G.dbtrIban.replace(/\s/g,'').toUpperCase();
       G.acc=ctx.accounts.find(a=>a.iban.replace(/\s/g,'')===raw)||null;
-      if(!G.acc)ge('2.47','IBAN platitelja',ctx.ibanOk(raw)?'nije među vašim računima ili račun nije dostupan za plaćanje (blokiran ili štedni)':'neispravan IBAN');
+      if(!G.acc)ge('2.47',tr('pain.lPayerIban'),ctx.ibanOk(raw)?tr('pain.notOwnAcc'):tr('pain.badIban'));
     }
-    const dccy=xTxt(p,'DbtrAcct/Ccy');if(dccy&&!/^[A-Z]{3}$/.test(dccy))ge('2.50','Valuta računa platitelja','mora biti troslovni kod');
+    const dccy=xTxt(p,'DbtrAcct/Ccy');if(dccy&&!/^[A-Z]{3}$/.test(dccy))ge('2.50',tr('pain.lPayerCcy'),tr('pain.ccy3'));
     const dbic=xTxt(p,'DbtrAgt/FinInstnId/BICFI'),doth=xTxt(p,'DbtrAgt/FinInstnId/Othr/Id');
-    if(dbic){if(!BIC_RE.test(dbic))ge('2.53','BIC banke platitelja','neispravan format');}
-    else if(doth!=='NOTPROVIDED')ge('2.53','Banka platitelja (DbtrAgt)','obavezan BICFI ili Othr/Id s tekstom NOTPROVIDED');
-    if(gSvc==='SEPA'&&G.chrg&&G.chrg!=='SLEV')ge('2.75','Troškovna opcija','za SEPA mora biti SLEV');
-    if(G.chrg&&!CHRG_MAP[G.chrg])ge('2.75','Troškovna opcija','dopušteno je SLEV, SHAR, DEBT ili CRED');
+    if(dbic){if(!BIC_RE.test(dbic))ge('2.53',tr('pain.lPayerBic'),tr('pain.badFormat'));}
+    else if(doth!=='NOTPROVIDED')ge('2.53',tr('pain.lPayerBank'),tr('pain.bicOrNp'));
+    if(gSvc==='SEPA'&&G.chrg&&G.chrg!=='SLEV')ge('2.75',tr('pain.lChrg'),tr('pain.sepaSlev'));
+    if(G.chrg&&!CHRG_MAP[G.chrg])ge('2.75',tr('pain.lChrg'),tr('pain.chrgVals'));
 
     xKids(p,'CdtTrfTxInf').forEach((c,j)=>{
       const amtEl=xAt(c,'Amt/InstdAmt');
@@ -132,85 +133,85 @@ export function painParse(xml,file,ctx){
       const prty=tPrty||gPrty,svc=xTxt(tpti,'SvcLvl/Cd')||gSvc,ctgy=xTxt(tpti,'CtgyPurp/Cd')||gCtgy,chrg=tChrg||G.chrg;
       T.ctgy=ctgy;T.chrg=chrg;
       // Group-level rules detected on an order
-      if(pti&&tpti)ge('2.6','Vrsta plaćanja (PmtTpInf)','popunjava se na razini grupe ili naloga, ne na obje');
-      if(tpti&&G.batch)ge('2.6','Vrsta plaćanja (PmtTpInf)','uz BtchBookg=true mora biti na razini grupe');
-      if(tPrty)ge('2.6','Vrsta plaćanja (PmtTpInf)','uz InstrPrty mora biti na razini grupe');
-      const tCtgy=xTxt(tpti,'CtgyPurp/Cd');if(tCtgy&&BAD_CTGY.includes(tCtgy))ge('2.91','Kategorija namjene (CtgyPurp)',`kod ${tCtgy} nije dopušten`);
-      if(G.chrg&&tChrg)ge('2.75','Troškovna opcija (ChrgBr)','navodi se na razini grupe ili naloga, ne na obje');
-      if(xKid(p,'UltmtDbtr')&&xKid(c,'UltmtDbtr'))ge('2.67','Stvarni platitelj (UltmtDbtr)','navodi se na razini grupe ili naloga, ne na obje');
+      if(pti&&tpti)ge('2.6',tr('pain.lPti'),tr('pain.ptiBoth'));
+      if(tpti&&G.batch)ge('2.6',tr('pain.lPti'),tr('pain.ptiBatch'));
+      if(tPrty)ge('2.6',tr('pain.lPti'),tr('pain.ptiPrty'));
+      const tCtgy=xTxt(tpti,'CtgyPurp/Cd');if(tCtgy&&BAD_CTGY.includes(tCtgy))ge('2.91',tr('pain.lCtgy'),tr('pain.codeNotAllowed',{code:tCtgy}));
+      if(G.chrg&&tChrg)ge('2.75',tr('pain.lChrgBr'),tr('pain.levelBoth'));
+      if(xKid(p,'UltmtDbtr')&&xKid(c,'UltmtDbtr'))ge('2.67',tr('pain.lUltDbtr'),tr('pain.levelBoth'));
 
       // SEPA kriteriji
       T.nat=T.ccy==='EUR'&&!!T.iban&&T.iban.startsWith('HR');
       const declared=svc==='SEPA',fails=[];
-      if(T.ccy!=='EUR')fails.push(`valuta ${T.ccy||'—'}`);
-      if(!T.iban)fails.push('primatelj nema IBAN');
-      if(chrg&&chrg!=='SLEV')fails.push(`troškovna opcija ${chrg}`);
-      if(prty==='HIGH')fails.push('hitni nalog (HIGH)');
-      if(svc&&svc!=='SEPA')fails.push(`razina usluge ${svc}`);
+      if(T.ccy!=='EUR')fails.push(tr('pain.failCcy',{ccy:T.ccy||'—'}));
+      if(!T.iban)fails.push(tr('pain.noPayeeIban'));
+      if(chrg&&chrg!=='SLEV')fails.push(tr('pain.failChrg',{chrg}));
+      if(prty==='HIGH')fails.push(tr('pain.urgent'));
+      if(svc&&svc!=='SEPA')fails.push(tr('pain.failSvc',{svc}));
       if(G.mtd==='CHK')fails.push('PmtMtd CHK');
       if(declared){
         T.sepa=true;
-        if(T.ccy&&T.ccy!=='EUR')te('2.95','Valuta','SEPA nalog mora biti u EUR');
-        if(!T.iban)te('2.142','Račun primatelja','za SEPA je obavezan IBAN');
-        if(tChrg&&tChrg!=='SLEV')te('2.98','Troškovna opcija','za SEPA mora biti SLEV');
+        if(T.ccy&&T.ccy!=='EUR')te('2.95',tr('pain.lCcy'),tr('pain.sepaEur'));
+        if(!T.iban)te('2.142',tr('pain.lPayeeAcc'),tr('pain.sepaIban'));
+        if(tChrg&&tChrg!=='SLEV')te('2.98',tr('pain.lChrg'),tr('pain.sepaSlev'));
       }else{
         T.sepa=!fails.length;
-        if(!T.sepa)T.notes.push(`Ne zadovoljava SEPA kriterije (${fails.join(', ')}), tretira se kao non SEPA.`);
+        if(!T.sepa)T.notes.push(tr('pain.notSepa',{list:fails.join(', ')}));
       }
       if(!T.sepa){
-        if(!chrg)te('2.98','Troškovna opcija','obavezna za non SEPA naloge');
-        else if(T.ccy==='EUR'&&chrg!=='SHAR')te(tChrg?'2.98':'2.75','Troškovna opcija','za nacionalne i prekogranične non SEPA naloge mora biti SHAR');
-        else if(T.ccy!=='EUR'&&!['DEBT','SHAR','CRED'].includes(chrg))te(tChrg?'2.98':'2.75','Troškovna opcija','za međunarodne naloge DEBT, SHAR ili CRED');
+        if(!chrg)te('2.98',tr('pain.lChrg'),tr('pain.reqNonSepa'));
+        else if(T.ccy==='EUR'&&chrg!=='SHAR')te(tChrg?'2.98':'2.75',tr('pain.lChrg'),tr('pain.natShar'));
+        else if(T.ccy!=='EUR'&&!['DEBT','SHAR','CRED'].includes(chrg))te(tChrg?'2.98':'2.75',tr('pain.lChrg'),tr('pain.intlChrg'));
       }
       T.costOpt=T.sepa?null:(CHRG_MAP[chrg]||null);
 
       // Order fields
-      if(T.instrId){if(T.instrId.length>35)te('2.80','InstrId','najviše 35 znakova');const e=painTextErr(T.instrId,false,true);if(e)te('2.80','InstrId',e);}
-      if(!T.e2e)te('2.81','EndToEndId','obavezan');
+      if(T.instrId){if(T.instrId.length>35)te('2.80','InstrId',tr('pain.max35'));const e=painTextErr(T.instrId,false,true);if(e)te('2.80','InstrId',e);}
+      if(!T.e2e)te('2.81','EndToEndId',tr('pain.required'));
       else{
-        if(T.e2e.length>35)te('2.81','EndToEndId','najviše 35 znakova');
+        if(T.e2e.length>35)te('2.81','EndToEndId',tr('pain.max35'));
         const e=painTextErr(T.e2e,T.nat);if(e)te('2.81','EndToEndId',e);
         if(T.nat&&!(/^HR\d{2}[0-9-]{0,22}$/.test(T.e2e)&&(!T.e2e.startsWith('HR99')||T.e2e==='HR99')))
-          te('2.81','EndToEndId','za nacionalni EUR nalog mora biti model i poziv na broj bez razmaka (npr. HR0012345) ili HR99');
+          te('2.81','EndToEndId',tr('pain.natE2e'));
       }
-      const ae=painAmtErr(T.amtRaw);if(ae)te('2.95','Iznos',ae);
-      if(!T.ccy)te('2.95','Valuta','atribut Ccy je obavezan');
-      else if(!/^[A-Z]{3}$/.test(T.ccy))te('2.95','Valuta','mora biti troslovni kod');
-      else if(!ctx.rates[T.ccy])te('2.95','Valuta',`${T.ccy} nije podržana za uvoz`);
-      if(T.bic&&!BIC_RE.test(T.bic))te('2.114','BIC banke primatelja','neispravan format (8 ili 11 znakova)');
-      const ae2=painAddrErr(xAt(c,'CdtrAgt/FinInstnId/PstlAdr'),G.reqDate,T.nat);if(ae2)te('2.114','Adresa banke primatelja',ae2);
-      if(!T.name)te('2.117','Naziv primatelja','obavezan');
-      else{if(T.name.length>70)te('2.117','Naziv primatelja','najviše 70 znakova');const e=painTextErr(T.name,T.nat);if(e)te('2.117','Naziv primatelja',e);}
-      const ad=painAddrErr(xAt(c,'Cdtr/PstlAdr'),G.reqDate,T.nat);if(ad)te('2.118','Adresa primatelja',ad);
-      if(T.iban){if(!ctx.ibanOk(T.iban))te('2.142','IBAN primatelja','neispravan IBAN (kontrolni broj ili duljina)');}
-      else if(T.othr){if(T.sepa)te('2.142','Račun primatelja','za SEPA je obavezan IBAN');else if(T.othr.length>34)te('2.142','Račun primatelja','najviše 34 znaka');}
-      else te('2.142','Račun primatelja','obavezan');
-      if(T.purp&&!/^[A-Z0-9]{4}$/.test(T.purp))te('2.158','Šifra namjene','mora imati 4 znaka');
+      const ae=painAmtErr(T.amtRaw);if(ae)te('2.95',tr('pain.lAmt'),ae);
+      if(!T.ccy)te('2.95',tr('pain.lCcy'),tr('pain.ccyAttr'));
+      else if(!/^[A-Z]{3}$/.test(T.ccy))te('2.95',tr('pain.lCcy'),tr('pain.ccy3'));
+      else if(!ctx.rates[T.ccy])te('2.95',tr('pain.lCcy'),tr('pain.ccyUnsupported',{ccy:T.ccy}));
+      if(T.bic&&!BIC_RE.test(T.bic))te('2.114',tr('pain.lPayeeBic'),tr('pain.bicFmt'));
+      const ae2=painAddrErr(xAt(c,'CdtrAgt/FinInstnId/PstlAdr'),G.reqDate,T.nat);if(ae2)te('2.114',tr('pain.lPayeeBankAddr'),ae2);
+      if(!T.name)te('2.117',tr('pain.lPayeeName'),tr('pain.required'));
+      else{if(T.name.length>70)te('2.117',tr('pain.lPayeeName'),tr('pain.max70'));const e=painTextErr(T.name,T.nat);if(e)te('2.117',tr('pain.lPayeeName'),e);}
+      const ad=painAddrErr(xAt(c,'Cdtr/PstlAdr'),G.reqDate,T.nat);if(ad)te('2.118',tr('pain.lPayeeAddr'),ad);
+      if(T.iban){if(!ctx.ibanOk(T.iban))te('2.142',tr('pain.lPayeeIban'),tr('pain.badIbanLen'));}
+      else if(T.othr){if(T.sepa)te('2.142',tr('pain.lPayeeAcc'),tr('pain.sepaIban'));else if(T.othr.length>34)te('2.142',tr('pain.lPayeeAcc'),tr('pain.max34'));}
+      else te('2.142',tr('pain.lPayeeAcc'),tr('pain.required'));
+      if(T.purp&&!/^[A-Z0-9]{4}$/.test(T.purp))te('2.158',tr('pain.lPurp'),tr('pain.len4'));
       const strd=xAt(c,'RmtInf/Strd');
-      if(T.ustrd&&strd)te('2.164','Opis plaćanja (RmtInf)','navodi se Ustrd ili Strd, ne oba');
-      if(T.ustrd){if(T.ustrd.length>140)te('2.164','Opis plaćanja (Ustrd)','najviše 140 znakova');const e=painTextErr(T.ustrd,T.nat);if(e)te('2.164','Opis plaćanja',e);}
+      if(T.ustrd&&strd)te('2.164',tr('pain.lRmt'),tr('pain.ustrdStrd'));
+      if(T.ustrd){if(T.ustrd.length>140)te('2.164',tr('pain.lUstrd'),tr('pain.max140'));const e=painTextErr(T.ustrd,T.nat);if(e)te('2.164',tr('pain.lDesc'),e);}
       if(strd){
-        if(xTxt(strd,'CdtrRefInf/Tp/CdOrPrtry/Cd')!=='SCOR')te('2.164','Referenca (Strd)','CdtrRefInf/Tp/CdOrPrtry/Cd mora biti SCOR');
-        if(T.ref){if(T.ref.length>35)te('2.164','Referenca (Ref)','najviše 35 znakova');const e=painTextErr(T.ref,T.nat);if(e)te('2.164','Referenca',e);}
-        if(T.addtl){if(T.addtl.length>140)te('2.164','Opis (AddtlRmtInf)','najviše 140 znakova');const e=painTextErr(T.addtl,T.nat);if(e)te('2.164','Opis plaćanja',e);}
+        if(xTxt(strd,'CdtrRefInf/Tp/CdOrPrtry/Cd')!=='SCOR')te('2.164',tr('pain.lStrd'),tr('pain.scor'));
+        if(T.ref){if(T.ref.length>35)te('2.164',tr('pain.lRef'),tr('pain.max35'));const e=painTextErr(T.ref,T.nat);if(e)te('2.164',tr('pain.lReference'),e);}
+        if(T.addtl){if(T.addtl.length>140)te('2.164',tr('pain.lAddtl'),tr('pain.max140'));const e=painTextErr(T.addtl,T.nat);if(e)te('2.164',tr('pain.lDesc'),e);}
       }
       T.desc=T.ustrd||T.addtl||'';
       T.refDisp=painRefDisp(T.ref||(T.nat&&/^HR\d{2}/.test(T.e2e||'')?T.e2e:null));
       G.txs.push(T);
     });
 
-    if(!G.txs.length)ge('2.0','Grupa naloga','grupa nema nijedan nalog');
-    if(G.nbRaw!=null&&+G.nbRaw!==G.txs.length)ge('2.4','Broj naloga u grupi (NbOfTxs)',`navedeno ${G.nbRaw}, u grupi je ${G.txs.length}`);
+    if(!G.txs.length)ge('2.0',tr('pain.lGroup'),tr('pain.emptyGroup'));
+    if(G.nbRaw!=null&&+G.nbRaw!==G.txs.length)ge('2.4',tr('pain.lGrpNb'),tr('pain.nbGroup',{given:G.nbRaw,n:G.txs.length}));
     const gsum=G.txs.reduce((s,t)=>s+t.amt,0);
-    if(G.sumRaw!=null&&cents(parseFloat(G.sumRaw))!==cents(gsum))ge('2.5','Kontrolni zbroj grupe (CtrlSum)',`navedeno ${G.sumRaw}, zbroj naloga je ${gsum.toFixed(2)}`);
-    if(G.batch&&(new Set(G.txs.map(t=>t.ccy)).size>1||G.txs.some(t=>t.err.length)))ge('2.3','Skupno terećenje (BtchBookg=true)','svi nalozi u grupi moraju biti iste valute i ispravni');
+    if(G.sumRaw!=null&&cents(parseFloat(G.sumRaw))!==cents(gsum))ge('2.5',tr('pain.lGrpSum'),tr('pain.sumGroup',{given:G.sumRaw,sum:gsum.toFixed(2)}));
+    if(G.batch&&(new Set(G.txs.map(t=>t.ccy)).size>1||G.txs.some(t=>t.err.length)))ge('2.3',tr('pain.lBatchTrue'),tr('pain.batchSame'));
     // Diacritics in group data are allowed only if all orders are domestic EUR
     G.nat=G.txs.length>0&&G.txs.every(t=>t.nat);
     if(G.id){const e=painTextErr(G.id,false,true);if(e)ge('2.1','PmtInfId',e);}
-    if(G.dbtrNm){const e=painTextErr(G.dbtrNm,G.nat);if(e)ge('2.22','Naziv platitelja',e);}
-    const da=painAddrErr(xAt(p,'Dbtr/PstlAdr'),G.reqDate,G.nat);if(da)ge('2.23','Adresa platitelja',da);
+    if(G.dbtrNm){const e=painTextErr(G.dbtrNm,G.nat);if(e)ge('2.22',tr('pain.lPayerName'),e);}
+    const da=painAddrErr(xAt(p,'Dbtr/PstlAdr'),G.reqDate,G.nat);if(da)ge('2.23',tr('pain.lPayerAddr'),da);
     const sp=G.txs.filter(t=>t.sepa).length;
-    G.label=sp===G.txs.length?'SEPA':sp?'SEPA i ostali':'Ostali (non SEPA)';
+    G.label=sp===G.txs.length?'SEPA':sp?tr('pain.grpMixed'):tr('pain.grpOther');
     // The same note on all orders is shown once, on the group
     const n0=G.txs[0]&&G.txs[0].notes[0];
     if(n0&&G.txs.every(t=>t.notes.length===1&&t.notes[0]===n0)){G.notes.push(n0);G.txs.forEach(t=>t.notes=[]);}
@@ -218,14 +219,14 @@ export function painParse(xml,file,ctx){
   });
 
   const nat=R.groups.length>0&&R.groups.every(g=>g.nat);
-  if(!H.msgId)me('1.1','MsgId','obavezan');
-  else{if(H.msgId.length>35)me('1.1','MsgId','najviše 35 znakova');const e=painTextErr(H.msgId,false,true);if(e)me('1.1','MsgId',e);}
-  if(!H.creDtTm)me('1.2','Datum kreiranja (CreDtTm)','obavezan');else if(!painIsDateTime(H.creDtTm))me('1.2','Datum kreiranja (CreDtTm)','mora biti ISODateTime (GGGG-MM-DDThh:mm:ss)');
-  if(H.nb==null||+H.nb!==count)me('1.4','Broj naloga (NbOfTxs)',H.nb==null?'obavezan':`navedeno ${H.nb}, u poruci je ${count}`);
-  if(H.sum==null)me('1.5','Kontrolni zbroj (CtrlSum)','obavezan');
-  else if(cents(parseFloat(H.sum))!==cents(total))me('1.5','Kontrolni zbroj (CtrlSum)',`navedeno ${H.sum}, zbroj svih iznosa je ${total.toFixed(2)}`);
-  if(!xKid(gh,'InitgPty'))me('1.6','Inicijator (InitgPty)','obavezan');
-  else{const n=xTxt(gh,'InitgPty/Nm');if(n){if(n.length>70)me('1.6','Naziv inicijatora','najviše 70 znakova');const e=painTextErr(n,nat);if(e)me('1.6','Naziv inicijatora',e);}}
+  if(!H.msgId)me('1.1','MsgId',tr('pain.required'));
+  else{if(H.msgId.length>35)me('1.1','MsgId',tr('pain.max35'));const e=painTextErr(H.msgId,false,true);if(e)me('1.1','MsgId',e);}
+  if(!H.creDtTm)me('1.2',tr('pain.lCreDt'),tr('pain.required'));else if(!painIsDateTime(H.creDtTm))me('1.2',tr('pain.lCreDt'),tr('pain.isoDt'));
+  if(H.nb==null||+H.nb!==count)me('1.4',tr('pain.lNb'),H.nb==null?tr('pain.required'):tr('pain.nbMsg',{given:H.nb,n:count}));
+  if(H.sum==null)me('1.5',tr('pain.lSum'),tr('pain.required'));
+  else if(cents(parseFloat(H.sum))!==cents(total))me('1.5',tr('pain.lSum'),tr('pain.sumMsg',{given:H.sum,sum:total.toFixed(2)}));
+  if(!xKid(gh,'InitgPty'))me('1.6',tr('pain.lInitg'),tr('pain.required'));
+  else{const n=xTxt(gh,'InitgPty/Nm');if(n){if(n.length>70)me('1.6',tr('pain.lInitgName'),tr('pain.max70'));const e=painTextErr(n,nat);if(e)me('1.6',tr('pain.lInitgName'),e);}}
   H.count=count;H.total=total;
 
   const rejected=R.msgErr.length>0;

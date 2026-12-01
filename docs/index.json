@@ -13,5 +13,10 @@
     "path": "docs/accessibility.md",
     "title": "Pristupačnost – kontrolni popis i testiranje",
     "desc": "Ciljna razina WCAG 2.2 AA, kontrolni popis za nove komponente, automatske provjere (Dev → Testovi, axe) i ručno testiranje (tipkovnica, NVDA ili VoiceOver, zoom 400 %)."
+  },
+  {
+    "path": "docs/lokalizacija.md",
+    "title": "Lokalizacija – hrvatski i engleski",
+    "desc": "Kako radi prijevod (i18n.js, locales/hr.json i en.json), API t/tp, data-i18n, ključevi, postupak uz svaku promjenu, podaci i prikaz, što se ne prevodi, terminologija, testovi i Dev → Lokalizacija."
   }
 ]

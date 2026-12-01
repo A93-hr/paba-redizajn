@@ -3,9 +3,11 @@
    (nalozi-potpis.js; the old ?status=nepotpisani leads there). The account and period pickers are the same components as in promet (the router
    moves them onto this screen; the filter is shared with promet), and a row click opens the same order details panel (#aside, select).
    Scheduled orders are always shown regardless of the period; for the rest the period applies to the entry date. */
+import {vopLabel} from '../core/nalog.js';
 import {ST,ST_CODE,VIA_LABEL,isOrder,viaOf} from '../core/seed.js';
 import {TX,acc,getImports,getTx,state,subscribe,updateOrderStatus,visible} from '../core/store.js';
 import {$,TODAY,USER,money,nf,nowTs,r2} from '../core/util.js';
+import {t} from '../core/i18n.js';
 import {dHR,makeConfirmations,makeXlsx,stmtAccounts,txNo} from '../lib/docs.js';
 import {curView,openNewPayment} from '../router.js';
 import {canReuse,select} from './detalji.js';
@@ -14,16 +16,16 @@ import {inPeriod,periodRange,renderAsideDefault} from './promet.js';
 import {entryTs,orderAmt,sortTh} from '../ui/tablica.js';
 import {rowMenu} from '../ui/rowmenu.js';
 import {announce,bindResp,checkResp,closeModal,esc,makeChallenge,onModalClose,openModal,openModalId,scrollBehavior,showChallenge,toast} from '../ui/common.js';
-const ORD_TABS=[['all','Svi'],['pend','U obradi'],['sched','U najavi'],['ok','Izvršeni'],['rej','Odbijeni']];
+const ORD_TABS=[['all',t('orders.tabAll')],['pend',t('orders.tabPend')],['sched',t('orders.tabSched')],['ok',t('orders.tabOk')],['rej',t('orders.tabRej')]];
 const SLUG={pend:'u-obradi',sched:'u-najavi',ok:'izvrseni',rej:'odbijeni'};
 const ORD_PAGE=100;
 const ov={tab:'all',q:'',file:null,picked:new Set(),limit:ORD_PAGE,flash:[],pending:null,sort:{k:'entry',dir:'desc'}};
 const ORD_HASH='#/pregled-naloga';
 
-const entryMode=t=>VIA_LABEL[viaOf(t)];
-const execDate=t=>t.d;
+const entryMode=o=>VIA_LABEL[viaOf(o)];
+const execDate=o=>o.d;
 // Default newest entry first; ties by id descending
-const SORTS={entry:t=>entryTs(t),exec:t=>`${execDate(t)} ${entryTs(t)}`,amt:t=>Math.abs(t.amt)};
+const SORTS={entry:o=>entryTs(o),exec:o=>`${execDate(o)} ${entryTs(o)}`,amt:o=>Math.abs(o.amt)};
 function cmpOrders(a,b){
   const f=SORTS[ov.sort.k],x=f(a),y=f(b),d=ov.sort.dir==='asc'?1:-1;
   const c=typeof x==='number'?x-y:String(x).localeCompare(String(y));
@@ -32,82 +34,83 @@ function cmpOrders(a,b){
 // Orders by account, period and file (without the status tab and search)
 function base(){
   const ids=visible().map(a=>a.id);
-  return TX.filter(t=>isOrder(t)&&t.st!=='draft'&&(state.acc==='all'?ids.includes(t.acc):t.acc===state.acc)
-    &&(t.st==='sched'||inPeriod(entryTs(t).slice(0,10)))&&(!ov.file||t.impId===ov.file))
+  return TX.filter(o=>isOrder(o)&&o.st!=='draft'&&(state.acc==='all'?ids.includes(o.acc):o.acc===state.acc)
+    &&(o.st==='sched'||inPeriod(entryTs(o).slice(0,10)))&&(!ov.file||o.impId===ov.file))
     .sort(cmpOrders);
 }
-function matchQ(t){
+function matchQ(o){
   const q=ov.q.trim().toLowerCase();if(!q)return true;
   const qn=q.replace(/\s/g,'');
-  return (t.cp+' '+t.t+' '+(t.ref||'')+' '+txNo(t)+' '+nf.format(-t.amt)).toLowerCase().includes(q)||(qn.length>2&&(t.iban||'').replace(/\s/g,'').toLowerCase().includes(qn));
+  return (o.cp+' '+o.t+' '+(o.ref||'')+' '+txNo(o)+' '+nf.format(-o.amt)).toLowerCase().includes(q)||(qn.length>2&&(o.iban||'').replace(/\s/g,'').toLowerCase().includes(qn));
 }
 
 function renderTabs(l){
-  const cnt=st=>st==='all'?l.length:l.filter(t=>t.st===st).length;
+  const cnt=st=>st==='all'?l.length:l.filter(o=>o.st===st).length;
   $('#ordTabs').innerHTML=ORD_TABS.map(([v,lab])=>`<button type="button" data-v="${v}" aria-pressed="${ov.tab===v}">${lab}<span class="ord-cnt">${cnt(v)}</span></button>`).join('');
 }
 function renderChip(){
   const c=$('#ordFileChip'),e=ov.file?getImports().find(x=>x.id===ov.file):null;
-  c.hidden=!e;c.innerHTML=e?`<i class="ti ti-file-code" aria-hidden="true"></i>Datoteka: ${esc(e.file)}<button type="button" class="ghost" id="ordFileClr" aria-label="Ukloni filter datoteke ${esc(e.file)}"><i class="ti ti-x" aria-hidden="true"></i></button>`:'';
+  c.hidden=!e;c.innerHTML=e?`<i class="ti ti-file-code" aria-hidden="true"></i>${t('orders.fileChip',{file:esc(e.file)})}<button type="button" class="ghost" id="ordFileClr" aria-label="${t('orders.fileClear',{file:esc(e.file)})}"><i class="ti ti-x" aria-hidden="true"></i></button>`:'';
 }
 function renderBulk(){
-  const sel=TX.filter(t=>ov.picked.has(t.id)),b=$('#ordBulk');
+  const sel=TX.filter(o=>ov.picked.has(o.id)),b=$('#ordBulk');
   b.hidden=!sel.length;if(!sel.length){b.innerHTML='';return;}
-  const sum=r2(sel.reduce((s,t)=>s-t.amt,0)),fees=r2(sel.reduce((s,t)=>s+(t.fee||0),0));
-  b.innerHTML=`<span>Odabrano: <b>${sel.length}</b> · ukupno <b>${money(sum)}</b> · naknada <b>${money(fees)}</b></span><span style="margin-left:auto"></span>
-    <button type="button" class="btn" data-bulk="pdf" style="height:30px"><i class="ti ti-file-type-pdf" aria-hidden="true"></i>Potvrde (PDF)</button>
+  const sum=r2(sel.reduce((s,o)=>s-o.amt,0)),fees=r2(sel.reduce((s,o)=>s+(o.fee||0),0));
+  b.innerHTML=`<span>${t('orders.bulk',{n:sel.length,sum:money(sum),fee:money(fees)})}</span><span style="margin-left:auto"></span>
+    <button type="button" class="btn" data-bulk="pdf" style="height:30px"><i class="ti ti-file-type-pdf" aria-hidden="true"></i>${t('orders.confirmsPdf')}</button>
     <button type="button" class="btn" data-bulk="xlsx" style="height:30px"><i class="ti ti-table-export" aria-hidden="true"></i>Excel</button>
-    <button type="button" class="ghost" data-bulk="clear" style="height:30px">Poništi odabir</button>`;
+    <button type="button" class="ghost" data-bulk="clear" style="height:30px">${t('orders.clearSel')}</button>`;
 }
 // Primary action by status as an icon button; the rest in the ⋯ menu (visible on hover and focus, always on touch)
-function menuItems(t){
-  return (t.st==='sched'?[['pdf','file-type-pdf','Potvrda']]:[]).concat(canReuse(t)?[['reuse','copy','Novi iz postojećeg']]:[]);
+function menuItems(o){
+  return (o.st==='sched'?[['pdf','file-type-pdf',t('orders.confirmation')]]:[]).concat(canReuse(o)?[['reuse','copy',t('orders.reuse')]]:[]);
 }
-function actions(t){
-  const b=(a,i,l)=>`<button type="button" class="ghost ia" data-act="${a}" data-id="${t.id}" aria-label="${l}: ${esc(t.cp)}" title="${l}"><i class="ti ti-${i}" aria-hidden="true"></i></button>`;
-  const main=t.st==='sched'?b('revoke','ban','Opozovi'):b('pdf','file-type-pdf','Potvrda');
-  const more=menuItems(t).length?`<button type="button" class="ghost ia" data-menu="${t.id}" aria-haspopup="menu" aria-expanded="false" aria-label="Ostale akcije: ${esc(t.cp)}" title="Ostale akcije"><i class="ti ti-dots" aria-hidden="true"></i></button>`:'';
+function actions(o){
+  const b=(a,i,l)=>`<button type="button" class="ghost ia" data-act="${a}" data-id="${o.id}" aria-label="${l}: ${esc(o.cp)}" title="${l}"><i class="ti ti-${i}" aria-hidden="true"></i></button>`;
+  const main=o.st==='sched'?b('revoke','ban',t('orders.revoke')):b('pdf','file-type-pdf',t('orders.confirmation'));
+  const more=menuItems(o).length?`<button type="button" class="ghost ia" data-menu="${o.id}" aria-haspopup="menu" aria-expanded="false" aria-label="${t('orders.moreActions')}: ${esc(o.cp)}" title="${t('orders.moreActions')}"><i class="ti ti-dots" aria-hidden="true"></i></button>`:'';
   return main+more;
 }
-const VOP_WARN=['Ne podudara se','Djelomično podudaranje'];
+// VoP tags are stored in Croatian (data values); the warning shows the label from the dictionary
+const VOP_WARN={'Ne podudara se':'noMatch','Djelomično podudaranje':'close'};
+const vopTagLabel=vopLabel;
 const ordTh=(k,label,cls)=>sortTh({key:k,label,cls,dir:ov.sort.k===k?ov.sort.dir:null});
 function renderNote(){
-  $('#ordNote').textContent=ov.tab==='sched'?'Prikazani su svi nalozi u najavi, neovisno o odabranom razdoblju.'
-    :'Razdoblje se odnosi na datum unosa naloga; nalozi u najavi prikazuju se uvijek. Nepotpisani nalozi su na ekranu Nalozi za potpis.';
+  $('#ordNote').textContent=ov.tab==='sched'?t('orders.noteSched'):t('orders.note');
 }
 function render(){
   menu.close();
   const all=base();
-  [...ov.picked].forEach(id=>{if(!all.some(t=>t.id===id))ov.picked.delete(id);});
+  [...ov.picked].forEach(id=>{if(!all.some(o=>o.id===id))ov.picked.delete(id);});
   const inQ=all.filter(matchQ);
   renderTabs(inQ);renderChip();renderBulk();renderNote();
-  const l=inQ.filter(t=>ov.tab==='all'||t.st===ov.tab),page=l.slice(0,ov.limit),showAcc=state.acc==='all';
+  const l=inQ.filter(o=>ov.tab==='all'||o.st===ov.tab),page=l.slice(0,ov.limit),showAcc=state.acc==='all';
   if(!l.length){
-    $('#ordList').innerHTML=`<div class="stmt-empty">${ov.q?'Nijedan nalog ne odgovara pretrazi.':'Nema naloga za odabrani račun, razdoblje i status.'}</div>`;return;
+    $('#ordList').innerHTML=`<div class="stmt-empty">${ov.q?t('orders.emptyQ'):t('orders.empty')}</div>`;return;
   }
-  const allPicked=page.every(t=>ov.picked.has(t.id));
-  $('#ordList').innerHTML=`<table class="stmt-table ord-table" aria-label="Nalozi">
-    <thead><tr><th scope="col" class="c-sel"><input type="checkbox" class="cb-all" id="ordAll" aria-label="Označi sve naloge u prikazu" ${allPicked?'checked':''}></th>${ordTh('entry','Unos')}${ordTh('exec','Izvršenje','c-exec')}<th scope="col">Primatelj</th><th scope="col" class="c-desc">Opis</th>${showAcc?'<th scope="col" class="c-acc">Račun</th>':''}${ordTh('amt','Iznos','r')}<th scope="col">Status</th><th scope="col" class="c-mode">Način unosa</th><th scope="col" class="c-act"><span class="vh">Akcije</span></th></tr></thead>
-    <tbody>${page.map(t=>{
-      const a=acc(t.acc),pk=ov.picked.has(t.id),ex=execDate(t),en=entryTs(t),warn=VOP_WARN.includes(t.vop);
-      return `<tr class="st-row${pk?' picked':''}${state.sel===t.id?' selected':''}${ov.flash.includes(t.id)?' flash':''}" data-id="${t.id}" tabindex="0" aria-label="${esc(t.cp)}, ${orderAmt(t)}, ${ST[t.st][0]} (status ${ST_CODE[t.st]})">
-        <td class="c-sel"><input type="checkbox" class="st-cb" data-pick="${t.id}" aria-label="Označi nalog: ${esc(t.cp)}" ${pk?'checked':''}></td>
+  const allPicked=page.every(o=>ov.picked.has(o.id));
+  $('#ordList').innerHTML=`<table class="stmt-table ord-table" aria-label="${t('orders.tableLabel')}">
+    <thead><tr><th scope="col" class="c-sel"><input type="checkbox" class="cb-all" id="ordAll" aria-label="${t('orders.pickAll')}" ${allPicked?'checked':''}></th>${ordTh('entry',t('orders.colEntry'))}${ordTh('exec',t('orders.colExec'),'c-exec')}<th scope="col">${t('orders.colPayee')}</th><th scope="col" class="c-desc">${t('common.description')}</th>${showAcc?`<th scope="col" class="c-acc">${t('common.account')}</th>`:''}${ordTh('amt',t('common.amount'),'r')}<th scope="col">${t('common.status')}</th><th scope="col" class="c-mode">${t('orders.colMode')}</th><th scope="col" class="c-act"><span class="vh">${t('orders.colActions')}</span></th></tr></thead>
+    <tbody>${page.map(o=>{
+      const a=acc(o.acc),pk=ov.picked.has(o.id),ex=execDate(o),en=entryTs(o),warn=!!VOP_WARN[o.vop];
+      return `<tr class="st-row${pk?' picked':''}${state.sel===o.id?' selected':''}${ov.flash.includes(o.id)?' flash':''}" data-id="${o.id}" tabindex="0" aria-label="${esc(o.cp)}, ${orderAmt(o)}, ${ST[o.st][0]} (${t('orders.statusCode',{code:ST_CODE[o.st]})})">
+        <td class="c-sel"><input type="checkbox" class="st-cb" data-pick="${o.id}" aria-label="${t('orders.pickOne')}: ${esc(o.cp)}" ${pk?'checked':''}></td>
         <td>${dHR(en.slice(0,10))}.<div class="sub">${en.slice(11,16)}</div></td>
         <td class="c-exec">${dHR(ex)}.</td>
-        <td class="tp-wrap">${esc(t.cp)}${t.iban?`<div class="sub">${esc(t.iban)}</div>`:''}</td>
-        <td class="c-desc tp-wrap">${esc(t.t)}</td>
+        <td class="tp-wrap">${esc(o.cp)}${o.iban?`<div class="sub">${esc(o.iban)}</div>`:''}</td>
+        <td class="c-desc tp-wrap">${esc(o.t)}</td>
         ${showAcc?`<td class="c-acc">${a?esc(a.name):''}</td>`:''}
-        <td class="r"><b>${orderAmt(t)}</b>${t.orig?`<div class="sub">≈ ${money(t.amt)}</div>`:''}</td>
-        <td class="c-st"><span class="badge ${ST[t.st][1]}" title="Status ${ST_CODE[t.st]}">${ST[t.st][0]}</span>${warn?`<span class="ord-warn" role="img" aria-label="Provjera primatelja: ${t.vop}" title="Provjera primatelja: ${t.vop}"><i class="ti ti-alert-triangle" aria-hidden="true"></i></span>`:''}</td>
-        <td class="c-mode">${entryMode(t)}</td>
-        <td class="c-act"><span class="ord-acts">${actions(t)}</span></td>
+        <td class="r"><b>${orderAmt(o)}</b>${o.orig?`<div class="sub">≈ ${money(o.amt)}</div>`:''}</td>
+        <td class="c-st"><span class="badge ${ST[o.st][1]}" title="${t('orders.statusTitle',{code:ST_CODE[o.st]})}">${ST[o.st][0]}</span>${warn?`<span class="ord-warn" role="img" aria-label="${t('orders.vopWarn',{vop:vopTagLabel(o.vop)})}" title="${t('orders.vopWarn',{vop:vopTagLabel(o.vop)})}"><i class="ti ti-alert-triangle" aria-hidden="true"></i></span>`:''}</td>
+        <td class="c-mode">${entryMode(o)}</td>
+        <td class="c-act"><span class="ord-acts">${actions(o)}</span></td>
       </tr>`;}).join('')}</tbody></table>
-    ${l.length>page.length?`<div class="ord-more"><button type="button" class="btn" id="ordMore">Prikaži još (${l.length-page.length})</button></div>`:''}`;
+    ${l.length>page.length?`<div class="ord-more"><button type="button" class="btn" id="ordMore">${t('orders.more',{n:l.length-page.length})}</button></div>`:''}`;
 }
 /* ---- Row menu ⋯ (one shared menu) ---- */
 const menu=rowMenu($('#ordRowMenu'),{isActive:()=>curView==='orders',
-  render:id=>{const t=getTx(id);return t?menuItems(t).map(([a,i,l])=>`<button type="button" role="menuitem" data-m="${a}"><i class="ti ti-${i}" aria-hidden="true"></i>${l}</button>`).join(''):'';},
-  onAct:(a,id)=>{const t=getTx(id);if(t)rowAct(a,t);}});
+  render:id=>{const o=getTx(id);return o?menuItems(o).map(([a,i,l])=>`<button type="button" role="menuitem" data-m="${a}"><i class="ti ti-${i}" aria-hidden="true"></i>${l}</button>`).join(''):'';},
+  onAct:(a,id)=>{const o=getTx(id);if(o)rowAct(a,o);}});
 function writeHash(){
   const p=new URLSearchParams();if(ov.tab!=='all')p.set('status',SLUG[ov.tab]);if(ov.file)p.set('datoteka',ov.file);
   const h=ORD_HASH+(p.toString()?'?'+p.toString():'');
@@ -119,9 +122,9 @@ function closeRow(){const id=state.sel;select(null);render();const r=id&&documen
 
 /* ---- Akcije naloga ---- */
 let revoke=null; // {id, ch}
-function openRevoke(t){
-  revoke={id:t.id,ch:makeChallenge()};
-  $('#revokeSum').innerHTML=`Nalog <b>${txNo(t)}</b> · ${esc(t.cp)} · <b>${orderAmt(t)}</b><br>Datum izvršenja ${dHR(t.d)}.<br>Opozvani nalog neće se izvršiti i dobiva status Odbijen (razlog: Opozvao korisnik).`;
+function openRevoke(o){
+  revoke={id:o.id,ch:makeChallenge()};
+  $('#revokeSum').innerHTML=t('orders.revokeSum',{no:txNo(o),cp:esc(o.cp),amt:orderAmt(o),date:dHR(o.d)});
   showChallenge($('#revokeChal'),revoke.ch,c=>{if(revoke)revoke.ch=c;});$('#revokeResp').value='';$('#revokeResp').removeAttribute('aria-invalid');$('#revokeErr').textContent='';
   openModal('revokeDlg','#revokeResp');
 }
@@ -130,16 +133,17 @@ $('#revokeMock').addEventListener('click',()=>{if(revoke){$('#revokeResp').value
 $('#revokeNo').addEventListener('click',()=>closeModal('revokeDlg'));
 $('#revokeForm').addEventListener('submit',e=>{
   e.preventDefault();if(!revoke||!checkResp($('#revokeResp'),$('#revokeErr'),revoke.ch))return;
-  const t=getTx(revoke.id);revoke=null;closeModal('revokeDlg');
-  if(t&&t.st==='sched')updateOrderStatus(t.id,'rej',{why:'Opozvao korisnik',audit:(t.audit||[]).concat({u:USER,a:'OPOZIV',ts:nowTs()})});
-  if(state.sel===t.id)select(t.id);
-  render();announce(`Nalog ${txNo(t)} je opozvan.`);
+  const o=getTx(revoke.id);revoke=null;closeModal('revokeDlg');
+  // The reason is stored with the order in Croatian (data value, like the audit actions)
+  if(o&&o.st==='sched')updateOrderStatus(o.id,'rej',{why:'Opozvao korisnik',audit:(o.audit||[]).concat({u:USER,a:'OPOZIV',ts:nowTs()})});
+  if(state.sel===o.id)select(o.id);
+  render();announce(t('orders.revoked',{no:txNo(o)}));
 });
 onModalClose('revokeDlg',()=>{revoke=null;});
-function rowAct(a,t){
-  if(a==='revoke')openRevoke(t);
-  else if(a==='reuse')openNewPayment(t);
-  else if(a==='pdf')makeConfirmations([t.id],true);
+function rowAct(a,o){
+  if(a==='revoke')openRevoke(o);
+  else if(a==='reuse')openNewPayment(o);
+  else if(a==='pdf')makeConfirmations([o.id],true);
 }
 
 /* ---- Events ---- */
@@ -147,16 +151,16 @@ $('#ordTabs').addEventListener('click',e=>{const b=e.target.closest('[data-v]');
 let qT;$('#ordQ').addEventListener('input',e=>{clearTimeout(qT);qT=setTimeout(()=>{ov.q=e.target.value;ov.limit=ORD_PAGE;render();},150);});
 $('#ordFileChip').addEventListener('click',e=>{if(e.target.closest('#ordFileClr')){ov.file=null;writeHash();render();$('#ordQ').focus();}});
 $('#ordList').addEventListener('change',e=>{
-  if(e.target.id==='ordAll'){const l=base().filter(matchQ).filter(t=>ov.tab==='all'||t.st===ov.tab).slice(0,ov.limit);l.forEach(t=>e.target.checked?ov.picked.add(t.id):ov.picked.delete(t.id));render();$('#ordAll').focus();return;}
+  if(e.target.id==='ordAll'){const l=base().filter(matchQ).filter(o=>ov.tab==='all'||o.st===ov.tab).slice(0,ov.limit);l.forEach(o=>e.target.checked?ov.picked.add(o.id):ov.picked.delete(o.id));render();$('#ordAll').focus();return;}
   const id=+e.target.dataset.pick;if(!id)return;
   if(e.target.checked)ov.picked.add(id);else ov.picked.delete(id);
-  e.target.closest('tr').classList.toggle('picked',e.target.checked);renderBulk();announce(`Odabrano naloga: ${ov.picked.size}`);
+  e.target.closest('tr').classList.toggle('picked',e.target.checked);renderBulk();announce(t('orders.pickedCnt',{n:ov.picked.size}));
 });
 $('#ordList').addEventListener('click',e=>{
   if(e.target.closest('#ordMore')){ov.limit+=ORD_PAGE;render();return;}
   const srt=e.target.closest('[data-sort]');if(srt){const k=srt.dataset.sort;ov.sort=ov.sort.k===k?{k,dir:ov.sort.dir==='desc'?'asc':'desc'}:{k,dir:'desc'};render();const n=$(`#ordList [data-sort="${k}"]`);if(n)n.focus();return;}
   const mb=e.target.closest('[data-menu]');if(mb){e.stopPropagation();menu.toggle(mb,+mb.dataset.menu);return;}
-  const act=e.target.closest('[data-act]');if(act){const t=getTx(+act.dataset.id);if(t)rowAct(act.dataset.act,t);return;}
+  const act=e.target.closest('[data-act]');if(act){const o=getTx(+act.dataset.id);if(o)rowAct(act.dataset.act,o);return;}
   if(e.target.closest('input'))return;
   // A click that misses the checkbox (inside its cell) selects the order instead of opening details
   const cell=e.target.closest('td.c-sel');
@@ -171,9 +175,9 @@ $('#ordList').addEventListener('keydown',e=>{
 });
 $('#ordBulk').addEventListener('click',e=>{
   const b=e.target.closest('[data-bulk]');if(!b)return;
-  const sel=TX.filter(t=>ov.picked.has(t.id));
-  if(b.dataset.bulk==='pdf')makeConfirmations(sel.map(t=>t.id));
-  else if(b.dataset.bulk==='xlsx'){const[f,to]=periodRange();try{makeXlsx(sel,f,to,stmtAccounts(),`nalozi_${TODAY}.xlsx`);toast('Excel preuzet');}catch(err){toast(err.message);}}
+  const sel=TX.filter(o=>ov.picked.has(o.id));
+  if(b.dataset.bulk==='pdf')makeConfirmations(sel.map(o=>o.id));
+  else if(b.dataset.bulk==='xlsx'){const[f,to]=periodRange();try{makeXlsx(sel,f,to,stmtAccounts(),`nalozi_${TODAY}.xlsx`);toast(t('orders.xlsxDone'));}catch(err){toast(err.message);}}
   else{ov.picked.clear();render();}
 });
 document.addEventListener('keydown',e=>{if(curView==='orders'&&e.key==='Escape'&&state.sel&&!openModalId())closeRow();});

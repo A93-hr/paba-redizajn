@@ -1,8 +1,9 @@
 /* ---- App routes (one page, index.html) and leaving forms ----
    #/ Računi · #/prometi Prometi (booked items with filters in the URL) · #/novo-placanje order · #/predlosci/novi and #/predlosci/<id> template (same form)
    #/predlosci template list · #/izvodi Izvodi (?racun=&mjesec=) · #/pregled-naloga Pregled naloga (?status=&datoteka=)
-   #/nalozi-iz-datoteke pain.001 import · #/zahtjevi Zahtjevi · #/dev/zahtjevi mock request-type admin (old #/administracija-zahtjeva) · #/dev/pain001, #/dev/hub3 generators · #/mjenjacnica Mjenjačnica (?racun=) · #/stednja Štednja (?ugovor=) · #/stednja/nova opening a saving
-   #/dev/docs[/<file>] Dokumentacija · #/dev/stil[/<section>] Stilski vodič (Dev section) */
+   #/nalozi-iz-datoteke pain.001 import · #/zahtjevi Zahtjevi · #/dev/zahtjevi mock request-type admin (old #/administracija-zahtjeva) · #/dev/pain001, #/dev/hub3 generators · #/kartice and #/krediti placeholders (coming soon) · #/mjenjacnica Mjenjačnica (?racun=) · #/stednja Štednja (?ugovor=) · #/stednja/nova opening a saving
+   #/dev/docs[/<file>] Dokumentacija · #/dev/stil[/<section>] Stilski vodič · #/dev/lokalizacija dictionaries (Dev section) */
+import {t} from './core/i18n.js';
 import {tplAll} from './core/nalog.js';
 import {accN,getTx,isVisible,payAccounts,state,subscribe,useTemplate,visible} from './core/store.js';
 import {$,TODAY} from './core/util.js';
@@ -26,6 +27,7 @@ import {SAV_NEW_HASH,showSavNew} from './screens/stednja-nova.js';
 import {TR_HASH,prometiEnter,prometiLeave,showPrometi} from './screens/prometi.js';
 import {showReqAdmin} from './screens/zahtjevi-admin.js';
 import {showAxe} from './dev/axe-provjera.js';
+import {showDevI18n} from './dev/lokalizacija.js';
 import {showTests} from './dev/testovi.js';
 import {showA11yStatement} from './screens/pristupacnost.js';
 import {showHubGen} from './screens/uplatnica.js';
@@ -33,9 +35,10 @@ import {reqDirty,reqReset,showRequests} from './screens/zahtjevi.js';
 import {closeAllModals,closeModal,onModalClose,openModal,setSeg} from './ui/common.js';
 import {closeMenu,shellActive} from './ui/shell.js';
 export let curView='promet',leaveCb=null,leaveOk=false,afterPromet=null;
-const VIEWS={devTests:'#devTestsView',promet:'#promView',prometi:'#trView',sign:'#sgnView',pay:'#payView',tpl:'#payView',stmt:'#stmtView',tplList:'#tplListView',orders:'#ordView',imp:'#impView',req:'#reqView',reqAdmin:'#raView',fx:'#fxView',devDocs:'#devDocsView',devStyle:'#devStyleView',a11y:'#a11yView',devA11y:'#devA11yView',devPain:'#devPainView',devHub:'#devHubView',sav:'#savView',savNew:'#savNewView'};
-const NAV={devTests:'devtests',promet:'promet',prometi:'prometi',sign:'potpis',pay:'placanja',tpl:'predlosci',tplList:'predlosci',stmt:'izvodi',orders:'pregled',imp:'datoteke',req:'zahtjevi',reqAdmin:'devzahtjevi',fx:'mjenjacnica',devDocs:'devdocs',devStyle:'devstil',a11y:'a11y',devA11y:'deva11y',devPain:'devpain',devHub:'devhub',sav:'stednja',savNew:'stednja'};
-const TITLES={devTests:'Testovi (Dev)',promet:'Računi',prometi:'Prometi',sign:'Nalozi za potpis',pay:'Novo plaćanje',tpl:'Predložak',tplList:'Predlošci',stmt:'Izvodi',orders:'Pregled naloga',imp:'Nalozi iz datoteke',req:'Zahtjevi',reqAdmin:'Administracija zahtjeva',fx:'Mjenjačnica',devDocs:'Dokumentacija (Dev)',devStyle:'Stilski vodič (Dev)',a11y:'Izjava o pristupačnosti',devA11y:'Pristupačnost (Dev)',devPain:'Generator pain.001 (Dev)',devHub:'Generator HUB-3 barkoda (Dev)',sav:'Štednja',savNew:'Nova štednja'};
+const VIEWS={devTests:'#devTestsView',promet:'#promView',prometi:'#trView',sign:'#sgnView',pay:'#payView',tpl:'#payView',stmt:'#stmtView',tplList:'#tplListView',orders:'#ordView',imp:'#impView',req:'#reqView',reqAdmin:'#raView',fx:'#fxView',devDocs:'#devDocsView',devStyle:'#devStyleView',a11y:'#a11yView',cards:'#cardsView',loans:'#loansView',devA11y:'#devA11yView',devI18n:'#devI18nView',devPain:'#devPainView',devHub:'#devHubView',sav:'#savView',savNew:'#savNewView'};
+const NAV={devTests:'devtests',promet:'promet',prometi:'prometi',sign:'potpis',pay:'placanja',tpl:'predlosci',tplList:'predlosci',stmt:'izvodi',orders:'pregled',imp:'datoteke',req:'zahtjevi',reqAdmin:'devzahtjevi',fx:'mjenjacnica',devDocs:'devdocs',devStyle:'devstil',a11y:'a11y',cards:'kartice',loans:'krediti',devA11y:'deva11y',devI18n:'devi18n',devPain:'devpain',devHub:'devhub',sav:'stednja',savNew:'stednja'};
+// Screen titles (document.title); the Dev screens are not translated
+const TITLES={devTests:'Testovi (Dev)',promet:t('titles.promet'),prometi:t('titles.prometi'),sign:t('titles.sign'),pay:t('titles.pay'),tpl:t('titles.tpl'),tplList:t('titles.tplList'),stmt:t('titles.stmt'),orders:t('titles.orders'),imp:t('titles.imp'),req:t('titles.req'),reqAdmin:'Administracija zahtjeva',fx:t('titles.fx'),devDocs:'Dokumentacija (Dev)',devStyle:'Stilski vodič (Dev)',a11y:t('titles.a11y'),cards:t('nav.kartice'),loans:t('nav.krediti'),devA11y:'Pristupačnost (Dev)',devI18n:'Lokalizacija (Dev)',devPain:'Generator pain.001 (Dev)',devHub:'Generator HUB-3 barkoda (Dev)',sav:t('titles.sav'),savNew:t('titles.savNew')};
 export function routeOf(h){
   h=h||'';
   if(h.startsWith(PAY_HASH))return 'pay';
@@ -56,8 +59,11 @@ export function routeOf(h){
   if(h.startsWith('#/dev/docs'))return 'devDocs';
   if(h.startsWith('#/dev/stil'))return 'devStyle';
   if(h.startsWith('#/dev/a11y'))return 'devA11y';
+  if(h.startsWith('#/dev/lokalizacija'))return 'devI18n';
   if(h.startsWith('#/dev/testovi'))return 'devTests';
   if(h.startsWith('#/pristupacnost'))return 'a11y';
+  if(h.startsWith('#/kartice'))return 'cards';
+  if(h.startsWith('#/krediti'))return 'loans';
   return 'promet';
 }
 const onForm=()=>curView==='pay'||curView==='tpl';
@@ -70,7 +76,7 @@ const formHash=()=>curView==='tpl'?TPL_HASH+encodeURIComponent(pf.tplId||'novi')
 export function takeTplParam(){
   const id=new URLSearchParams(location.hash.split('?')[1]||'').get('predlozak');if(!id)return;
   history.replaceState(null,'',PAY_HASH);
-  const t=tplAll().find(x=>String(x.id)===id);if(t){useTemplate(t.id);pf.pending={src:t,tpl:true};}
+  const tpl=tplAll().find(x=>String(x.id)===id);if(tpl){useTemplate(tpl.id);pf.pending={src:tpl,tpl:true};}
 }
 // Right-column drawers belong to their screen: they close when the screen changes
 function closeDrawers(){
@@ -93,7 +99,7 @@ function mountShared(v){
     if(map[sel])$(map[sel]).after(el);else homes[sel].after(el);
   });
   // On Pregled naloga the period filters by entry date
-  const rw=$('#rangeWrap');if(rw){if(v==='orders')rw.title='Razdoblje se odnosi na datum unosa naloga';else rw.removeAttribute('title');}
+  const rw=$('#rangeWrap');if(rw){if(v==='orders')rw.title=t('router.periodEntry');else rw.removeAttribute('title');}
 }
 // Order or template data for the Novo plaćanje form; edit: editing an existing draft
 function consumePending(){const p=pf.pending;pf.pending=null;npFill(p.src,p.tpl);if(p.edit)npEditLoaded(p.src);}
@@ -105,7 +111,7 @@ export function showView(v){
   Object.values(VIEWS).forEach(s=>{const el=$(s);if(el)el.hidden=true;});
   $(VIEWS[v]).hidden=false;
   shellActive(NAV[v]);closeMenu();
-  document.title=`${TITLES[v]} – Partner banka (redizajn 2027)`;
+  document.title=t('titles.doc',{title:TITLES[v]});
   if(v!=='promet'&&state.sel)select(null);
   closeDrawers();
   // After navigation focus goes to the screen heading (screens may move it further, e.g. to a field or a highlighted row)
@@ -132,7 +138,9 @@ export function showView(v){
   else if(v==='devDocs'){showDevDocs();scrollTo(0,0);}
   else if(v==='devStyle'){showStyleGuide();scrollTo(0,0);}
   else if(v==='a11y'){showA11yStatement();scrollTo(0,0);}
+  else if(v==='cards'||v==='loans')scrollTo(0,0);
   else if(v==='devA11y'){showAxe();scrollTo(0,0);}
+  else if(v==='devI18n'){showDevI18n();scrollTo(0,0);}
   else if(v==='devTests'){showTests();scrollTo(0,0);}
   else if(v==='devPain'){showPainGen();scrollTo(0,0);}
   else if(v==='devHub'){showHubGen();scrollTo(0,0);}
@@ -171,8 +179,8 @@ addEventListener('hashchange',()=>{
 });
 export function askLeave(cb){
   leaveCb=cb;const tpl=curView==='tpl',req=curView==='req';
-  $('#leaveTitle').textContent=req?'Napustiti zahtjev?':tpl?'Napustiti uređivanje predloška?':'Napustiti novo plaćanje?';
-  $('#leaveTxt').textContent=req?'Upisana poruka nije poslana i bit će izgubljena.':tpl?'Izmjene predloška nisu spremljene i bit će izgubljene.':'Unesene izmjene nisu spremljene i bit će izgubljene.';
+  $('#leaveTitle').textContent=t(req?'router.leaveReqTitle':tpl?'router.leaveTplTitle':'router.leavePayTitle');
+  $('#leaveTxt').textContent=t(req?'router.leaveReqText':tpl?'router.leaveTplText':'router.leavePayText');
   openModal('leaveDlg','#leaveStay');
 }
 $('#leaveStay').addEventListener('click',()=>closeModal('leaveDlg'));
@@ -194,18 +202,18 @@ subscribe(ev=>{if(ev.type==='reset')leaveOk=true;});
 export function goToPromet(o={}){
   closeAllModals();
   // Drafts are not in promet: they are shown on Pregled naloga (highlighted, with details of the first)
-  const drafts=(o.ids||[]).filter(id=>{const t=getTx(id);return t&&t.st==='draft';});
+  const drafts=(o.ids||[]).filter(id=>{const x=getTx(id);return x&&x.st==='draft';});
   if(drafts.length&&drafts.length===o.ids.length)return openSignList(drafts);
   if(drafts.length)o=Object.assign({},o,{ids:o.ids.filter(id=>!drafts.includes(id))});
   const apply=()=>{
     const txs=(o.ids||[]).map(id=>getTx(id)).filter(Boolean);
     let acc=o.acc;
-    if(!acc&&txs.length){const ids=[...new Set(txs.map(t=>t.acc))];acc=ids.length===1?ids[0]:'all';}
+    if(!acc&&txs.length){const ids=[...new Set(txs.map(x=>x.acc))];acc=ids.length===1?ids[0]:'all';}
     if(acc){if(acc!=='all'&&!isVisible(acc))acc='all';if(acc==='all'&&accN()===1)acc=visible()[0].id;state.acc=acc;}
-    const type=o.type||(txs.length?(txs.some(t=>t.st==='sched')?'pend':'all'):null);
+    const type=o.type||(txs.length?(txs.some(x=>x.st==='sched')?'pend':'all'):null);
     if(type)state.type=type;
     let from=o.from,to=o.to||o.from,period=o.period;
-    if(!period&&!from&&txs.length){const ds=txs.filter(t=>t.st!=='sched').map(t=>t.d).sort();if(ds.length){from=ds[0];to=ds[ds.length-1];}}
+    if(!period&&!from&&txs.length){const ds=txs.filter(x=>x.st!=='sched').map(x=>x.d).sort();if(ds.length){from=ds[0];to=ds[ds.length-1];}}
     if(from){if(from>=TODAY.slice(0,8)+'01'&&to<=TODAY)period='month';else{period='custom';state.from=from;state.to=to;}}
     if(period)state.period=period;
     if(acc||type||period||txs.length){state.q='';state.sort=null;$('#q').value='';}
@@ -213,7 +221,7 @@ export function goToPromet(o={}){
     renderAccounts();if(state.acc!=='all')revealAcc(state.acc);
     if(txs.length){
       select(txs[0].id);
-      txs.forEach(t=>{const r=document.querySelector(`.trow[data-id="${t.id}"]`);if(r){r.classList.add('flash');setTimeout(()=>r.classList.remove('flash'),2400);}});
+      txs.forEach(x=>{const r=document.querySelector(`.trow[data-id="${x.id}"]`);if(r){r.classList.add('flash');setTimeout(()=>r.classList.remove('flash'),2400);}});
       focusTx(txs[0].id);
     }else{renderList();if(!state.sel)renderAsideDefault();}
     if(o.focusSearch)$('#q').focus();
@@ -223,7 +231,7 @@ export function goToPromet(o={}){
 }
 $('#payToDrafts').addEventListener('click',()=>openSignList());
 // Edit a draft in the Novo plaćanje form (saving changes the same order)
-export function openEditOrder(t){pf.pending={src:t,tpl:false,edit:true};if(curView==='pay')consumePending();else location.hash=PAY_HASH;}
+export function openEditOrder(x){pf.pending={src:x,tpl:false,edit:true};if(curView==='pay')consumePending();else location.hash=PAY_HASH;}
 $('#payToOpen').addEventListener('click',()=>goToPromet({type:'pend'}));
 // Opens the screen: empty, with order data (Novi iz postojećeg) or with a template
 export function openNewPayment(src,isTpl){
@@ -235,7 +243,7 @@ export function openNewPayment(src,isTpl){
 document.addEventListener('subjectchange',()=>{if(!payAccounts().some(a=>a.id===pf.acc)){pf.acc=null;if(onForm())npReset(false);}else if(onForm())npRefresh();});
 
 // First route render; called by main-index.js once all modules are loaded
-export function initRoute(){const r=routeOf(location.hash);if(r!=='promet')showView(r);else{routed=true;document.title=`${TITLES.promet} – Partner banka (redizajn 2027)`;}}
+export function initRoute(){const r=routeOf(location.hash);if(r!=='promet')showView(r);else{routed=true;document.title=t('titles.doc',{title:TITLES.promet});}}
 let routed=false;
 export function focusHeading(v){
   const view=$(VIEWS[v||curView]),h=view&&(view.querySelector('h1')||view.querySelector('main'));

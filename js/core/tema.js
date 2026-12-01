@@ -1,6 +1,8 @@
 /* Theme rules for the theme editor (Stilski vodič → Editor teme): the editable tokens (only the existing ones in styles.css),
    contrast pairs, colour parsing, the JSON format paba-theme/1, import validation, the draft CSS and the prompt for Claude.
-   No DOM here: base values come from the caller (read from the loaded styles), so everything is testable. */
+   No DOM here: base values come from the caller (read from the loaded styles), so everything is testable. Besides the
+   tokens a theme may carry the navigation draft (order, labels and icons; js/core/tema-nav.js) in vals.nav. */
+import {navDiff,navPrompt,validateNav} from './tema-nav.js';
 export const THEME_SCHEMA='paba-theme/1';
 export const THEME_GROUPS=[['Površine',['--bg','--surface','--surface-2']],['Tekst',['--text','--text-2','--text-3']],['Rubovi',['--border','--border-2']],
   ['Brand',['--brand','--brand-hover','--brand-bg','--on-brand']],['Statusi',['--ok','--ok-bg','--warn','--warn-bg','--danger','--danger-bg']],['Fokus i odabir',['--focus','--pick-bg']]];
@@ -102,13 +104,16 @@ export function relatedFor(vals,th,k){
 // Full values of a draft: base values with the draft's overrides (an older draft kept a single radius)
 export function mergeTheme(base,draft){
   const d=draft||{},sh=Object.assign({},d.shared,d.radius&&!(d.shared&&d.shared['--radius'])?{'--radius':d.radius}:{});
-  return{light:Object.assign({},base.light,d.light),dark:Object.assign({},base.dark,d.dark),shared:Object.assign({},base.shared,sh)};
+  const v={light:Object.assign({},base.light,d.light),dark:Object.assign({},base.dark,d.dark),shared:Object.assign({},base.shared,sh)};
+  if(base.nav)v.nav=JSON.parse(JSON.stringify(d.nav&&validateNav(d.nav,base.nav).nav||base.nav));
+  return v;
 }
 // Only the values that differ from the base
 export function changedOf(base,vals){
   const ch={light:{},dark:{}};
   THEMES.forEach(th=>COLOR_TOKENS.forEach(k=>{if(vals[th][k]!==base[th][k])ch[th][k]=vals[th][k];}));
   ch.shared={};RADIUS_KEYS.forEach(k=>{if(vals.shared[k]!==base.shared[k])ch.shared[k]=vals.shared[k];});
+  if(navDiff(base.nav,vals.nav).length)ch.nav=vals.nav;
   return ch;
 }
 // CSS of the draft: higher specificity than :root and [data-theme=dark] in styles.css, so the light overrides never leak into dark
@@ -120,9 +125,9 @@ export function draftCss(draft){
   return [r?`:root{${r}}`:'',l?`:root:not([data-theme=dark]){${l}}`:'',d?`:root[data-theme=dark]{${d}}`:''].filter(Boolean).join('\n');
 }
 export function themeJson({base,vals,name,notes,created}){
-  const ch=changedOf(base,vals);
-  return{schema:THEME_SCHEMA,name:name||'',notes:notes||'',created,tokens:{light:vals.light,dark:vals.dark,shared:vals.shared},
-    changed:{light:Object.keys(ch.light),dark:Object.keys(ch.dark),shared:Object.keys(ch.shared)},contrast:checkContrast(vals)};
+  const ch=changedOf(base,vals),nd=navDiff(base.nav,vals.nav);
+  return Object.assign({schema:THEME_SCHEMA,name:name||'',notes:notes||'',created,tokens:{light:vals.light,dark:vals.dark,shared:vals.shared}},vals.nav?{nav:vals.nav}:{},
+    {changed:Object.assign({light:Object.keys(ch.light),dark:Object.keys(ch.dark),shared:Object.keys(ch.shared)},vals.nav?{nav:[...new Set(nd.map(d=>d.type==='order'?`order:${d.scope||'top'}`:d.key))]}:{}),contrast:checkContrast(vals)});
 }
 // Import: schema, known tokens only, colour values, radius; contrast is recomputed (not trusted from the file).
 // Returns {ok, errors, warnings, theme:{name, notes, created, vals}, diff, contrast}
@@ -148,12 +153,17 @@ export function validateTheme(obj,base){
     if(!RADIUS_KEYS.includes(k)){warnings.push(`Nepoznati zajednički token ${k} je zanemaren.`);return;}
     const r=normRadius(v);if(r)vals.shared[k]=r;else errors.push(`${k} mora biti od 0px do 24px.`);
   });
+  // Navigation is optional: without it (or without a base navigation) the current one stays
+  if(base.nav){
+    vals.nav=JSON.parse(JSON.stringify(base.nav));
+    if(obj.nav!==undefined){const n=validateNav(obj.nav,base.nav);errors.push(...n.errors);warnings.push(...n.warnings);if(n.nav)vals.nav=n.nav;}
+  }else if(obj.nav!==undefined)warnings.push('Navigacija iz datoteke je zanemarena.');
   const contrast=checkContrast(vals),bad=contrast.filter(c=>!c.ok);
   bad.forEach(c=>errors.push(`Kontrast (${THEME_LABEL[c.theme]}): ${c.fg} na ${c.bg} je ${String(c.ratio).replace('.',',')}:1, treba najmanje ${String(c.min).replace('.',',')}:1.`));
-  const diff=themeDiff(base,vals);
+  const diff=themeDiff(base,vals),nav=navDiff(base.nav,vals.nav);
   // Blocked only by contrast: the editor offers the automatic fix
   const contrastOnly=bad.length>0&&errors.length===bad.length;
-  return{ok:!errors.length,errors,warnings,diff,contrast,contrastOnly,theme:{name:String(obj.name||'').slice(0,80),notes:String(obj.notes||'').slice(0,1000),created:String(obj.created||'').slice(0,40),vals}};
+  return{ok:!errors.length,errors,warnings,diff,navDiff:nav,navBase:base.nav,contrast,contrastOnly,theme:{name:String(obj.name||'').slice(0,80),notes:String(obj.notes||'').slice(0,1000),created:String(obj.created||'').slice(0,40),vals}};
 }
 // Changed tokens against the default theme: [{theme: light | dark | shared, token, from, to}]
 export function themeDiff(base,vals){
@@ -162,22 +172,59 @@ export function themeDiff(base,vals){
 }
 // Prompt for the current draft (live in the editor); null while there are no changes or a contrast pair fails
 export function draftPrompt(base,vals,meta){
-  const diff=themeDiff(base,vals);
-  if(!diff.length||checkContrast(vals).some(c=>!c.ok))return null;
-  return themePrompt({diff,theme:Object.assign({name:'',notes:'',created:''},meta)});
+  const diff=themeDiff(base,vals),nav=navDiff(base.nav,vals.nav);
+  if(!diff.length&&!nav.length||checkContrast(vals).some(c=>!c.ok))return null;
+  return themePrompt({diff,navDiff:nav,navBase:base.nav,theme:Object.assign({name:'',notes:'',created:''},meta)});
 }
 // Prompt for Claude with the exact changes for styles.css (an import without errors or the current draft)
 export function themePrompt(res){
   const th=res.theme,date=th.created?th.created.slice(0,10).split('-').reverse().join('.')+'.':'';
   const block=(sel,key)=>{const l=res.diff.filter(d=>d.theme===key);return `${sel}: ${l.length?l.map(d=>`${d.token} ${d.from} → ${d.to}`).join('; '):'bez promjena'}.`;};
   const tokensHit=res.diff.map(d=>d.token).filter(k=>['--text-3','--border-2','--brand'].includes(k));
-  return [`U styles.css promijeni tokene teme prema temi „${th.name||'bez naziva'}” (${THEME_SCHEMA}${date?', '+date:''}) iz Editora teme (Dev → Stilski vodič → Editor teme).`,
+  const nav=res.navDiff&&res.navDiff.length?navPrompt(res.navBase,res.navDiff):[],tok=res.diff.length||!nav.length;
+  const what=[tok?'u styles.css promijeni tokene teme':'',nav.length?'u js/ui/shell.js promijeni navigaciju':''].filter(Boolean).join(' i ');
+  return [`${what[0].toUpperCase()+what.slice(1)} prema temi „${th.name||'bez naziva'}” (${THEME_SCHEMA}${date?', '+date:''}) iz Editora teme (Dev → Stilski vodič → Editor teme).`,
     th.notes?`Napomena uz temu: ${th.notes}`:'',
-    block(':root','light'),block('[data-theme=dark]','dark'),
+    tok?block(':root','light'):'',tok?block('[data-theme=dark]','dark'):'',
     res.diff.some(d=>d.theme==='shared')?block(':root (zaobljenja, obje teme)','shared'):'',
-    'Mijenjaj samo te vrijednosti u postojećim pravilima :root i [data-theme=dark]; ne dodaj nove tokene ni boje izvan tokena i ne mijenjaj ostala pravila.',
-    'Pravila: tekst najmanje 4,5:1, rubovi kontrola i fokus 3:1 (docs/accessibility.md). Sve provjere kontrasta u Editoru teme su prošle (obje teme).',
+    tok?'Mijenjaj samo te vrijednosti u postojećim pravilima :root i [data-theme=dark]; ne dodaj nove tokene ni boje izvan tokena i ne mijenjaj ostala pravila.':'',
+    tok?'Pravila: tekst najmanje 4,5:1, rubovi kontrola i fokus 3:1 (docs/accessibility.md). Sve provjere kontrasta u Editoru teme su prošle (obje teme).':'',
     tokensHit.length?`Ažuriraj napomenu o kontrastu u CLAUDE.md (Pristupačnost → Kontrast), jer se mijenja: ${tokensHit.join(', ')}.`:'',
+    ...nav,
     'Ne mijenjaj početne podatke (seed), ne pokreći aplikaciju i ne mijenjaj stanje repozitorija; na kraju navedi promijenjene datoteke i naredbu za commit.',
-    'Nakon izmjene reci mi da pokrenem Dev → Testovi (Vizual, obje teme) i Dev → Pristupačnost (svi ekrani, obje teme) te da u Editoru teme vratim zadanu temu (nacrt više nije potreban).'].filter(Boolean).join('\n');
+    `Nakon izmjene reci mi da pokrenem Dev → Testovi (${nav.length?'Ekrani i ':''}Vizual, obje teme) i Dev → Pristupačnost (svi ekrani, obje teme) te da u Editoru teme vratim zadanu temu (nacrt više nije potreban).`].filter(Boolean).join('\n');
+}
+
+/* ---- styles.css with the theme's tokens ---- */
+// The token rules are the first :root{…} (light colours and radii) and the first [data-theme=dark]{…} in styles.css
+const TOKEN_RULES=[[/^:root\{([^}]*)\}/m,'light'],[/^\[data-theme=dark\]\{([^}]*)\}/m,'dark']];
+// Token values from a stylesheet text (styles.css or the backup styles_default.css). Returns {vals, errors}
+export function cssTokens(css){
+  const errors=[],vals={light:{},dark:{},shared:{}};
+  TOKEN_RULES.forEach(([re,th])=>{
+    const m=String(css||'').match(re);if(!m){errors.push(`Nema pravila ${th==='light'?':root':'[data-theme=dark]'}.`);return;}
+    const decl=Object.fromEntries(m[1].split(';').map(d=>d.split(':').map(x=>x.trim())).filter(d=>d[0]&&d[1]));
+    COLOR_TOKENS.forEach(k=>{const c=normColor(decl[k]);if(c)vals[th][k]=c;else errors.push(`${THEME_LABEL[th]}: ${k} nedostaje ili nije boja.`);});
+    if(th==='light')RADIUS_KEYS.forEach(k=>{const r=normRadius(decl[k]);if(r)vals.shared[k]=r;else errors.push(`${k} nedostaje ili nije od 0px do 24px.`);});
+  });
+  return{vals,errors};
+}
+// The stylesheet text with the theme's values in the token rules; every other rule and unchanged values stay byte for byte.
+// Returns {css, changed:[{theme, token, from, to}], errors}
+export function cssWithTokens(css,vals){
+  const cur=cssTokens(css);if(cur.errors.length)return{css:null,changed:[],errors:cur.errors};
+  const changed=[];let out=String(css);
+  TOKEN_RULES.forEach(([re,th])=>{
+    out=out.replace(re,(all,body)=>{
+      const keys=th==='light'?COLOR_TOKENS.concat(RADIUS_KEYS):COLOR_TOKENS;
+      const nb=body.split(';').map(d=>{
+        const i=d.indexOf(':'),k=d.slice(0,i).trim();if(i<0||!keys.includes(k))return d;
+        const rad=RADIUS_KEYS.includes(k),to=rad?vals.shared[k]:vals[th][k],from=rad?cur.vals.shared[k]:cur.vals[th][k];
+        if(!to||to===from)return d;
+        changed.push({theme:rad?'shared':th,token:k,from,to});return `${k}:${to}`;
+      }).join(';');
+      return all.replace(body,nb);
+    });
+  });
+  return{css:out,changed,errors:[]};
 }

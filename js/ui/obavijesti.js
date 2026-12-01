@@ -3,7 +3,8 @@
    "Označi kao pročitano" and "Iziđi" (intentional spelling). The mail icon in the top bar (#noticeBtn, unread badge) opens the list for later reading.
    The modal adds itself to the page when the module is imported. */
 import {getNotices,isNoticeRead,markNoticeRead,markNoticesShown,noticesShownThisSession,subscribe} from '../core/store.js';
-import {$,plural} from '../core/util.js';
+import {t,tp} from '../core/i18n.js';
+import {$} from '../core/util.js';
 import {dHR} from '../lib/docs.js';
 import {closeModal,esc,infoHTML,onModalClose,openModal,openModalId,registerModal} from './common.js';
 
@@ -16,9 +17,9 @@ document.body.insertAdjacentHTML('beforeend',`<div class="overlay" id="noticeDlg
       <div class="notice-body" id="noticeBody"></div>
     </div>
     <div class="dlg-actions notice-acts">
-      <button type="button" class="btn notice-back" id="noticeBack" hidden><i class="ti ti-arrow-left" aria-hidden="true"></i>Sve poruke</button>
-      <button type="button" class="btn primary" id="noticeRead"><i class="ti ti-check" aria-hidden="true"></i>Označi kao pročitano</button>
-      <button type="button" class="btn" id="noticeExit">Iziđi</button>
+      <button type="button" class="btn notice-back" id="noticeBack" hidden><i class="ti ti-arrow-left" aria-hidden="true"></i>${t('notices.allMessages')}</button>
+      <button type="button" class="btn primary" id="noticeRead"><i class="ti ti-check" aria-hidden="true"></i>${t('notices.markRead')}</button>
+      <button type="button" class="btn" id="noticeExit">${t('notices.exit')}</button>
     </div>
   </div>
 </div>`);
@@ -29,19 +30,19 @@ const unread=()=>getNotices().filter(n=>!isNoticeRead(n.id));
 function showList(){
   nt.id=null;
   const l=getNotices(),u=unread().length;
-  $('#noticeTitle').textContent='Poruke banke';
+  $('#noticeTitle').textContent=t('shell.notices');
   $('#noticeListView').hidden=false;$('#noticeOneView').hidden=true;$('#noticeBack').hidden=true;$('#noticeRead').hidden=true;
   $('#noticeList').innerHTML=l.length?l.map(n=>{const r=isNoticeRead(n.id);
-    return `<li><button type="button" class="notice-it${r?'':' unread'}" data-notice="${esc(n.id)}"><span class="notice-dot" aria-hidden="true"></span><span class="notice-it-m"><b>${esc(n.title)}</b><span class="sub">${dHR(n.date)}. · ${esc(n.text.split('\n')[0])}</span></span>${r?'':'<span class="vh">, nepročitano</span>'}</button></li>`;}).join('')
-    :'<li class="stmt-empty">Nema poruka banke.</li>';
-  $('#noticeListView').setAttribute('aria-label',u?`${u} ${plural(u,'nepročitana poruka','nepročitane poruke','nepročitanih poruka')}`:'Sve poruke su pročitane');
+    return `<li><button type="button" class="notice-it${r?'':' unread'}" data-notice="${esc(n.id)}"><span class="notice-dot" aria-hidden="true"></span><span class="notice-it-m"><b>${esc(n.title)}</b><span class="sub">${dHR(n.date)}. · ${esc(n.text.split('\n')[0])}</span></span>${r?'':`<span class="vh">${t('ui.unreadVh')}</span>`}</button></li>`;}).join('')
+    :`<li class="stmt-empty">${t('notices.none')}</li>`;
+  $('#noticeListView').setAttribute('aria-label',u?tp('notices.unreadCount',u):t('notices.allRead'));
 }
 function showOne(id){
   const n=getNotices().find(x=>x.id===id);if(!n)return showList();
   nt.id=id;
   const read=isNoticeRead(id),u=unread(),pos=u.findIndex(x=>x.id===id);
   $('#noticeTitle').textContent=n.title;
-  $('#noticeMeta').textContent=`Partner banka · ${dHR(n.date)}.${nt.mode==='login'&&u.length>1&&pos>=0?` · poruka ${pos+1} od ${u.length} nepročitanih`:''}${read?' · pročitano':''}`;
+  $('#noticeMeta').textContent=`Partner banka · ${dHR(n.date)}.${nt.mode==='login'&&u.length>1&&pos>=0?t('notices.pos',{i:pos+1,n:u.length}):''}${read?t('notices.read'):''}`;
   $('#noticeBody').innerHTML=infoHTML(n.text);
   $('#noticeListView').hidden=true;$('#noticeOneView').hidden=false;
   $('#noticeBack').hidden=nt.mode!=='list';$('#noticeRead').hidden=read;
@@ -49,7 +50,7 @@ function showOne(id){
 function renderBadge(){
   const n=unread().length,b=$('#noticeBadge');
   b.hidden=!n;b.innerHTML=n?`<span aria-hidden="true">${n}</span>`:'';
-  $('#noticeBtn').setAttribute('aria-label',n?`Poruke banke, ${n} ${plural(n,'nepročitana','nepročitane','nepročitanih')}`:'Poruke banke');
+  $('#noticeBtn').setAttribute('aria-label',n?tp('notices.badge',n):t('shell.notices'));
 }
 // Opens the list of notices (top bar icon, Ctrl K)
 export function openNotices(){nt.mode='list';showList();openModal('noticeDlg','#noticeList button, #noticeExit');}

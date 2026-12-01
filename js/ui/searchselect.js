@@ -2,6 +2,7 @@
    The native select stays the source of truth: setting select.value updates the text field, picking an option sets the value
    and dispatches input and change on the select, select.focus() moves to the field and aria-invalid/disabled are mirrored.
    So existing form code (reading and writing .value, listening on the form) keeps working unchanged. */
+import {t} from '../core/i18n.js';
 import {esc,norm} from './common.js';
 let seq=0;
 const VALUE=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value');
@@ -10,7 +11,7 @@ export function searchSelect(sel,opts={}){
   if(lab&&!lab.id)lab.id=id+'L';
   const desc=sel.getAttribute('aria-describedby');
   const wrap=document.createElement('div');wrap.className='cbx sselect';
-  wrap.innerHTML=`<input role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="${id}List" autocomplete="off" spellcheck="false"${lab?` aria-labelledby="${lab.id}"`:''}${desc?` aria-describedby="${desc}"`:''} placeholder="${esc(opts.placeholder||'Traži')}"><i class="ti ti-chevron-down cbx-ic" aria-hidden="true"></i><ul class="card cbx-list" id="${id}List" role="listbox"${lab?` aria-labelledby="${lab.id}"`:''}></ul>`;
+  wrap.innerHTML=`<input role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="${id}List" autocomplete="off" spellcheck="false"${lab?` aria-labelledby="${lab.id}"`:''}${desc?` aria-describedby="${desc}"`:''} placeholder="${esc(opts.placeholder||t('ui.searchPh'))}"><i class="ti ti-chevron-down cbx-ic" aria-hidden="true"></i><ul class="card cbx-list" id="${id}List" role="listbox"${lab?` aria-labelledby="${lab.id}"`:''}></ul>`;
   sel.before(wrap);
   // The label must name the field, so the hidden native select moves out of it (a label names its first form control)
   if(label)label.after(sel);
@@ -31,7 +32,7 @@ export function searchSelect(sel,opts={}){
     shown=!q||(cur()&&q===cur().text)?all:all.filter(o=>norm(o.t).includes(nq)||(dq&&o.t.replace(/\D/g,'').includes(dq)));
     if(act>=shown.length)act=shown.length-1;
     list.innerHTML=shown.length?shown.map((o,k)=>`<li role="option" id="${id}o${k}" data-k="${k}" aria-selected="${o.v===sel.value}" class="${k===act?'act':''}">${esc(o.t)}</li>`).join('')
-      :'<li class="cbx-empty" role="presentation">Nema rezultata.</li>';
+      :`<li class="cbx-empty" role="presentation">${t('ui.noResultsDot')}</li>`;
     const a=act>=0&&list.querySelector('#'+id+'o'+act);
     if(a){inp.setAttribute('aria-activedescendant',a.id);a.scrollIntoView({block:'nearest'});}else inp.removeAttribute('aria-activedescendant');
   }
