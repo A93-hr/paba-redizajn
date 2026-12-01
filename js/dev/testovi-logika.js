@@ -7,11 +7,14 @@ import {acc,payAccounts,visible} from '../core/store.js';
 import {addMonths,eksOf,interestTo,rateFor,rentPayout} from '../core/stednja.js';
 import {fxQuote,payEur,payRates,rateOf} from '../core/tecaj.js';
 import {isLegalIban} from '../core/jrr.js';
-import {TODAY,addDays,money,plural} from '../core/util.js';
+import {TODAY,addDays,fetchFresh,money,plural} from '../core/util.js';
 import {HUB3_FIELDS,hub3Cents,hub3Check,hub3Eur,hub3Parse,rfOk} from '../lib/hub3.js';
 import {painGen,painParse} from '../lib/pain.js';
-import {COLOR_TOKENS,THEME_SCHEMA,contrastRatio,draftCss,draftPrompt,fixContrast,mergeTheme,relatedFor,shadesFor,normColor,themeJson,themePrompt,validateTheme} from '../core/tema.js';
+import {COLOR_TOKENS,THEME_SCHEMA,checkContrast,contrastRatio,cssTokens,cssWithTokens,draftCss,draftPrompt,fixContrast,mergeTheme,relatedFor,shadesFor,normColor,themeJson,themePrompt,validateTheme} from '../core/tema.js';
 import {baseTheme} from '../ui/tema-nacrt.js';
+import {NAV_ICONS,navDiff,navFrom,navMove,navSet,validateNav} from '../core/tema-nav.js';
+import {SHELL_NAV} from '../ui/shell.js';
+import {LANGS,t,tp} from '../core/i18n.js';
 const T=(name,fn)=>({name,fn});
 const S=(id,name,tests)=>({id:'log-'+id,group:'logika',name,tests});
 const hub3Text=o=>['HRVHUB30','EUR',hub3Cents(o.amt),'MARKO HORVAT','ILICA 1','10000 ZAGREB','FIRMA D.O.O.','UL. HRV. BRANITELJA 1','42000 VARAŽDIN',o.iban,'HR01','1234-56','COST',o.desc||'Plaćanje računa'].join('\n');
@@ -36,9 +39,10 @@ export const LOGIC_SUITES=[
     T('Registar računa: samo poslovni računi (11–20 nakon VBDI-ja)',t=>{t.ok(isLegalIban('HR7224080021100122301'),'poslovni račun');t.ok(!isLegalIban('HR3124080023100123456'),'osobni račun (31) nije u registru');})]),
   S('naknade','Naknade i statusi',[
     T('Tarifa po vrsti naloga',t=>{t.eq(feeForKind('SEPA Inst'),0.29);t.eq(feeForKind('Nacionalni'),0.2);t.eq(feeForKind('SEPA'),0.2);t.eq(feeForKind('Devizni'),10);t.eq(feeForKind('Interni'),0);t.eq(FEE.inst,0.29);}),
-    T('Statusni kodovi: 1, 3, 5, 8 (proknjiženo), 9',t=>t.eq(ST_CODE,{draft:1,pend:3,sched:5,ok:8,rej:9}))]),
+    T('Statusni kodovi: nepotpisan bez koda, 1 u obradi ili najavi, 7 proknjiženo, 8 odbijeno',t=>t.eq(ST_CODE,{pend:1,sched:1,ok:7,rej:8}))]),
   S('kanal','Kanal obrade (channelOf)',[
-    T('Popis i redoslijed kanala',t=>t.eq(Object.values(CHANNELS),['Interni','NKS','HSVP','EuroNKS','Target2','SWIFT','Instant (nacionalni)','Instant (prekogranični)'])),
+    // Keys, not labels: the labels follow the UI language
+    T('Popis i redoslijed kanala',t=>t.eq(Object.keys(CHANNELS),['interni','nks','hsvp','euronks','target2','swift','instNat','instX'])),
     T('Interni: Partner banka, vlastiti računi, naknade, kamate, konverzije, oročenja',t=>{
       t.eq(channelOf({kind:'Nacionalni',amt:-10,iban:'HR72 2408 0021 1001 2230 1',cp:'X'}),'interni','VBDI 2408002');
       ['Interni','Naknada','Kamata','Konverzija','Oročenje'].forEach(k=>t.eq(channelOf({kind:k,amt:-1,cp:'Partner banka'}),'interni',k));
@@ -73,6 +77,31 @@ export const LOGIC_SUITES=[
       t.ok(e.desc,'opis od 36 znakova');
       const r2=hub3Parse(hub3Text({amt:1,iban:'HR1210010051863000160',desc:'Račun #5'}));t.ok(hub3Check(r2.f).desc,'znak # nije dopušten');
       const r3=hub3Parse(hub3Text({amt:1,iban:'HR1210010051863000160'}));t.eq(Object.keys(hub3Check(r3.f)),[],'ispravna uplatnica nema grešaka');
+    })]),
+  S('i18n','Lokalizacija (locales/hr.json, locales/en.json)',[
+    T('hr i en imaju iste ključeve, iste {oznake} i ispravne oblike množine',async t2=>{
+      const get=async l=>{const r=await fetchFresh(`locales/${l}.json`);return r.ok?r.json():null;};
+      const [hr,en]=await Promise.all([get('hr'),get('en')]);if(!t2.ok(hr&&en,'rječnici se mogu učitati'))return;
+      const isPl=v=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length&&Object.keys(v).every(k=>['one','few','other'].includes(k));
+      const flat=(d,p='',o={})=>{Object.entries(d).forEach(([k,v])=>{if(v&&typeof v==='object'&&!Array.isArray(v)&&!isPl(v))flat(v,p+k+'.',o);else o[p+k]=v;});return o;};
+      const H=flat(hr),E=flat(en),ph=v=>[...new Set(JSON.stringify(v).match(/\{\w+\}/g)||[])].sort().join();
+      let n=0;const bad=m=>{if(n++<20)t2.fail(m);};
+      Object.keys(H).forEach(k=>{
+        if(!(k in E))return bad(`nema u en: ${k}`);
+        if(ph(H[k])!==ph(E[k]))bad(`različite oznake: ${k}`);
+        if(isPl(H[k])&&Object.keys(H[k]).sort().join()!=='few,one,other')bad(`hr množina: ${k}`);
+        if(isPl(E[k])&&Object.keys(E[k]).sort().join()!=='one,other')bad(`en množina: ${k}`);
+        if(typeof E[k]==='string'&&!E[k].trim())bad(`prazan prijevod: ${k}`);
+      });
+      Object.keys(E).forEach(k=>{if(!(k in H))bad(`samo u en: ${k}`);});
+      t2.ok(Object.keys(H).length>100,`broj ključeva ${Object.keys(H).length}`);
+      t2.ok(!JSON.stringify(en).includes('€')&&!JSON.stringify(hr).includes('€'),'bez znaka €');
+    }),
+    T('t() i tp(): oznake, množina, nepoznati ključ',t2=>{
+      t2.eq(LANGS.map(l=>l[0]),['hr','en']);
+      t2.ok(!t('shell.subjPersonal',{name:'X'}).includes('{name}'),'oznaka popunjena');
+      t2.ok(tp('shell.badgeDrafts',3).startsWith('3 '),'množina s brojem');
+      t2.eq(t('nepostojeci.kljuc'),'nepostojeci.kljuc','nepoznati ključ vraća ključ');
     })]),
   S('tema','Editor teme (paba-theme/1)',[
     T('Boje: samo hex i rgb(), sve ostalo odbijeno',t=>{
@@ -129,6 +158,54 @@ export const LOGIC_SUITES=[
       t.eq(relatedFor(v,'light','--text'),null,'tekst nema povezane nijanse');
     }),
     T('JSON izvoza ima puni skup tokena i popis promjena',t=>{const b=baseTheme(),v=mergeTheme(b,{light:{'--brand':'#a3111a'}}),j=themeJson({base:b,vals:v,name:'T',created:'x'});t.eq(j.schema,THEME_SCHEMA);t.eq(Object.keys(j.tokens.light).length,COLOR_TOKENS.length);t.eq(j.changed.light,['--brand']);})]),
+  S('tema-css','Editor teme: styles.css i rezerva (styles_default.css)',[
+    T('Zamjena tokena mijenja samo pravila tokena',t=>{
+      const css=':root{--bg:#fff;--x:1px;--radius:10px}\n[data-theme=dark]{--bg:#111}\n.a{color:#fff}',b=baseTheme();
+      t.ok(cssTokens(css).errors.length,'nepotpuna pravila tokena su greška');
+      t.ok(cssWithTokens('body{}',mergeTheme(b,null)).errors.length,'bez pravila tokena nema izvoza');
+    }),
+    T('styles.css i styles_default.css: svi tokeni, zadana tema prolazi kontrast, izvoz bez promjena je isti',async t=>{
+      const get=async p=>{const r=await fetchFresh(p);return r.ok?r.text():null;};
+      const [css,bk]=await Promise.all([get('styles.css'),get('styles_default.css')]);
+      if(!t.ok(css&&bk,'datoteke se mogu učitati'))return;
+      const a=cssTokens(css),d=cssTokens(bk);t.eq(a.errors,[],'styles.css');t.eq(d.errors,[],'styles_default.css');
+      t.ok(checkContrast(d.vals).every(c=>c.ok),'zadana tema prolazi kontrast');
+      const same=cssWithTokens(css,a.vals);t.ok(same.css===css&&!same.changed.length,'izvoz bez promjena je isti kao styles.css');
+      const v=JSON.parse(JSON.stringify(a.vals));v.light['--brand']='#a3111a';v.shared['--radius-btn']='16px';
+      const r=cssWithTokens(css,v);t.eq(r.changed.map(c=>c.token),['--brand','--radius-btn']);
+      t.eq(r.css.split('\n').slice(2).join('\n'),css.split('\n').slice(2).join('\n'),'ostala pravila nepromijenjena');
+      t.eq(cssTokens(r.css).vals.light['--brand'],'#a3111a','nova vrijednost u :root');
+    })]),
+  S('tema-nav','Editor teme: navigacija',[
+    T('Premještanje ostaje na istoj razini, nazivi i ikone u razlici',t=>{
+      const b=navFrom(SHELL_NAV),g=b.find(n=>n.gid);
+      if(!t.ok(g,'navigacija ima grupu'))return;
+      const top=navMove(b,'mjenjacnica',0);t.eq(top[0].id,'mjenjacnica','glavna stavka na prvom mjestu');
+      const sub=navMove(b,g.items[1].id,0),sg=sub.find(n=>n.gid===g.gid);t.eq(sg.items[0].id,g.items[1].id,'podstavka premještena unutar grupe');
+      t.eq(sub.length,b.length,'broj glavnih stavki isti');
+      const d=navDiff(b,navSet(navSet(top,'promet','l','Moji računi'),'promet','i','home'));
+      t.eq(d.map(x=>x.type),['order','label','icon']);t.eq(navDiff(b,b).length,0,'zadana navigacija nema razlika');
+      t.ok(SHELL_NAV.flatMap(n=>n.items||[n]).every(n=>NAV_ICONS.includes(n.i)),'izvorne ikone su u biraču');
+    }),
+    T('Uvoz navigacije: iste stavke, naziv 1–40 znakova, ikona s popisa',t=>{
+      const b=navFrom(SHELL_NAV);
+      t.eq(validateNav(navMove(b,'izvodi',0),b).errors,[],'ispravan redoslijed');
+      t.ok(validateNav(b.slice(1),b).errors.length,'stavka koja nedostaje je greška');
+      t.ok(validateNav(b.concat([{id:'novo',l:'Novo',i:'home'}]),b).errors.length,'nova stavka je greška');
+      t.ok(validateNav(navSet(b,'promet','l',''),b).errors.length,'prazan naziv je greška');
+      t.ok(validateNav(navSet(b,'promet','i','x"><script>'),b).errors.length,'ikona izvan popisa je greška');
+      const moved=JSON.parse(JSON.stringify(b));moved.push(moved.find(n=>n.gid).items.pop());
+      t.ok(validateNav(moved,b).errors.length,'podstavka izvan grupe je greška');
+    }),
+    T('Navigacija u JSON-u, uvozu i promptu',t=>{
+      const b=Object.assign(baseTheme(),{nav:navFrom(SHELL_NAV)}),v=mergeTheme(b,{nav:navSet(navMove(b.nav,'stednja',0),'promet','i','home')});
+      const j=themeJson({base:b,vals:v,name:'Nav',created:'2026-12-01T10:00:00'});
+      t.ok(Array.isArray(j.nav),'JSON ima nav');t.ok(j.changed.nav.includes('promet'),'popis promjena navodi stavku');
+      const r=validateTheme(JSON.parse(JSON.stringify(j)),b);t.ok(r.ok,r.errors.join('; '));t.eq(r.navDiff.length,2,'razlike navigacije');
+      const p=draftPrompt(b,v,{name:'Nav'});t.ok(p&&p.includes('SHELL_NAV'),'prompt navodi SHELL_NAV');t.ok(p&&p.includes('layout-dashboard → home'),'prompt navodi ikonu');
+      t.ok(p&&!p.includes(':root:'),'bez promjena tokena nema bloka za styles.css');
+      t.ok(validateTheme({schema:THEME_SCHEMA,tokens:{light:{},dark:{}}},b).ok,'tema bez navigacije ostaje ispravna');
+    })]),
   S('pain','Datoteka naloga pain.001',[
     T('Generirana datoteka prolazi provjeru',t=>{
       const a=payAccounts()[0];if(!t.ok(a,'nema računa za plaćanje'))return;

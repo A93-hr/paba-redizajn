@@ -1,14 +1,17 @@
 /* ---------- Detalji transakcije ---------- */
-import {KNOWN} from '../core/nalog.js';
-import {PURPOSE,ST,ST_CODE,channelLabel,entryOf} from '../core/seed.js';
+import {KNOWN,vopLabel,xLabel} from '../core/nalog.js';
+import {PURPOSE,ST,channelLabel,entryOf,kindLabel,stCode} from '../core/seed.js';
 import {TX,acc,getSetting,setSetting,state} from '../core/store.js';
 import {fmtCcy} from '../core/tecaj.js';
-import {$,eur,fromIso,money,plural,r2} from '../core/util.js';
+import {$,eur,fromIso,money,r2} from '../core/util.js';
 import {addrOf,bankOf,ctryName,dHR,parties,townOf,txNo} from '../lib/docs.js';
 import {vopCls} from './brzo-placanje.js';
 import {renderAsideDefault,renderList} from './promet.js';
 import {esc} from '../ui/common.js';
-export const VOP_INFO={'Potpuno podudaranje':['ok','circle-check','Naziv primatelja odgovara vlasniku IBAN-a.'],'Djelomično podudaranje':['warn','alert-circle','Naziv primatelja djelomično odgovara vlasniku IBAN-a.'],'Ne podudara se':['bad','alert-triangle','Naziv primatelja ne odgovara vlasniku IBAN-a. Plaćanje može završiti na pogrešnom računu.'],'Provjera nije dostupna':['warn','help-circle','Banka primatelja nije mogla provjeriti naziv. Provjerite podatke primatelja.']};
+// Namespace import: t is the transaction variable throughout this module
+import * as i18n from '../core/i18n.js';
+export const VOP_INFO={'Potpuno podudaranje':['ok','circle-check',i18n.t('detail.vopTxt.match')],'Djelomično podudaranje':['warn','alert-circle',i18n.t('detail.vopTxt.close')],'Ne podudara se':['bad','alert-triangle',i18n.t('detail.vopTxt.noMatch')],'Provjera nije dostupna':['warn','help-circle',i18n.t('detail.vopTxt.na')]};
+const L=k=>i18n.t('detail.'+k);
 export const DSEC_KEYS=['payer','payee','amount','vop','exec','audit'];
 export const NO_REUSE=['Naknada','Kamata','Konverzija','Interni','Kartica','Oročenje'];
 export const canReuse=t=>t.amt<0&&!!t.iban&&!NO_REUSE.includes(t.kind)&&!/vlastiti/.test(t.cp);
@@ -24,56 +27,56 @@ export function detailSections(t){
   const {payer,payee}=parties(t),bk=bankOf(payee.iban),out=t.amt<0,fx=!!t.orig;
   const ctry=c=>c?`${ctryName(c)} (${c})`:null;
   const secs=[];
-  secs.push({k:'payer',title:'Platitelj',hint:payer.name,body:kvSec([['IBAN/račun',payer.iban],['Naziv',payer.name],['Adresa',addrOf(payer)],['Poštanski broj i grad',townOf(payer)],['Županija',payer.county],['Država',ctry(payer.ctry)],['Model i poziv na broj zaduženja',t.debtRef],['Stvarni platitelj',partyTxt(t.ultPayer)]])});
-  secs.push({k:'payee',title:'Primatelj',hint:payee.name,body:kvSec([['IBAN/račun',payee.iban],['Naziv',payee.name],['Adresa',addrOf(payee)],['Grad',townOf(payee)],['Država',ctry(payee.ctry)],['SWIFT/BIC',t.bic||bk.bic],['Banka primatelja',t.bank||bk.name],['Model i poziv na broj odobrenja',t.ref],['Stvarni primatelj',partyTxt(t.ultPayee)]])});
+  secs.push({k:'payer',title:L('payer'),hint:payer.name,body:kvSec([[L('ibanAcc'),payer.iban],[L('name'),payer.name],[L('address'),addrOf(payer)],[L('postTown'),townOf(payer)],[L('county'),payer.county],[L('country'),ctry(payer.ctry)],[L('debtRef'),t.debtRef],[L('ultPayer'),partyTxt(t.ultPayer)]])});
+  secs.push({k:'payee',title:L('payee'),hint:payee.name,body:kvSec([[L('ibanAcc'),payee.iban],[L('name'),payee.name],[L('address'),addrOf(payee)],[L('town'),townOf(payee)],[L('country'),ctry(payee.ctry)],['SWIFT/BIC',t.bic||bk.bic],[L('payeeBank'),t.bank||bk.name],[L('credRef'),t.ref],[L('ultPayee'),partyTxt(t.ultPayee)]])});
   const cover=out?money(r2(-t.amt+(t.fee||0))):null,cv=t.conv;
   // Executed currency conversion: sold and bought amounts, applied rates, EUR equivalent and the rate list
-  if(cv)secs.push({k:'amount',title:'Iznos i tečaj',hint:`${fmtCcy(cv.sold,cv.from)} → ${fmtCcy(cv.bought,cv.to)}`,body:kvSec([['Prodano',fmtCcy(cv.sold,cv.from)],['Kupljeno',fmtCcy(cv.bought,cv.to)],
-    ['Primijenjeni tečaj',(cv.rates||[]).map(esc).join('<br>')],['Protuvrijednost',money(cv.eur)],['Naknada',money(0)],['Tečajna lista',cv.list]])});
-  else secs.push({k:'amount',title:'Iznos i pokriće',hint:cover?'pokriće '+cover:money(Math.abs(t.amt)),body:kvSec([['Iznos naloga',money(Math.abs(t.amt))]].concat(fx?[['Originalni iznos i valuta',t.orig.replace('+','')]]:[],[['Tečaj',t.fx],['Naknada',t.fee!=null?money(t.fee):null],['Pokriće naloga',cover]]))
-    +(t.st!=='ok'||fx?'<p class="dnote">Navedeni iznos pokrića transakcije je procjena u trenutku zadavanja naloga. Ovisno o raspoloživom pokriću u trenutku potpisa naloga, Banka će za pokriće teretiti transakcijski račun u skladu s odredbama Općih uvjeta.</p>':'')});
+  if(cv)secs.push({k:'amount',title:L('amtFx'),hint:`${fmtCcy(cv.sold,cv.from)} → ${fmtCcy(cv.bought,cv.to)}`,body:kvSec([[L('sold'),fmtCcy(cv.sold,cv.from)],[L('bought'),fmtCcy(cv.bought,cv.to)],
+    [L('appliedRate'),(cv.rates||[]).map(esc).join('<br>')],[L('equiv'),money(cv.eur)],[L('fee'),money(0)],[L('rateList'),cv.list]])});
+  else secs.push({k:'amount',title:L('amtCover'),hint:cover?i18n.t('detail.coverHint',{v:cover}):money(Math.abs(t.amt)),body:kvSec([[L('orderAmt'),money(Math.abs(t.amt))]].concat(fx?[[L('origAmt'),t.orig.replace('+','')]]:[],[[L('rate'),t.fx],[L('fee'),t.fee!=null?money(t.fee):null],[L('orderCover'),cover]]))
+    +(t.st!=='ok'||fx?`<p class="dnote">${L('coverNote')}</p>`:'')});
   if(t.vop){
     const vi=VOP_INFO[t.vop]||['warn','help-circle',''];
     const raw=(t.iban||'').replace(/\s/g,''),known=(KNOWN.find(([,i])=>i.replace(/\s/g,'')===raw)||[])[0];
-    secs.push({k:'vop',title:'Provjera primatelja (VoP)',hint:t.vop,body:`<div class="vopres ${vi[0]}"><i class="ti ti-${vi[1]}" aria-hidden="true"></i><div><b>${t.vop}</b><div>${vi[2]}</div>${t.vop==='Djelomično podudaranje'&&known?`<div>Naziv na računu: ${esc(known)}</div>`:''}</div></div><p class="dnote">Provjera primatelja (VoP) uspoređuje upisano ime primatelja s imenom vlasnika računa u banci primatelja.</p>`});
+    secs.push({k:'vop',title:L('vopTitle'),hint:vopLabel(t.vop),body:`<div class="vopres ${vi[0]}"><i class="ti ti-${vi[1]}" aria-hidden="true"></i><div><b>${vopLabel(t.vop)}</b><div>${vi[2]}</div>${t.vop==='Djelomično podudaranje'&&known?`<div>${i18n.t('detail.nameOnAcc',{name:esc(known)})}</div>`:''}</div></div><p class="dnote">${L('vopNote')}</p>`});
   }
   const un=entryOf(t);
-  secs.push({k:'exec',title:'Izvršenje i dodatni podaci',hint:`${ST[t.st][0]} (${ST_CODE[t.st]})`,body:kvSec([
-    ['Status naloga',`${ST[t.st][0]} (${ST_CODE[t.st]})`],['Broj naloga (IB)',txNo(t)],['Datum unosa',un?fmtTs(un.ts):null],
-    ['Datum valute',t.st==='draft'?null:dHR(t.vd||t.d)+'.'],['Datum knjiženja',t.st==='ok'?`${dHR(t.d)}. ${t.tm}`:null],
-    ['Način izvršenja',t.exec],['Kanal',channelLabel(t)||null],['Troškovna opcija',t.costOpt],['Šifra namjene',purposeTxt(t.purpose)],['Kategorija namjene',purposeTxt(t.purposeCat)]
-  ].concat((t.extra||[]).map(x=>[esc(x.type),esc(x.value)]),[['Oznaka posla',null]],t.st==='rej'?[['Razlog odbijanja',t.why]]:[]))});
+  secs.push({k:'exec',title:L('exec'),hint:`${ST[t.st][0]}${stCode(t.st)}`,body:kvSec([
+    [L('orderStatus'),`${ST[t.st][0]}${stCode(t.st)}`],[L('orderNo'),txNo(t)],[L('entryDate'),un?fmtTs(un.ts):null],
+    [L('valueDate'),t.st==='draft'?null:dHR(t.vd||t.d)+'.'],[L('bookDate'),t.st==='ok'?`${dHR(t.d)}. ${t.tm}`:null],
+    [L('execMode'),t.exec],[L('channel'),channelLabel(t)||null],[L('costOpt'),t.costOpt],[L('purposeCode'),purposeTxt(t.purpose)],[L('purposeCat'),purposeTxt(t.purposeCat)]
+  ].concat((t.extra||[]).map(x=>[esc(xLabel(x.type)),esc(x.value)]),[[L('jobRef'),null]],t.st==='rej'?[[L('rejReason'),t.why]]:[]))});
   const au=t.audit||[];
-  secs.push({k:'audit',title:'Povijest naloga',hint:au.length?`${au.length} ${plural(au.length,'akcija','akcije','akcija')}`:'',body:au.length
-    ?`<table class="audit" aria-label="Povijest naloga"><thead><tr><th scope="col">Korisnik</th><th scope="col">Akcija</th><th scope="col">Vrijeme akcije</th></tr></thead><tbody>${au.map(x=>`<tr><td>${esc(x.u)}</td><td>${x.a}${x.file?`<div class="sub" style="white-space:normal">${esc(x.file)}</div>`:''}</td><td>${fmtTs(x.ts)}</td></tr>`).join('')}</tbody></table>`
-    :`<div class="sub" style="white-space:normal">${t.amt>0?'Nalog je zadao platitelj; povijest naloga nije dostupna.':t.kind==='Kartica'?'Kartična transakcija; nalog nije zadan u internetskom bankarstvu.':'Stavku je knjižila Banka; povijest naloga nije dostupna.'}</div>`});
+  secs.push({k:'audit',title:L('audit'),hint:au.length?i18n.tp('detail.actions',au.length):'',body:au.length
+    ?`<table class="audit" aria-label="${L('audit')}"><thead><tr><th scope="col">${L('user')}</th><th scope="col">${L('action')}</th><th scope="col">${L('actionTime')}</th></tr></thead><tbody>${au.map(x=>`<tr><td>${esc(x.u)}</td><td>${x.a}${x.file?`<div class="sub" style="white-space:normal">${esc(x.file)}</div>`:''}</td><td>${fmtTs(x.ts)}</td></tr>`).join('')}</tbody></table>`
+    :`<div class="sub" style="white-space:normal">${L(t.amt>0?'auditInflow':t.kind==='Kartica'?'auditCard':'auditBank')}</div>`});
   return secs;
 }
 export function renderDetail(t){
-  const a=acc(t.acc),dt=new Intl.DateTimeFormat('hr-HR',{dateStyle:'long'});
+  const a=acc(t.acc),dt=new Intl.DateTimeFormat(i18n.LOCALE,{dateStyle:'long'});
   const vi=t.vop&&VOP_INFO[t.vop];
   const secs=detailSections(t);
   $('#aside').innerHTML=`<div class="card panel">
-    <h3 class="dhead"><span>Detalji transakcije</span><button class="ghost" id="closeD" aria-label="Zatvori detalje"><i class="ti ti-x" aria-hidden="true"></i></button></h3>
+    <h3 class="dhead"><span>${L('title')}</span><button class="ghost" id="closeD" aria-label="${L('closeAria')}"><i class="ti ti-x" aria-hidden="true"></i></button></h3>
     <div class="detail-amt" style="color:${t.amt>0&&t.st==='ok'?'var(--ok)':'inherit'}">${eur(t.amt)}</div>${t.orig?`<div class="sub">${t.orig}</div>`:''}
-    <div class="dbadges"><span class="badge ${ST[t.st][1]}">${ST[t.st][0]}</span><span class="badge b-neu">${t.kind}</span>${t.vop?`<span class="badge ${vopCls(t.vop)} vopchip" title="Provjera primatelja (VoP)"><i class="ti ti-${vi?vi[1]:'help-circle'}" aria-hidden="true"></i>VoP: ${t.vop}</span>`:''}</div>
+    <div class="dbadges"><span class="badge ${ST[t.st][1]}">${ST[t.st][0]}</span><span class="badge b-neu">${esc(kindLabel(t.kind))}</span>${t.vop?`<span class="badge ${vopCls(t.vop)} vopchip" title="${L('vopTitle')}"><i class="ti ti-${vi?vi[1]:'help-circle'}" aria-hidden="true"></i>${i18n.t('detail.vopChip',{v:vopLabel(t.vop)})}</span>`:''}</div>
     ${t.why?`<div class="banner" style="background:var(--danger-bg);color:var(--danger);margin:12px 0 0"><i class="ti ti-alert-triangle" aria-hidden="true"></i>${t.why}</div>`:''}
     <dl class="kv">
-      <dt>Referencija</dt><dd>${txNo(t)}</dd>
-      <dt>Opis</dt><dd>${esc(t.desc||t.t)}${t.sub?'<br><span class="sub">'+t.sub+'</span>':''}</dd>
-      <dt>${t.amt>0?'Platitelj':'Primatelj'}</dt><dd>${esc(t.cp)}${t.iban?'<br><span class="sub">'+t.iban+'</span>':''}</dd>
-      ${t.st==='sched'?`<dt>Datum izvršenja</dt><dd>${dt.format(fromIso(t.d))}</dd>`:`<dt>Datum knjiženja</dt><dd>${t.st==='ok'?dt.format(fromIso(t.d))+', '+t.tm:'—'}</dd><dt>Datum valute</dt><dd>${t.st==='draft'?'—':dt.format(fromIso(t.vd||t.d))}</dd>`}
-      <dt>Račun</dt><dd>${a.name}<br><span class="sub">${a.iban}</span></dd>
-      ${t.balAfter!=null?`<dt>Stanje nakon</dt><dd>${money(t.balAfter)}</dd>`:''}
+      <dt>${L('ref')}</dt><dd>${txNo(t)}</dd>
+      <dt>${i18n.t('common.description')}</dt><dd>${esc(t.desc||t.t)}${t.sub?'<br><span class="sub">'+t.sub+'</span>':''}</dd>
+      <dt>${L(t.amt>0?'payer':'payee')}</dt><dd>${esc(t.cp)}${t.iban?'<br><span class="sub">'+t.iban+'</span>':''}</dd>
+      ${t.st==='sched'?`<dt>${L('execDate')}</dt><dd>${dt.format(fromIso(t.d))}</dd>`:`<dt>${L('bookDate')}</dt><dd>${t.st==='ok'?dt.format(fromIso(t.d))+', '+t.tm:'—'}</dd><dt>${L('valueDate')}</dt><dd>${t.st==='draft'?'—':dt.format(fromIso(t.vd||t.d))}</dd>`}
+      <dt>${i18n.t('common.account')}</dt><dd>${a.name}<br><span class="sub">${a.iban}</span></dd>
+      ${t.balAfter!=null?`<dt>${L('balAfter')}</dt><dd>${money(t.balAfter)}</dd>`:''}
     </dl>
     <div class="dactions">
-      ${t.st==='draft'?`<button class="btn primary" data-sign="${t.id}"><i class="ti ti-signature" aria-hidden="true"></i>Potpiši</button>`:''}
-      ${canReuse(t)?`<button class="btn" data-reuse="${t.id}"><i class="ti ti-copy" aria-hidden="true"></i>Novi iz postojećeg</button>`:''}
-      <button class="btn" data-pdf="${t.id}"><i class="ti ti-file-type-pdf" aria-hidden="true"></i>Potvrda</button>
-      <button class="btn" data-a11ydoc="${t.id}"><i class="ti ti-accessible" aria-hidden="true"></i>Pristupačni prikaz</button>
-      <button class="btn btn-report" data-toast="Prijava problema (demo)" aria-label="Prijavi problem" title="Prijavi problem"><i class="ti ti-message-report" aria-hidden="true"></i><span class="lbl-r">Prijavi</span></button>
+      ${t.st==='draft'?`<button class="btn primary" data-sign="${t.id}"><i class="ti ti-signature" aria-hidden="true"></i>${i18n.t('common.sign')}</button>`:''}
+      ${canReuse(t)?`<button class="btn" data-reuse="${t.id}"><i class="ti ti-copy" aria-hidden="true"></i>${i18n.t('promet.newFromExisting')}</button>`:''}
+      <button class="btn" data-pdf="${t.id}"><i class="ti ti-file-type-pdf" aria-hidden="true"></i>${L('confirmation')}</button>
+      <button class="btn" data-a11ydoc="${t.id}"><i class="ti ti-accessible" aria-hidden="true"></i>${L('accessible')}</button>
+      <button class="btn btn-report" data-toast="${L('reportToast')}" aria-label="${L('report')}" title="${L('report')}"><i class="ti ti-message-report" aria-hidden="true"></i><span class="lbl-r">${L('reportShort')}</span></button>
     </div>
-    <div class="dsec-head"><span class="sub">Svi podaci naloga</span><button type="button" class="linkbtn" id="secAll"></button></div>
+    <div class="dsec-head"><span class="sub">${L('allData')}</span><button type="button" class="linkbtn" id="secAll"></button></div>
     <div class="dsecs">${secs.map(s=>`<details class="dsec" data-sec="${s.k}"${openSecs.has(s.k)?' open':''}><summary><span>${s.title}</span>${s.hint?`<span class="hint">${esc(s.hint)}</span>`:''}<i class="ti ti-chevron-down" aria-hidden="true"></i></summary><div class="dsec-body">${s.body}</div></details>`).join('')}</div>
   </div>`;
   $('#aside').classList.add('open','detail');
@@ -97,7 +100,7 @@ export function closeDetail(){
 export function syncSecAll(){
   const b=$('#secAll');if(!b)return;
   const ds=[...document.querySelectorAll('#aside details.dsec')],all=ds.length&&ds.every(d=>d.open);
-  b.textContent=all?'Sažmi sve':'Proširi sve';b.setAttribute('aria-expanded',!!all);
+  b.textContent=L(all?'collapseAll':'expandAll');b.setAttribute('aria-expanded',!!all);
 }
 // Sticky without its own scroll: if the panel is taller than the window, it sticks by its bottom edge
 export function fitSticky(){

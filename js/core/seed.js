@@ -1,3 +1,4 @@
+import {t as tr} from './i18n.js';
 import {TODAY,USER,addDays,fromIso,pad,toIso} from './util.js';
 
 // Seed accounts; working data lives in ACCOUNTS and TX, filled and changed by store.js
@@ -77,10 +78,10 @@ export const RATE_LIST={no:234,date:'2026-11-27',bank:'Partner banka d.d.',
 export const FEE={inst:0.29,nat:0.2,fx:10}; // mock fee per order; internal transfers are free
 export const ORDER_KINDS=['SEPA Inst','SEPA','Nacionalni','Hitni','Devizni','Skupni','Interni'];
 export const isOrder=t=>t.amt<0&&ORDER_KINDS.includes(t.kind); // order entered by the user
-export const PURPOSE={SALA:'Plaća',TAXS:'Porez',VATX:'PDV',SUPP:'Plaćanje dobavljaču',ELEC:'Električna energija',PHON:'Telefon',WTER:'Voda',RENT:'Najam',INTC:'Prijenos unutar tvrtke'};
+export const PURPOSE=Object.fromEntries(['SALA','TAXS','VATX','SUPP','ELEC','PHON','WTER','RENT','INTC'].map(c=>[c,tr('nalog.purpose.'+c)]));
 export const SUPPLIERS=['Metalis d.o.o.','Links d.o.o.','Elipso d.o.o.','Studio Dizajn j.d.o.o.','Studio Dizajn','Bauhaus Zagreb','Pevex d.d.'];
 // Entry channel of an order (t.via): set by the flow that created it and never overwritten by later edits
-export const VIA_LABEL={quick:'Brzo',adv:'Novo plaćanje',tpl:'Predložak',file:'Datoteka',slip:'Uplatnica',transfer:'Prijenos'};
+export const VIA_LABEL=Object.fromEntries(['quick','adv','tpl','file','slip','transfer'].map(k=>[k,tr('data.via.'+k)]));
 export function viaOf(t){
   if(t.via)return t.via;
   const e=entryOf(t);
@@ -103,7 +104,7 @@ export const SEPA_CC=new Set(['HR','AT','BE','BG','CY','CZ','DK','EE','FI','FR',
 // Processing channel (t.channel): the system through which a payment was processed, not where the order was entered.
 // Set on seed items and when an order is executed (store.js: addOrder, updateTx). NKS and HSVP are historical (before the euro)
 // and are not used by the 2025–2026 mock data. Card payments have no channel.
-export const CHANNELS={interni:'Interni',nks:'NKS',hsvp:'HSVP',euronks:'EuroNKS',target2:'Target2',swift:'SWIFT',instNat:'Instant (nacionalni)',instX:'Instant (prekogranični)'};
+export const CHANNELS={interni:tr('data.channel.interni'),nks:'NKS',hsvp:'HSVP',euronks:'EuroNKS',target2:'Target2',swift:'SWIFT',instNat:tr('data.channel.instNat'),instX:tr('data.channel.instX')};
 export const TARGET2_MIN=50000; // large-value orders in EUR go through Target2
 const OWN_VBDI='2408002';
 const IN_HOUSE=['Interni','Naknada','Kamata','Konverzija','Oročenje'];
@@ -148,14 +149,20 @@ export function auditOf(t){
   return[A('UNOS',tsAt(t.d,t.tm,sg-g)),A('POTPIS',tsAt(t.d,t.tm,sg)),A(t.st==='rej'?'ODBIJANJE':'IZVRŠENJE',tsAt(t.d,t.tm,x))];
 }
 
-export const ST={ok:['Izvršen','b-ok'],pend:['U obradi','b-pend'],rej:['Odbijen','b-rej'],sched:['U najavi','b-sched'],draft:['Nepotpisan','b-draft']};
-export const ST_PDF={ok:'NALOG IZVRŠEN',pend:'NALOG U OBRADI',rej:'NALOG ODBIJEN',sched:'NALOG U NAJAVI',draft:'NALOG NEPOTPISAN'};
+export const ST={ok:[tr('data.st.ok'),'b-ok'],pend:[tr('data.st.pend'),'b-pend'],rej:[tr('data.st.rej'),'b-rej'],sched:[tr('data.st.sched'),'b-sched'],draft:[tr('data.st.draft'),'b-draft']};
+export const ST_PDF=Object.fromEntries(['ok','pend','rej','sched','draft'].map(k=>[k,tr('data.stPdf.'+k)]));
+// Display labels for stored Croatian values (t.kind, account type); unknown values are shown as they are
+const KIND_KEY={'SEPA Inst':'sepaInst',SEPA:'sepa',Nacionalni:'nacionalni',Hitni:'hitni',Devizni:'devizni',Skupni:'skupni',Interni:'interni',Naknada:'naknada',Kamata:'kamata',Kartica:'kartica',Konverzija:'konverzija','Oročenje':'orocenje'};
+export const kindLabel=k=>KIND_KEY[k]?tr('data.kind.'+KIND_KEY[k]):(k||'');
+const ACC_TYPE_KEY={Transakcijski:'transakcijski',Namjenski:'namjenski','Štedni':'stedni',Kredit:'kredit'};
+export const accTypeLabel=v=>ACC_TYPE_KEY[v]?tr('data.accType.'+ACC_TYPE_KEY[v]):(v||'');
 export const OPEN_ST=['pend','draft','sched'];
 // Mock employees for salary payments in the pain.001 generator; IBANs with a valid check digit
 export function hrIban(bank,acct){let m=0;for(const ch of bank+acct+'172700')m=(m*10+ +ch)%97;return ('HR'+pad(98-m)+bank+acct).replace(/(.{4})/g,'$1 ').trim();}
 export const EMPLOYEES=[{name:'Ivana Novak',city:'Varaždin',iban:hrIban('2340009','3201456781')},{name:'Marko Kovačević',city:'Čakovec',iban:hrIban('2360000','3105559874')},{name:'Petra Babić',city:'Varaždin',iban:hrIban('2402006','3112345670')}];
-// Status codes: executed items are booked on the account (8)
-export const ST_CODE={draft:1,pend:3,sched:5,ok:8,rej:9};
+// Status codes: unsigned orders have none; in processing or scheduled (by value date) 1, booked 7, rejected or reversed 8
+export const ST_CODE={pend:1,sched:1,ok:7,rej:8};
+export const stCode=st=>ST_CODE[st]?` (${ST_CODE[st]})`:'';
 
 /* ---- Initial state: copy of the seed data, generated history and extra order fields ---- */
 // Called by store.js when there is no state yet, when the version changes or on "Vrati demo podatke"
@@ -262,7 +269,7 @@ export const SAVINGS_PRODUCTS=[
     rates:{EUR:{3:1.2,6:1.6,12:2.1,24:2.4,36:2.6},USD:{3:1.8,6:2.1,12:2.5,24:2.7,36:2.8},CHF:{3:0.3,6:0.4,12:0.6,24:0.7,36:0.8}},rateTypes:['fiksna','promjenjiva']},
   {id:'renta',name:'Renta štednja',kinds:['renta'],types:['Standardna'],ccys:['EUR'],terms:[12,24,36],
     rates:{EUR:{12:2.3,24:2.6,36:2.8}},rateTypes:['fiksna'],rentFreqs:['mjesečno','tromjesečno','polugodišnje','godišnje']}];
-export const MATURITY_OPTS=[['renew-all','Automatsko produljenje (glavnica i kamata)'],['renew-principal','Automatsko produljenje glavnice, kamata na račun'],['payout','Isplata na račun']];
+export const MATURITY_OPTS=[['renew-all',tr('data.maturity.renewAll')],['renew-principal',tr('data.maturity.renewPrincipal')],['payout',tr('data.maturity.payout')]];
 // Initial savings: own (firm and natural person) and one with an authorisation (another owner)
 export const SEED_SAVINGS=[
   {id:1,no:'ŠT-2025-000087',owner:'firma',product:'klasicna',kind:'orocenje',type:'Standardna',amount:25000,ccy:'EUR',term:24,open:'2025-03-14',rate:2.4,rateType:'fiksna',onMaturity:'renew-all',debitAcc:'A',payoutAcc:'A',acc:'F',status:'active'},

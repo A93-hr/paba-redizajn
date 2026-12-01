@@ -2,10 +2,12 @@
    contract draft, depositor information sheet and an excerpt of general terms and rates. savDocs(d) returns the three
    documents with build() → jsPDF doc; d holds the contract data (from the form or a stored saving). */
 import {dHR,newDoc,pdfFooter,pdfHeader,pdfKV,pdfSec,W} from './docs.js';
+import {t as tr} from '../core/i18n.js';
+import {rateTypeLabel,rentFreqLabel,savTypeLabel} from '../core/stednja.js';
 import {ccyAmt,pctTxt} from '../core/util.js';
 function demo(doc){
   doc.setFont(doc.FONT,'bold');doc.setFontSize(9);doc.setTextColor(181,18,27);
-  doc.text(W(doc,'DEMO – nije pravni dokument'),15,30);
+  doc.text(W(doc,tr('docs.sav.demo')),15,30);
   doc.setFontSize(46);doc.setTextColor(238,232,232);doc.text('DEMO',105,170,{align:'center',angle:30});
 }
 function para(doc,y,text,size){
@@ -15,8 +17,8 @@ function para(doc,y,text,size){
 function start(doc,title,d){
   pdfHeader(doc,title);demo(doc);
   doc.setFont(doc.FONT,'normal');doc.setFontSize(9);doc.setTextColor(60);
-  doc.text(W(doc,d.no?`Broj ugovora: ${d.no}`:'Nacrt ugovora (broj se dodjeljuje potpisom)'),15,46);
-  doc.text(W(doc,d.signedAt?`Potpisano: ${dHR(d.signedAt.slice(0,10))} ${d.signedAt.slice(11,16)}`:`Datum izrade: ${dHR(d.open)}`),195,46,{align:'right'});
+  doc.text(W(doc,d.no?tr('docs.sav.contractNo',{no:d.no}):tr('docs.sav.draft')),15,46);
+  doc.text(W(doc,d.signedAt?tr('docs.sav.signed',{ts:`${dHR(d.signedAt.slice(0,10))} ${d.signedAt.slice(11,16)}`}):tr('docs.sav.made',{d:dHR(d.open)})),195,46,{align:'right'});
 }
 function pairs(doc,y,rows){
   for(let i=0;i<rows.length;i+=2){
@@ -26,46 +28,42 @@ function pairs(doc,y,rows){
   return y;
 }
 const contract=d=>async()=>{
-  const doc=await newDoc({title:`Ugovor o oročenom depozitu${d.no?' '+d.no:''} (DEMO)`,subject:'Ugovor o oročenom depozitu',keywords:'štednja, oročenje, demo'});
-  start(doc,'Ugovor o oročenom depozitu',d);
-  let y=pdfSec(doc,'Ugovaratelji',null,58);
-  y=pairs(doc,y,[['Banka','PARTNER BANKA D.D. ZAGREB'],['Deponent',d.ownerName],['Adresa banke','Vončinina 2, 10000 Zagreb'],['Adresa deponenta',d.ownerAddr]]);
-  y=pdfSec(doc,'Depozit',null,y+6);
-  const rows=[['Proizvod',d.productName],['Vrsta',d.kindLabel],['Tip štednje',d.type],['Iznos',ccyAmt(d.amount,d.ccy)],['Ročnost',`${d.term} mj.`],['Datum otvaranja',dHR(d.open)],
-    ['Datum dospijeća',dHR(d.maturity)],['Kamatna stopa',`${pctTxt(d.rate)} godišnje, ${d.rateType}`],['EKS',pctTxt(d.eks)],['Kamata do dospijeća',`${ccyAmt(d.interest,d.ccy)} (informativno, prije poreza)`],
-    ['Na dospijeću',d.onMaturityLabel],['Račun terećenja',d.debitIban],['Račun za prijenos',d.payoutIban]];
-  if(d.kind==='renta')rows.push(['Isplata kamate',`${d.rentFreq}, ${ccyAmt(d.rentPay,d.ccy)} po isplati`]);
+  const doc=await newDoc({title:tr('docs.sav.contractTitle',{no:d.no?' '+d.no:''}),subject:tr('docs.sav.contract'),keywords:tr('docs.sav.contractKw')});
+  start(doc,tr('docs.sav.contract'),d);
+  let y=pdfSec(doc,tr('docs.sav.parties'),null,58);
+  y=pairs(doc,y,[[tr('docs.bank'),'PARTNER BANKA D.D. ZAGREB'],[tr('docs.sav.depositor'),d.ownerName],[tr('docs.sav.bankAddr'),'Vončinina 2, 10000 Zagreb'],[tr('docs.sav.depAddr'),d.ownerAddr]]);
+  y=pdfSec(doc,tr('docs.sav.deposit'),null,y+6);
+  const rows=[[tr('docs.sav.product'),d.productName],[tr('docs.sav.kind'),d.kindLabel],[tr('docs.sav.type'),savTypeLabel(d.type)],[tr('docs.amount'),ccyAmt(d.amount,d.ccy)],[tr('docs.sav.term'),tr('docs.sav.months',{n:d.term})],[tr('docs.sav.openDate'),dHR(d.open)],
+    [tr('docs.sav.matDate'),dHR(d.maturity)],[tr('docs.sav.rate'),tr('docs.sav.rateVal',{rate:pctTxt(d.rate),type:rateTypeLabel(d.rateType)})],[tr('docs.sav.eks'),pctTxt(d.eks)],[tr('docs.sav.interest'),tr('docs.sav.interestVal',{amt:ccyAmt(d.interest,d.ccy)})],
+    [tr('docs.sav.onMat'),d.onMaturityLabel],[tr('docs.sav.debitAcc'),d.debitIban],[tr('docs.sav.payoutAcc'),d.payoutIban]];
+  if(d.kind==='renta')rows.push([tr('docs.sav.rentPay'),tr('docs.sav.rentPayVal',{freq:rentFreqLabel(d.rentFreq),amt:ccyAmt(d.rentPay,d.ccy)})]);
   y=pairs(doc,y,rows);
-  y=pdfSec(doc,'Odredbe (izvadak)',null,y+6);
-  y=para(doc,y,'1. Banka prima depozit na rok i uz kamatnu stopu navedene u ovom ugovoru. Kamata se obračunava od dana uplate do dana dospijeća po proporcionalnoj metodi.');
-  y=para(doc,y,'2. Prijevremeno raskidanje ugovora moguće je na zahtjev deponenta; u tom se slučaju kamata obračunava po stopi za depozite po viđenju.');
-  y=para(doc,y,'3. Depozit je osiguran u skladu sa Zakonom o osiguranju depozita, do iznosa i pod uvjetima iz Informacijskog obrasca za deponente.');
+  y=pdfSec(doc,tr('docs.sav.terms'),null,y+6);
+  tr('docs.sav.termsText').forEach(p=>{y=para(doc,y,p);});
   pdfFooter(doc);return doc;
 };
 const infoSheet=d=>async()=>{
-  const doc=await newDoc({title:'Informacijski obrazac za deponente (DEMO)',subject:'Osiguranje depozita',keywords:'osiguranje depozita, demo'});
-  start(doc,'Informacijski obrazac za deponente',d);
-  let y=pdfSec(doc,'Osnovne informacije o zaštiti depozita',null,58);
-  y=pairs(doc,y,[['Depoziti u banci','Partner banka d.d. zaštićeni su sustavom osiguranja depozita'],['Ograničenje zaštite','100.000,00 EUR po deponentu u istoj kreditnoj instituciji'],
-    ['Rok isplate','7 radnih dana od nastupa osiguranog slučaja'],['Valuta isplate','EUR'],['Deponent',d.ownerName],['Depozit',`${d.productName}, ${ccyAmt(d.amount,d.ccy)}`]]);
-  y=pdfSec(doc,'Dodatne informacije (mock tekst)',null,y+6);
-  y=para(doc,y,'Ako je depozit nedostupan jer kreditna institucija nije u mogućnosti ispuniti svoje financijske obveze, deponentima isplatu vrši sustav osiguranja depozita. Isplata obuhvaća najviše 100.000,00 EUR po kreditnoj instituciji.');
-  y=para(doc,y,'Svi depoziti u istoj kreditnoj instituciji zbrajaju se kako bi se utvrdila razina pokrića. Ovaj je obrazac pokazni primjer i ne zamjenjuje službeni obrazac.');
+  const doc=await newDoc({title:tr('docs.sav.infoTitle'),subject:tr('docs.sav.infoSubject'),keywords:tr('docs.sav.infoKw')});
+  start(doc,tr('docs.sav.info'),d);
+  let y=pdfSec(doc,tr('docs.sav.infoBasic'),null,58);
+  y=pairs(doc,y,[[tr('docs.sav.infoDeposits'),tr('docs.sav.infoDepositsVal')],[tr('docs.sav.infoLimit'),tr('docs.sav.infoLimitVal')],
+    [tr('docs.sav.infoPayTerm'),tr('docs.sav.infoPayTermVal')],[tr('docs.sav.infoPayCcy'),'EUR'],[tr('docs.sav.depositor'),d.ownerName],[tr('docs.sav.deposit'),`${d.productName}, ${ccyAmt(d.amount,d.ccy)}`]]);
+  y=pdfSec(doc,tr('docs.sav.infoMore'),null,y+6);
+  tr('docs.sav.infoText').forEach(p=>{y=para(doc,y,p);});
   pdfFooter(doc);return doc;
 };
 const terms=d=>async()=>{
-  const doc=await newDoc({title:'Opći uvjeti i kamatne stope za depozite (DEMO)',subject:'Opći uvjeti, izvadak',keywords:'opći uvjeti, kamatne stope, demo'});
-  start(doc,'Opći uvjeti i kamatne stope za depozite',d);
-  let y=pdfSec(doc,'Izvadak iz općih uvjeta (mock)',null,58);
-  y=para(doc,y,'Opći uvjeti uređuju prava i obveze banke i deponenta kod oročenih depozita i rente. Kamatne stope objavljuju se u Odluci o kamatnim stopama i primjenjuju se na dan sklapanja ugovora.');
-  y=para(doc,y,'Kod automatskog produljenja depozit se na dan dospijeća oročava na isti rok uz kamatnu stopu važeću na taj dan. Kod isplate na račun glavnica i kamata prenose se na račun za prijenos.');
-  y=pdfSec(doc,'Kamatne stope za odabrani proizvod',null,y+6);
-  y=pairs(doc,y,(d.rateTable||[]).map(([t,r])=>[`${t} mj.`,`${pctTxt(r)} godišnje`]));
+  const doc=await newDoc({title:tr('docs.sav.gtcTitle'),subject:tr('docs.sav.gtcSubject'),keywords:tr('docs.sav.gtcKw')});
+  start(doc,tr('docs.sav.gtc'),d);
+  let y=pdfSec(doc,tr('docs.sav.gtcExcerpt'),null,58);
+  tr('docs.sav.gtcText').forEach(p=>{y=para(doc,y,p);});
+  y=pdfSec(doc,tr('docs.sav.gtcRates'),null,y+6);
+  y=pairs(doc,y,(d.rateTable||[]).map(([t,r])=>[tr('docs.sav.months',{n:t}),tr('docs.sav.perYear',{rate:pctTxt(r)})]));
   pdfFooter(doc);return doc;
 };
 export function savDocs(d){
   return[
-    {id:'ugovor',title:'Ugovor o oročenom depozitu',desc:'Nacrt ugovora s podacima o deponentu, proizvodu, iznosu, ročnosti, kamati, EKS-u i ponašanju na dospijeću.',file:`ugovor_${(d.no||'nacrt').replace(/Š/g,'S').replace(/[^\w-]/g,'')}.pdf`,build:contract(d)},
-    {id:'info',title:'Informacijski obrazac za deponente',desc:'Osnovne informacije o osiguranju depozita.',file:'informacijski_obrazac_deponenti.pdf',build:infoSheet(d)},
-    {id:'uvjeti',title:'Opći uvjeti i kamatne stope za depozite',desc:'Izvadak iz općih uvjeta i kamatne stope za odabrani proizvod.',file:'opci_uvjeti_depoziti.pdf',build:terms(d)}];
+    {id:'ugovor',title:tr('docs.sav.contract'),desc:tr('docs.sav.contractDesc'),file:`${tr('docs.sav.contractFile')}_${(d.no||tr('docs.sav.draftFile')).replace(/Š/g,'S').replace(/[^\w-]/g,'')}.pdf`,build:contract(d)},
+    {id:'info',title:tr('docs.sav.info'),desc:tr('docs.sav.infoDesc'),file:tr('docs.sav.infoFile'),build:infoSheet(d)},
+    {id:'uvjeti',title:tr('docs.sav.gtc'),desc:tr('docs.sav.gtcDesc'),file:tr('docs.sav.gtcFile'),build:terms(d)}];
 }

@@ -1,9 +1,15 @@
 /* Savings (štednja) rules: maturity date, rates, effective annual rate (EKS), interest estimates and labels.
    Product catalogue SAVINGS_PRODUCTS and initial savings are in seed.js; the store keeps savings (getSavings, bookSaving). */
+import {t} from './i18n.js';
 import {MATURITY_OPTS,SAVINGS_PRODUCTS} from './seed.js';
 import {TODAY,fromIso,r2,toIso} from './util.js';
-export const SAV_KIND={orocenje:'Oročenje',renta:'Renta'};
-export const SAV_STATUS={active:['Aktivna','b-ok'],matured:['Dospjela','b-pend'],closed:['Zatvorena','b-neu']};
+export const SAV_KIND={orocenje:t('stednjaRules.kind.orocenje'),renta:t('stednjaRules.kind.renta')};
+export const SAV_STATUS={active:[t('stednjaRules.status.active'),'b-ok'],matured:[t('stednjaRules.status.matured'),'b-pend'],closed:[t('stednjaRules.status.closed'),'b-neu']};
+// Display labels for stored values (savings type, interest type, rent frequency); unknown values are shown as they are
+const lbl=(map,ns)=>v=>map[v]?t(`stednjaRules.${ns}.${map[v]}`):(v||'');
+export const savTypeLabel=lbl({Standardna:'standardna',Namjenska:'namjenska'},'type');
+export const rateTypeLabel=lbl({fiksna:'fiksna',promjenjiva:'promjenjiva'},'rateType');
+export const rentFreqLabel=lbl({'mjesečno':'mjesecno','tromjesečno':'tromjesecno','polugodišnje':'polugodisnje','godišnje':'godisnje'},'rentFreq');
 export const RENT_N={'mjesečno':12,'tromjesečno':4,'polugodišnje':2,'godišnje':1};
 export const productOf=id=>SAVINGS_PRODUCTS.find(p=>p.id===id);
 export const onMaturityLabel=v=>(MATURITY_OPTS.find(o=>o[0]===v)||[,''])[1];

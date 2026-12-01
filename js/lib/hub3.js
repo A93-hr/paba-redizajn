@@ -1,14 +1,15 @@
 /* HUB-3 2D barcode (HUB 3A, specification v6): parser, validator, text generator and PDF417 drawing.
    Decoding: ZXing (@zxing/library), generating: bwip-js, PDF files: pdf.js. Libraries load only when needed. */
 import {ibanOk} from '../core/nalog.js';
-import {nf,plural,r2} from '../core/util.js';
+import {t,tp} from '../core/i18n.js';
+import {nf,r2} from '../core/util.js';
 import {W,newDoc} from './docs.js';
 
 /* ---- Libraries (CDN, lazy loading) ---- */
 export const HUB3_LIBS={
-  zxing:{n:'ZXing (čitanje barkoda)',src:'https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js',ok:()=>window.ZXing},
-  bwip:{n:'bwip-js (crtanje barkoda)',src:'https://cdn.jsdelivr.net/npm/bwip-js@4.5.1/dist/bwip-js-min.js',ok:()=>window.bwipjs},
-  pdf:{n:'pdf.js (čitanje PDF-a)',src:'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',ok:()=>window.pdfjsLib,
+  zxing:{n:t('hub3.libZxing'),src:'https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js',ok:()=>window.ZXing},
+  bwip:{n:t('hub3.libBwip'),src:'https://cdn.jsdelivr.net/npm/bwip-js@4.5.1/dist/bwip-js-min.js',ok:()=>window.bwipjs},
+  pdf:{n:t('hub3.libPdf'),src:'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',ok:()=>window.pdfjsLib,
     init:()=>{window.pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';}}
 };
 export const hub3LibP={};
@@ -17,8 +18,8 @@ export function hub3Lib(k){
   if(L.ok())return Promise.resolve();
   if(!hub3LibP[k])hub3LibP[k]=new Promise((res,rej)=>{
     const s=document.createElement('script');s.src=L.src;s.async=true;
-    s.onload=()=>{if(!L.ok()){delete hub3LibP[k];return rej(new Error(`${L.n} nije učitan.`));}if(L.init)L.init();res();};
-    s.onerror=()=>{delete hub3LibP[k];s.remove();rej(new Error(`${L.n} nije učitan (provjerite internetsku vezu).`));};
+    s.onload=()=>{if(!L.ok()){delete hub3LibP[k];return rej(new Error(t('hub3.libFailed',{lib:L.n})));}if(L.init)L.init();res();};
+    s.onerror=()=>{delete hub3LibP[k];s.remove();rej(new Error(t('hub3.libFailedNet',{lib:L.n})));};
     document.head.appendChild(s);
   });
   return hub3LibP[k];
@@ -27,20 +28,9 @@ export function hub3Lib(k){
 /* ---- Barcode fields: order and maximum length in characters ---- */
 export const HUB3_HDR='HRVHUB30';
 export const HUB3_FIELDS=[
-  {k:'hdr',l:'Zaglavlje',max:8},
-  {k:'ccy',l:'Valuta',max:3},
-  {k:'amt',l:'Iznos',max:15},
-  {k:'payerName',l:'Platitelj (naziv ili ime i prezime)',max:30},
-  {k:'payerStreet',l:'Adresa platitelja (ulica i broj)',max:27},
-  {k:'payerTown',l:'Adresa platitelja (poštanski broj i mjesto)',max:27},
-  {k:'payeeName',l:'Primatelj (naziv)',max:25},
-  {k:'payeeStreet',l:'Adresa primatelja (ulica i broj)',max:25},
-  {k:'payeeTown',l:'Adresa primatelja (poštanski broj i mjesto)',max:27},
-  {k:'iban',l:'IBAN primatelja',max:21},
-  {k:'model',l:'Model',max:4},
-  {k:'ref',l:'Poziv na broj primatelja',max:22},
-  {k:'purp',l:'Šifra namjene',max:4},
-  {k:'desc',l:'Opis plaćanja',max:35}];
+  {k:'hdr',max:8},{k:'ccy',max:3},{k:'amt',max:15},{k:'payerName',max:30},{k:'payerStreet',max:27},{k:'payerTown',max:27},
+  {k:'payeeName',max:25},{k:'payeeStreet',max:25},{k:'payeeTown',max:27},{k:'iban',max:21},{k:'model',max:4},{k:'ref',max:22},
+  {k:'purp',max:4},{k:'desc',max:35}].map(f=>Object.assign(f,{l:t('hub3.field.'+f.k)}));
 export const HUB3_NO=Object.fromEntries(HUB3_FIELDS.map((f,i)=>[f.k,i+1]));
 export const HUB3_MAX=Object.fromEntries(HUB3_FIELDS.map(f=>[f.k,f.max]));
 // Digits, the 27 letters of the Croatian alphabet (DŽ, LJ, NJ as two characters), Q W X Y, space and , . : - + ? ' / ( )
@@ -73,8 +63,8 @@ export function hub3Parse(raw){
   const parts=s.split('\n');
   if(parts[0]!==HUB3_HDR)return{ok:false,notHub3:true,head:parts[0].slice(0,20)};
   const f={};HUB3_FIELDS.forEach((d,i)=>f[d.k]=parts[i]??'');
-  const msgErr=parts.length<14?`Barkod ima ${parts.length} ${plural(parts.length,'polje','polja','polja')} umjesto 14; nedostajuća polja su prazna.`
-    :parts.length>14?`Barkod ima ${parts.length} polja umjesto 14; višak je zanemaren.`:'';
+  const msgErr=parts.length<14?tp('hub3.fewFields',parts.length)
+    :parts.length>14?t('hub3.manyFields',{n:parts.length}):'';
   return{ok:true,f,msgErr};
 }
 
@@ -87,28 +77,28 @@ export function rfOk(s){
 }
 // Format errors per field (description with the field number from the specification)
 export function hub3Check(f){
-  const e={},P=k=>` (polje ${HUB3_NO[k]})`;
+  const e={},P=k=>t('hub3.fieldNo',{no:HUB3_NO[k]});
   const text=k=>{
     const v=f[k]||'',n=hub3Len(v),bad=hub3BadChars(v);
-    if(bad.length)return e[k]=`Nedozvoljeni znakovi: ${bad.map(c=>c===' '?'razmak':`„${c}”`).join(', ')}${P(k)}.`;
-    if(n>HUB3_MAX[k])return e[k]=`Najviše ${HUB3_MAX[k]} znakova, upisano ${n}${P(k)}.`;
+    if(bad.length)return e[k]=t('hub3.badChars',{chars:bad.map(c=>c===' '?t('hub3.space'):`„${c}”`).join(', '),f:P(k)});
+    if(n>HUB3_MAX[k])return e[k]=t('hub3.tooLong',{max:HUB3_MAX[k],n,f:P(k)});
   };
-  if(f.hdr!==HUB3_HDR)e.hdr=`Zaglavlje mora biti ${HUB3_HDR}${P('hdr')}.`;
-  if(f.ccy!=='EUR')e.ccy=`Valuta mora biti EUR${P('ccy')}.`;
-  if(!/^\d{15}$/.test(f.amt||''))e.amt=`Iznos mora imati točno 15 znamenki (eurocenti s vodećim nulama)${P('amt')}.`;
+  if(f.hdr!==HUB3_HDR)e.hdr=t('hub3.errHdr',{hdr:HUB3_HDR,f:P('hdr')});
+  if(f.ccy!=='EUR')e.ccy=t('hub3.errCcy',{f:P('ccy')});
+  if(!/^\d{15}$/.test(f.amt||''))e.amt=t('hub3.errAmt',{f:P('amt')});
   ['payerName','payerStreet','payerTown','payeeName','payeeStreet','payeeTown','desc'].forEach(text);
   const iban=f.iban||'';
-  if(iban&&!(/^HR\d{19}$/.test(iban)&&ibanOk(iban)))e.iban=`IBAN nije ispravan: HR, 2 kontrolne znamenke i 17 znamenki, kontrolni broj mod 97${P('iban')}.`;
+  if(iban&&!(/^HR\d{19}$/.test(iban)&&ibanOk(iban)))e.iban=t('hub3.errIban',{f:P('iban')});
   const model=f.model||'',ref=f.ref||'';
-  if(model&&!/^HR\d{2}$/.test(model))e.model=`Model je HR i dvije znamenke (npr. HR00, HR01, HR99)${P('model')}.`;
-  else if(!model&&ref)e.model=`Uz poziv na broj upišite model${P('model')}.`;
+  if(model&&!/^HR\d{2}$/.test(model))e.model=t('hub3.errModel',{f:P('model')});
+  else if(!model&&ref)e.model=t('hub3.errModelReq',{f:P('model')});
   if(ref){
-    if(hub3Len(ref)>22)e.ref=`Najviše 22 znaka, upisano ${hub3Len(ref)}${P('ref')}.`;
-    else if(/^RF/.test(ref)){if(!rfOk(ref))e.ref=`RF referenca nije ispravna (ISO 11649, kontrolni broj)${P('ref')}.`;}
-    else if(!/^\d+(-\d+)*$/.test(ref))e.ref=`Poziv na broj su znamenke u grupama odvojenim crticom (npr. 7269-68499637766-00019)${P('ref')}.`;
+    if(hub3Len(ref)>22)e.ref=t('hub3.errRefLen',{n:hub3Len(ref),f:P('ref')});
+    else if(/^RF/.test(ref)){if(!rfOk(ref))e.ref=t('hub3.errRf',{f:P('ref')});}
+    else if(!/^\d+(-\d+)*$/.test(ref))e.ref=t('hub3.errRef',{f:P('ref')});
   }
   const purp=f.purp||'';
-  if(purp&&!/^[A-Z]{4}$/.test(purp))e.purp=`Šifra namjene su 4 velika slova (npr. COST)${P('purp')}.`;
+  if(purp&&!/^[A-Z]{4}$/.test(purp))e.purp=t('hub3.errPurp',{f:P('purp')});
   return e;
 }
 
@@ -161,7 +151,7 @@ export async function hub3Draw(text,px,quiet){
     const got=hub3DecodeCanvas(bc.canvas,false);
     if(got!=null&&hub3FixCharset(got).replace(/\r\n?/g,'\n')===text){hub3Mode=m;return hub3Compose(text,m,px,quiet,true);}
   }
-  if(first==null)throw new Error('Barkod nije nacrtan: '+(lastErr&&lastErr.message||lastErr));
+  if(first==null)throw new Error(t('hub3.drawFailed',{msg:lastErr&&lastErr.message||lastErr}));
   return hub3Compose(text,first,px,quiet,zx?false:null);
 }
 export function hub3Compose(text,m,px,quiet,verified){
@@ -211,7 +201,7 @@ export async function hub3FromImage(file){
   await hub3Lib('zxing');
   const url=URL.createObjectURL(file);
   try{
-    const img=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(new Error('Slika se ne može otvoriti.'));i.src=url;});
+    const img=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(new Error(t('hub3.imgFailed')));i.src=url;});
     const w=img.naturalWidth,h=img.naturalHeight,big=Math.max(w,h);
     for(const t of [Math.min(big,2400),1600,3200]){
       if(t>big*2.5)continue;

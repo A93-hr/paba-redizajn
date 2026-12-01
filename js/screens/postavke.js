@@ -1,22 +1,18 @@
 /* ---------- Postavke profila ---------- */
 import {TX,accN,isVisible,loadN,nKey,ownAccounts,setSetting,state,visible} from '../core/store.js';
+import {t as tr} from '../core/i18n.js';
 import {$,eur} from '../core/util.js';
 import {goToPromet,openNewPayment} from '../router.js';
 import {openPay} from './brzo-placanje.js';
 import {select,syncDrawer} from './detalji.js';
 import {openInternal} from './interni.js';
-import {signAll} from './potpis.js';
 import {openSignList} from './nalozi-potpis.js';
-import {openOrders} from './pregled-naloga.js';
 import {renderAccounts} from './promet-racuni.js';
-import {openRange} from './promet-razdoblje.js';
-import {openExport,openStmt,renderAsideDefault,renderList} from './promet.js';
-import {openHubGen,openSlip} from './uplatnica.js';
-import {openImport,openSettings} from './uvoz-pain.js';
+import {renderAsideDefault,renderList} from './promet.js';
+import {openSlip} from './uplatnica.js';
+import {openImport} from './uvoz-pain.js';
 import {activeRequestTypes} from './zahtjevi.js';
 import {esc,setSeg} from '../ui/common.js';
-import {openNotices} from '../ui/obavijesti.js';
-import {applyDensity,applyTheme} from '../ui/shell.js';
 export function setAccountCount(n){
   n=Math.min(n,ownAccounts(state.subj).length);
   state.n=n;setSetting(nKey(state.subj),String(n));setSeg('#nSeg',n);
@@ -40,53 +36,32 @@ export function applyAside(v){setSetting('aside',v);setSeg('#asideSeg',v);docume
 document.querySelectorAll('#asideSeg button').forEach(b=>b.onclick=()=>applyAside(b.dataset.v));
 
 /* ---------- Quick actions (Ctrl K) ----------
-   Work from any screen: promet actions (filters, period, sorting) first go to Računi i promet (goToPromet),
-   modals (payments, import, payment slip, statement, export, generators) open on the current screen. */
+   Only what a client does often: payments and signing, then the main screens. Filters, display settings, Dev tools and
+   one action per request type are left out (they are on their screens, in the profile menu or in the Dev section).
+   While typing, matching request types and transactions are added below the actions. */
 export const ACTIONS=[
-{l:'Brzo plaćanje',i:'bolt',k:'N',f:()=>openPay()},
-{l:'Novo plaćanje (sva polja naloga)',i:'adjustments',f:()=>openNewPayment()},
-{l:'Potpiši nepotpisane naloge',i:'signature',f:()=>signAll()},
-{l:'Nalozi iz datoteke (uvoz pain.001)',i:'file-import',f:()=>openImport()},
-{l:'Plati uplatnicu (2D barkod HUB-3)',i:'scan',f:()=>openSlip()},
-{l:'Generator HUB-3 barkoda',dev:true,i:'barcode',f:()=>openHubGen()},
-{l:'Generator pain.001',dev:true,i:'file-code',f:()=>openSettings()},
-{l:'Testovi (logika, ekrani, vizual)',dev:true,i:'test-pipe',f:()=>{location.hash='#/dev/testovi';}},
-{l:'Prijenos između vlastitih računa',i:'arrows-right-left',f:()=>openInternal('tr')},
-{l:'Poruke banke',i:'mail',f:()=>openNotices()},
-{l:'Prometi',i:'list-details',f:()=>{location.hash='#/prometi';}},
-{l:'Konverzija valute',i:'arrows-exchange',f:()=>{location.hash='#/mjenjacnica';}},
-{l:'Nova štednja',i:'pig-money',f:()=>{location.hash='#/stednja/nova';}},
-{l:'Moje štednje',i:'pig-money',f:()=>{location.hash='#/stednja';}},
-{l:'Preuzmi izvod (PDF ili CAMT.053)',i:'file-download',f:()=>openStmt()},
-{l:'Izvoz prometa (Excel ili CSV)',i:'table-export',f:()=>openExport()},
-{l:'Odaberi razdoblje prometa',i:'calendar',f:()=>goToPromet({then:openRange})},
-{l:'Prikaži samo odljeve',i:'arrow-up-right',f:()=>goToPromet({type:'out'})},
-{l:'Prikaži neizvršene naloge',i:'clock',f:()=>goToPromet({type:'pend'})},
-{l:'Prikaži prošli mjesec',i:'calendar-month',f:()=>goToPromet({period:'prev'})},
-{l:'Sortiraj promet po iznosu',i:'arrows-sort',f:()=>goToPromet({then:()=>{state.sort='desc';renderList();}})},
-{l:'Izvodi',i:'file-text',f:()=>{location.hash='#/izvodi';}},
-{l:'Pregled naloga',i:'list-check',f:()=>{location.hash='#/pregled-naloga';}},
-{l:'Zahtjevi',i:'message-2',f:()=>{location.hash='#/zahtjevi';}},
-{l:'Nalozi za potpis',i:'signature',f:()=>openSignList()},
-{l:'Nalozi u najavi',i:'calendar-event',f:()=>openOrders('sched')},
-{l:'Predlošci',i:'template',f:()=>{location.hash='#/predlosci';}},
-{l:'Tamna tema',i:'moon',f:()=>applyTheme('dark')},
-{l:'Svijetla tema',i:'sun',f:()=>applyTheme('light')},
-{l:'Kompaktan prikaz',i:'layout-rows',f:()=>applyDensity('compact')},
-{l:'Desni panel: uvijek prikaži',i:'layout-sidebar-right',f:()=>applyAside('pin')},
-{l:'Desni panel: automatski',i:'layout-sidebar-right-collapse',f:()=>applyAside('auto')},
-{l:'Broj računa: 1',dev:true,i:'flask',f:()=>setAccountCount(1)},
-{l:'Broj računa: 3',dev:true,i:'flask',f:()=>setAccountCount(3)},
-{l:'Broj računa: 7',dev:true,i:'flask',f:()=>setAccountCount(7)}];
+{l:tr('palette.quickPay'),i:'bolt',k:'N',f:()=>openPay()},
+{l:tr('palette.newPay'),i:'adjustments',f:()=>openNewPayment()},
+{l:tr('palette.slip'),i:'scan',f:()=>openSlip()},
+{l:tr('palette.transfer'),i:'arrows-right-left',f:()=>openInternal('tr')},
+{l:tr('palette.sign'),i:'signature',f:()=>openSignList()},
+{l:tr('palette.import'),i:'file-import',f:()=>openImport()},
+{l:tr('palette.fx'),i:'arrows-exchange',f:()=>{location.hash='#/mjenjacnica';}},
+{l:tr('palette.savNew'),i:'pig-money',f:()=>{location.hash='#/stednja/nova';}},
+{l:tr('palette.newReq'),i:'message-plus',f:()=>{location.hash='#/zahtjevi?fokus=vrsta';}},
+{l:tr('palette.prometi'),i:'list-details',f:()=>{location.hash='#/prometi';}},
+{l:tr('palette.stmts'),i:'file-text',f:()=>{location.hash='#/izvodi';}},
+{l:tr('palette.orders'),i:'list-check',f:()=>{location.hash='#/pregled-naloga';}},
+{l:tr('palette.tpl'),i:'template',f:()=>{location.hash='#/predlosci';}}];
 export let palIdx=0,palItems=ACTIONS;
 export function drawPal(){
   const q=$('#palIn').value.toLowerCase();
   const hits=q.length>1?TX.filter(t=>isVisible(t.acc)&&(t.t+' '+t.cp+' '+(t.ref||'')).toLowerCase().includes(q)).slice(0,4).map(t=>({l:t.t+' · '+eur(t.amt),i:'receipt',f:()=>goToPromet({ids:[t.id]})})):[];
-  // Request-type actions are rebuilt on every open (the bank manages the types); each opens Zahtjevi with the type preselected
-  const all=ACTIONS.concat([{l:'Novi zahtjev',i:'message-plus',f:()=>{location.hash='#/zahtjevi?fokus=vrsta';}}],activeRequestTypes().map(t=>({l:t.title,i:'message-2',f:()=>{location.hash='#/zahtjevi?vrsta='+encodeURIComponent(t.id);}})),[{l:'Administracija zahtjeva',dev:true,i:'adjustments-cog',f:()=>{location.hash='#/dev/zahtjevi';}}]);
-  palItems=all.filter(a=>a.l.toLowerCase().includes(q)).concat(hits);
+  // Request types (managed by the bank, read on every open) only as search results, like transactions
+  const types=q.length>1?activeRequestTypes().filter(x=>x.title.toLowerCase().includes(q)).map(x=>({l:x.title,i:'message-2',f:()=>{location.hash='#/zahtjevi?vrsta='+encodeURIComponent(x.id);}})):[];
+  palItems=ACTIONS.filter(a=>a.l.toLowerCase().includes(q)).concat(types,hits);
   palIdx=Math.min(palIdx,Math.max(palItems.length-1,0));
-  $('#palList').innerHTML=palItems.length?palItems.map((a,i)=>`<li class="${i===palIdx?'act':''}" data-i="${i}"><i class="ti ti-${a.i}" aria-hidden="true"></i>${esc(a.l)}${a.dev?'<span class="badge b-neu dev-badge">Dev</span>':''}${a.k?'<kbd>'+a.k+'</kbd>':''}</li>`).join(''):'<li style="color:var(--text-3)">Nema rezultata</li>';
+  $('#palList').innerHTML=palItems.length?palItems.map((a,i)=>`<li class="${i===palIdx?'act':''}" data-i="${i}"><i class="ti ti-${a.i}" aria-hidden="true"></i>${esc(a.l)}${a.k?'<kbd>'+a.k+'</kbd>':''}</li>`).join(''):`<li style="color:var(--text-3)">${tr('ui.noResults')}</li>`;
 }
 export function openPal(){$('#overlay').classList.add('open');$('#palIn').value='';palIdx=0;drawPal();$('#palIn').focus();}
 export function closePal(){$('#overlay').classList.remove('open');}

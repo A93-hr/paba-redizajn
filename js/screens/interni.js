@@ -7,9 +7,10 @@ import {renderAccounts} from './promet-racuni.js';
 import {updateRangeLbl} from './promet-razdoblje.js';
 import {focusTx} from './promet.js';
 import {closeModal,esc,openModal,setSeg} from '../ui/common.js';
+import {t} from '../core/i18n.js';
 // No signature or fee, executed at once; books an outflow on the source and an inflow on the target account
 export const depSel=()=>state.acc!=='all'&&depositOnly(acc(state.acc));
-export const accOpt=a=>`<option value="${a.id}">${esc(a.name)} · ${a.iban} · raspoloživo ${money(a.avail)}</option>`;
+export const accOpt=a=>`<option value="${a.id}">${t('quick.accOpt',{name:esc(a.name),iban:a.iban,avail:money(a.avail)})}</option>`;
 export const intTargets=fromId=>visible().filter(a=>!a.blocked&&a.id!==fromId);
 export let intMode=null,depTo=null;
 // mode 'dep': payment to the selected savings or loan account; 'tr': transfer from the selected account
@@ -17,8 +18,8 @@ export function openInternal(mode){
   if(mode==='dep'&&!depSel())return;
   const src=payAccounts(),to=mode==='dep'?acc(state.acc):null;
   intMode=mode;depTo=to;
-  $('#depTitle').textContent=mode==='tr'?'Prijenos između vlastitih računa':to.type==='Kredit'?'Uplata na kredit':'Uplata na štednju';
-  $('#depInfo').innerHTML=(to?`Na račun <b>${esc(to.name)}</b> · ${to.iban}<br>`:'')+'Interni nalog: bez potpisa i bez naknade, izvršava se odmah.';
+  $('#depTitle').textContent=mode==='tr'?t('transfer.titleTr'):to.type==='Kredit'?t('transfer.titleLoan'):t('transfer.titleSav');
+  $('#depInfo').innerHTML=(to?`${t('transfer.toAcc',{name:`<b>${esc(to.name)}</b>`,iban:to.iban})}<br>`:'')+t('transfer.info');
   $('#depFrom').innerHTML=src.map(accOpt).join('');
   if(mode==='tr'&&src.some(a=>a.id===state.acc))$('#depFrom').value=state.acc;
   $('#depToWrap').hidden=mode!=='tr';
@@ -26,7 +27,7 @@ export function openInternal(mode){
   const ok=src.length&&(mode!=='tr'||$('#depTo').options.length);
   $('#depFrom').disabled=$('#depTo').disabled=$('#depGo').disabled=!ok;
   $('#depAmt').value='';$('#depAmt').removeAttribute('aria-invalid');
-  $('#depErr').textContent=ok?'':mode==='tr'?'Nema vlastitih računa između kojih je moguć prijenos.':'Nema vlastitog računa s kojeg je moguća uplata.';
+  $('#depErr').textContent=ok?'':mode==='tr'?t('transfer.noTr'):t('transfer.noDep');
   updDep();
   openModal('depDlg','#depAmt');
 }
@@ -40,7 +41,7 @@ export function updDep(){
   el.hidden=!a;if(!a)return;
   const over=parseAmt($('#depAmt').value)>a.avail;
   el.className='feeline'+(over?' bad':'');
-  el.innerHTML=`Naknada <b>${money(0)}</b> · raspoloživo na polaznom računu ${money(a.avail)}${over?' · iznos premašuje raspoloživo':''}`;
+  el.innerHTML=t('transfer.fee',{fee:money(0),avail:money(a.avail)})+(over?t('transfer.over'):'');
 }
 $('#depAmt').addEventListener('input',()=>{$('#depAmt').removeAttribute('aria-invalid');$('#depErr').textContent='';updDep();});
 $('#depFrom').addEventListener('change',()=>{if(intMode==='tr')fillTargets();updDep();});
@@ -49,8 +50,8 @@ $('#depForm').addEventListener('submit',e=>{
   const from=acc($('#depFrom').value),to=intMode==='tr'?acc($('#depTo').value):depTo,amt=parseAmt($('#depAmt').value),inp=$('#depAmt');
   const bad=m=>{inp.setAttribute('aria-invalid','true');$('#depErr').textContent=m;inp.focus();};
   if(!from||!to||from===to)return;
-  if(!(amt>0))return bad('Upišite iznos veći od nule.');
-  if(amt>from.avail)return bad(`Nedovoljno raspoloživih sredstava. Raspoloživo: ${money(from.avail)}.`);
+  if(!(amt>0))return bad(t('quick.errAmt'));
+  if(amt>from.avail)return bad(t('transfer.errFunds',{avail:money(from.avail)}));
   const desc=`${depositOnly(to)?'Uplata':'Prijenos'} na ${to.name} - ${partija(to)}`;
   const ts=nowTs(),base={d:TODAY,tm:nowHM(),t:desc,kind:'Interni',st:'ok',ic:'arrows-right-left',exec:'Instant',costOpt:null,balAfter:null};
   const out=Object.assign({via:'transfer',id:nextTxId(),no:nextOrderNo(),acc:from.id,amt:-amt,cp:`${to.name} (vlastiti)`,iban:to.iban,fee:0,purpose:'INTC',purposeCat:'INTC',audit:[{u:USER,a:'UNOS',ts},{u:USER,a:'IZVRŠENJE',ts}]},base);

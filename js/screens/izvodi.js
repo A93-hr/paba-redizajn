@@ -4,7 +4,7 @@
    Route #/izvodi on index.html; account and month are kept in the route (#/izvodi?racun=A&mjesec=2026-11) and in settings (store.js). Download PDF or CAMT.053.001.08
    one by one, for the selected ones or for the whole month (stmtPdfParts, stmtCamtParts and stmtDays from docs.js). */
 import {TX,acc,ibanRaw,loadN,state,subscribe,visible} from '../core/store.js';
-import {$,TODAY,addDays,fromIso,lastDay,money,nf,pad,plural,r2} from '../core/util.js';
+import {$,TODAY,addDays,fromIso,lastDay,money,nf,pad,r2} from '../core/util.js';
 import {balAt,booked,dHR,stmtCamt,stmtCamtParts,stmtDays,stmtPdf,stmtPdfParts,stmtSeq} from '../lib/docs.js';
 import {openStatementHTML} from '../lib/docs-html.js';
 import {curView} from '../router.js';
@@ -14,24 +14,25 @@ import {accountPicker} from '../ui/racun-pick.js';
 import {sideDrawer} from '../ui/ladica.js';
 import {DELIV_FMT,DELIV_FREQ,deliveryOf,openDelivery} from '../ui/dostava.js';
 import {shellGet,shellSet} from '../ui/shell.js';
-const MONTHS=['Siječanj','Veljača','Ožujak','Travanj','Svibanj','Lipanj','Srpanj','Kolovoz','Rujan','Listopad','Studeni','Prosinac'];
-const MONTHS_SHORT=['sij','velj','ožu','tra','svi','lip','srp','kol','ruj','lis','stu','pro'];
-const MONTHS_IN=['siječnju','veljači','ožujku','travnju','svibnju','lipnju','srpnju','kolovozu','rujnu','listopadu','studenom','prosincu'];
-const WEEKDAYS=['ned','pon','uto','sri','čet','pet','sub'];
+import {LOCALE,lang,t,tp} from '../core/i18n.js';
+const MONTHS=t('izvodi.months');
+const MONTHS_SHORT=t('izvodi.monthsShort');
+const WEEKDAYS=t('izvodi.weekdays');
 const CUR_YM=TODAY.slice(0,7);
 const sv={acc:null,ym:CUR_YM,picked:new Set(),sel:null,popY:+TODAY.slice(0,4),cardY:+TODAY.slice(0,4)};
 
 const ymOf=(y,m)=>`${y}-${pad(m)}`;
 const ymAdd=(ym,n)=>{const d=new Date(+ym.slice(0,4),+ym.slice(5,7)-1+n,1);return ymOf(d.getFullYear(),d.getMonth()+1);};
-const ymLabel=ym=>`${MONTHS[+ym.slice(5,7)-1]} ${ym.slice(0,4)}.`;
+// Croatian writes a dot after the year (Studeni 2026.), English does not
+const ymLabel=ym=>`${MONTHS[+ym.slice(5,7)-1]} ${ym.slice(0,4)}${lang==='hr'?'.':''}`;
 // Last day of month 'yyyy-mm' (lastDay from core/util.js takes the year and a zero-based month)
 const ymEnd=ym=>lastDay(+ym.slice(0,4),+ym.slice(5,7)-1);
 const dd=d=>dHR(d)+'.';
 const amtCell=n=>n?nf.format(n):'';
 const signed=n=>(n>0?'+':n<0?'−':'')+nf.format(Math.abs(n));
-const nIzv=n=>`${n} ${plural(n,'izvod','izvoda','izvoda')}`;
-const nStav=n=>`${n} ${plural(n,'stavka','stavke','stavki')}`;
-const dateLong=new Intl.DateTimeFormat('hr-HR',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+const nIzv=n=>tp('izvodi.nStmt',n);
+const nStav=n=>tp('izvodi.nItems',n);
+const dateLong=new Intl.DateTimeFormat(LOCALE,{weekday:'long',day:'numeric',month:'long',year:'numeric'});
 
 
 /* ---- View state: the hash takes precedence over saved settings ---- */
@@ -54,7 +55,7 @@ function monthDays(a,ym){
   booked(a,ym+'-01',ymEnd(ym)).forEach(x=>(by[x.d]=by[x.d]||[]).push(x));
   return Object.keys(by).sort().reverse().map(d=>Object.assign({d,n:by[d].length,cb:balAt(a,d),seq:stmtSeq(a,d)},sums(by[d])));
 }
-const firstYear=a=>{const ds=TX.filter(t=>t.acc===a.id&&t.st==='ok').map(t=>t.d).sort();return +(ds[0]||TODAY).slice(0,4);};
+const firstYear=a=>{const ds=TX.filter(x=>x.acc===a.id&&x.st==='ok').map(x=>x.d).sort();return +(ds[0]||TODAY).slice(0,4);};
 
 /* ---- Glavni stupac ---- */
 function renderHead(){
@@ -67,11 +68,11 @@ function renderTiles(a,rows){
   const f=sv.ym+'-01',end=sv.ym===CUR_YM?TODAY:ymEnd(sv.ym),b=booked(a,f,end),s=sums(b);
   const ob=balAt(a,addDays(f,-1)),cb=balAt(a,end);
   const tile=(v,l,cls)=>`<div class="card tile"><div class="tv ${cls||''}">${v}</div><div class="sub">${l}</div></div>`;
-  $('#stTiles').innerHTML=tile(money(ob),`Početno stanje · ${dd(addDays(f,-1))}`,ob<0?'neg':'')
-    +tile(money(s.inS),`Priljevi · ${nStav(b.filter(x=>x.amt>0).length)}`)
-    +tile(money(s.outS),`Odljevi · ${nStav(b.filter(x=>x.amt<0).length)}`)
-    +tile(money(cb),`Završno stanje · ${sv.ym===CUR_YM?'danas':dd(end)}`,cb<0?'neg':'')
-    +tile(String(rows.length),rows.length?`Broj izvoda · ${dd(rows[rows.length-1].d)} – ${dd(rows[0].d)}`:'Broj izvoda · nema prometa');
+  $('#stTiles').innerHTML=tile(money(ob),t('izvodi.tileOpen',{d:dd(addDays(f,-1))}),ob<0?'neg':'')
+    +tile(money(s.inS),t('izvodi.tileIn',{items:nStav(b.filter(x=>x.amt>0).length)}))
+    +tile(money(s.outS),t('izvodi.tileOut',{items:nStav(b.filter(x=>x.amt<0).length)}))
+    +tile(money(cb),t('izvodi.tileClose',{d:sv.ym===CUR_YM?t('izvodi.today'):dd(end)}),cb<0?'neg':'')
+    +tile(String(rows.length),rows.length?t('izvodi.tileCount',{from:dd(rows[rows.length-1].d),to:dd(rows[0].d)}):t('izvodi.tileCountNone'));
 }
 function render(){
   const a=acc(sv.acc),rows=monthDays(a);
@@ -82,35 +83,35 @@ function render(){
   const ds=new Set(rows.map(r=>r.d));
   [...sv.picked].forEach(d=>{if(!ds.has(d))sv.picked.delete(d);});
   if(sv.sel&&!ds.has(sv.sel))sv.sel=null;
-  if(!rows.length)$('#stList').innerHTML=`<div class="stmt-empty">U ${MONTHS_IN[+sv.ym.slice(5,7)-1]} ${sv.ym.slice(0,4)}. na računu ${esc(a.name)} nije bilo prometa.</div>`;
-  else $('#stList').innerHTML=`<table class="stmt-table" aria-label="Dnevni izvodi">
-    <thead><tr><th scope="col" class="c-sel"><input type="checkbox" class="cb-all" id="stAll" aria-label="Odaberi sve izvode u mjesecu"></th><th scope="col">Datum</th><th scope="col">Izvod br.</th><th scope="col" class="r c-cnt">Stavki</th><th scope="col" class="r c-in">Priljevi (EUR)</th><th scope="col" class="r c-out">Odljevi (EUR)</th><th scope="col" class="r">Stanje na kraju dana (EUR)</th><th scope="col" class="c-act"><span class="vh">Akcije</span></th></tr></thead>
+  if(!rows.length)$('#stList').innerHTML=`<div class="stmt-empty">${t('izvodi.empty',{month:t('izvodi.monthsIn')[+sv.ym.slice(5,7)-1],y:sv.ym.slice(0,4),name:esc(a.name)})}</div>`;
+  else $('#stList').innerHTML=`<table class="stmt-table" aria-label="${t('izvodi.tableLabel')}">
+    <thead><tr><th scope="col" class="c-sel"><input type="checkbox" class="cb-all" id="stAll" aria-label="${t('izvodi.pickAll')}"></th><th scope="col">${t('izvodi.colDate')}</th><th scope="col">${t('izvodi.colNo')}</th><th scope="col" class="r c-cnt">${t('izvodi.colItems')}</th><th scope="col" class="r c-in">${t('izvodi.colIn')}</th><th scope="col" class="r c-out">${t('izvodi.colOut')}</th><th scope="col" class="r">${t('izvodi.colBal')}</th><th scope="col" class="c-act"><span class="vh">${t('izvodi.colAct')}</span></th></tr></thead>
     <tbody>${rows.map(r=>{
       const pk=sv.picked.has(r.d),on=sv.sel===r.d;
-      return `<tr class="st-row${pk?' picked':''}${on?' selected':''}" data-d="${r.d}" tabindex="0" aria-label="Izvod ${r.seq}/${r.d.slice(0,4)}, ${dd(r.d)}"${on?' aria-current="true"':''}>
-        <td class="c-sel"><input type="checkbox" class="st-cb" data-d="${r.d}" aria-label="Odaberi izvod ${dd(r.d)}" ${pk?'checked':''}></td>
+      return `<tr class="st-row${pk?' picked':''}${on?' selected':''}" data-d="${r.d}" tabindex="0" aria-label="${t('izvodi.rowLabel',{no:`${r.seq}/${r.d.slice(0,4)}`,d:dd(r.d)})}"${on?' aria-current="true"':''}>
+        <td class="c-sel"><input type="checkbox" class="st-cb" data-d="${r.d}" aria-label="${t('izvodi.pickRow',{d:dd(r.d)})}" ${pk?'checked':''}></td>
         <td><span class="wd">${WEEKDAYS[fromIso(r.d).getDay()]}</span> ${dd(r.d)}</td>
         <td>${r.seq}/${r.d.slice(0,4)}</td>
         <td class="r c-cnt">${r.n}</td>
         <td class="r c-in">${amtCell(r.inS)}</td>
         <td class="r c-out">${amtCell(r.outS)}</td>
         <td class="r"><b class="${r.cb<0?'neg':''}">${(r.cb<0?'−':'')+nf.format(Math.abs(r.cb))}</b></td>
-        <td class="c-act"><span class="st-dl"><button type="button" class="btn" data-dl="${r.d}" data-fmt="pdf" aria-label="Preuzmi PDF izvod ${dd(r.d)}"><i class="ti ti-file-type-pdf" aria-hidden="true"></i><span>PDF</span></button><button type="button" class="btn" data-dl="${r.d}" data-fmt="camt" aria-label="Preuzmi CAMT.053 izvod ${dd(r.d)}"><i class="ti ti-file-code" aria-hidden="true"></i><span>CAMT.053</span></button></span></td>
+        <td class="c-act"><span class="st-dl"><button type="button" class="btn" data-dl="${r.d}" data-fmt="pdf" aria-label="${t('izvodi.dlPdfRow',{d:dd(r.d)})}"><i class="ti ti-file-type-pdf" aria-hidden="true"></i><span>PDF</span></button><button type="button" class="btn" data-dl="${r.d}" data-fmt="camt" aria-label="${t('izvodi.dlCamtRow',{d:dd(r.d)})}"><i class="ti ti-file-code" aria-hidden="true"></i><span>CAMT.053</span></button></span></td>
       </tr>`;}).join('')}</tbody></table>`;
   renderSel(rows);renderAside();
 }
 function renderSel(rows){
   const n=sv.picked.size;
   $('#stSelBar').hidden=!n;$('#stSum').hidden=!!n;
-  $('#stSelTxt').textContent=n?`Odabrano: ${nIzv(n)}`:'';
+  $('#stSelTxt').textContent=n?t('izvodi.selected',{items:nIzv(n)}):'';
   const all=$('#stAll');if(all){all.checked=rows.length>0&&n===rows.length;all.indeterminate=n>0&&n<rows.length;}
 }
 // Re-render and return focus to the same element (id, row or a download button in the row)
 function rerender(){
   const el=document.activeElement,id=el&&el.id,dl=el&&el.dataset&&el.dataset.dl,fmt=dl&&el.dataset.fmt,row=el&&el.classList&&el.classList.contains('st-row')&&el.dataset.d;
   render();
-  const t=id?document.getElementById(id):dl?document.querySelector(`[data-dl="${dl}"][data-fmt="${fmt}"]`):row?document.querySelector(`.st-row[data-d="${row}"]`):null;
-  if(t)t.focus({preventScroll:true});
+  const el2=id?document.getElementById(id):dl?document.querySelector(`[data-dl="${dl}"][data-fmt="${fmt}"]`):row?document.querySelector(`.st-row[data-d="${row}"]`):null;
+  if(el2)el2.focus({preventScroll:true});
 }
 
 /* ---- Right column: default content or statement preview ---- */
@@ -123,8 +124,8 @@ function monthsCard(a){
   });
   const max=Math.max(1,...ms.map(m=>m.vol));
   return `<div class="card panel">
-    <h3><span>Mjeseci ${y}.</span><span class="yr"><button type="button" class="ghost" id="stCyPrev" aria-label="Prethodna godina" ${y<=y0?'disabled':''}><i class="ti ti-chevron-left" aria-hidden="true"></i></button><button type="button" class="ghost" id="stCyNext" aria-label="Sljedeća godina" ${y>=cy?'disabled':''}><i class="ti ti-chevron-right" aria-hidden="true"></i></button></span></h3>
-    <ul class="mlist">${ms.map(m=>{const on=m.ym===sv.ym;return `<li><button type="button" class="mrow${on?' on':''}" data-ym="${m.ym}" ${m.fut?'disabled':''} ${on?'aria-current="true"':''} aria-label="${m.n} ${y}.${m.fut?'':`, ${nIzv(m.days)}, neto ${signed(m.net)} EUR`}">
+    <h3><span>${t('izvodi.monthsTitle',{y})}</span><span class="yr"><button type="button" class="ghost" id="stCyPrev" aria-label="${t('izvodi.prevYear')}" ${y<=y0?'disabled':''}><i class="ti ti-chevron-left" aria-hidden="true"></i></button><button type="button" class="ghost" id="stCyNext" aria-label="${t('izvodi.nextYear')}" ${y>=cy?'disabled':''}><i class="ti ti-chevron-right" aria-hidden="true"></i></button></span></h3>
+    <ul class="mlist">${ms.map(m=>{const on=m.ym===sv.ym;return `<li><button type="button" class="mrow${on?' on':''}" data-ym="${m.ym}" ${m.fut?'disabled':''} ${on?'aria-current="true"':''} aria-label="${m.n} ${y}.${m.fut?'':t('izvodi.monthAria',{items:nIzv(m.days),net:signed(m.net)})}">
       <span class="mn">${m.n}</span><span class="mc">${m.fut?'':m.days?nIzv(m.days):'—'}</span><span class="mv${m.net>0?' pos':''}">${m.vol?signed(m.net):''}</span>
       <span class="mbar" aria-hidden="true"><i style="width:${m.vol/max*100}%"></i></span></button></li>`;}).join('')}</ul>
   </div>`;
@@ -132,33 +133,33 @@ function monthsCard(a){
 function deliveryCard(a){
   const d=deliveryOf(a.id);
   return `<div class="card panel">
-    <h3><span>Dostava izvoda</span><button type="button" class="btn st-deliv" id="stDeliv">Promijeni</button></h3>
+    <h3><span>${t('izvodi.delivery')}</span><button type="button" class="btn st-deliv" id="stDeliv">${t('izvodi.change')}</button></h3>
     <dl class="kv kv-tight">
-      <dt>Račun</dt><dd>${esc(a.name)}</dd>
-      <dt>E-mail</dt><dd>${d.email?esc(d.email):'<span class="sub">nije postavljen</span>'}</dd>
-      <dt>Format</dt><dd>${DELIV_FMT[d.fmt]}</dd>
-      <dt>Učestalost</dt><dd>${DELIV_FREQ[d.freq]}</dd>
+      <dt>${t('common.account')}</dt><dd>${esc(a.name)}</dd>
+      <dt>${t('izvodi.email')}</dt><dd>${d.email?esc(d.email):`<span class="sub">${t('izvodi.notSet')}</span>`}</dd>
+      <dt>${t('izvodi.format')}</dt><dd>${DELIV_FMT[d.fmt]}</dd>
+      <dt>${t('izvodi.freq')}</dt><dd>${DELIV_FREQ[d.freq]}</dd>
     </dl>
   </div>`;
 }
 function previewHTML(a,d){
   const l=booked(a,d,d),s=sums(l),ob=balAt(a,addDays(d,-1)),cb=balAt(a,d),seq=stmtSeq(a,d);
   return `<div class="card panel">
-    <h3 class="dhead"><span>Izvod ${seq}/${d.slice(0,4)}</span><button type="button" class="ghost" id="stCloseP" aria-label="Zatvori pregled izvoda"><i class="ti ti-x" aria-hidden="true"></i></button></h3>
+    <h3 class="dhead"><span>${t('izvodi.stmtNo',{no:`${seq}/${d.slice(0,4)}`})}</span><button type="button" class="ghost" id="stCloseP" aria-label="${t('izvodi.closePreview')}"><i class="ti ti-x" aria-hidden="true"></i></button></h3>
     <div class="sub pv-date">${dateLong.format(fromIso(d))} · ${esc(a.name)}</div>
     <div class="pv-grid">
-      <div><span class="sub">Početno stanje</span><b class="${ob<0?'neg':''}">${money(ob)}</b></div>
-      <div><span class="sub">Završno stanje</span><b class="${cb<0?'neg':''}">${money(cb)}</b></div>
-      <div><span class="sub">Priljevi</span><b class="${s.inS?'pos':''}">${money(s.inS)}</b></div>
-      <div><span class="sub">Odljevi</span><b>${money(s.outS)}</b></div>
+      <div><span class="sub">${t('izvodi.openBal')}</span><b class="${ob<0?'neg':''}">${money(ob)}</b></div>
+      <div><span class="sub">${t('izvodi.closeBal')}</span><b class="${cb<0?'neg':''}">${money(cb)}</b></div>
+      <div><span class="sub">${t('izvodi.inflows')}</span><b class="${s.inS?'pos':''}">${money(s.inS)}</b></div>
+      <div><span class="sub">${t('izvodi.outflows')}</span><b>${money(s.outS)}</b></div>
     </div>
     <div class="dactions pv-acts">
-      <button type="button" class="btn" data-pv="pdf"><i class="ti ti-file-type-pdf" aria-hidden="true"></i>Preuzmi PDF</button>
-      <button type="button" class="btn" data-pv="camt"><i class="ti ti-file-code" aria-hidden="true"></i>Preuzmi CAMT.053</button>
-      <button type="button" class="btn" data-pv="html"><i class="ti ti-accessible" aria-hidden="true"></i>Pristupačni prikaz</button>
-      <button type="button" class="ghost" data-pv="promet"><i class="ti ti-list-details" aria-hidden="true"></i>Prikaži u prometu</button>
+      <button type="button" class="btn" data-pv="pdf"><i class="ti ti-file-type-pdf" aria-hidden="true"></i>${t('izvodi.dlPdf')}</button>
+      <button type="button" class="btn" data-pv="camt"><i class="ti ti-file-code" aria-hidden="true"></i>${t('izvodi.dlCamt')}</button>
+      <button type="button" class="btn" data-pv="html"><i class="ti ti-accessible" aria-hidden="true"></i>${t('detail.accessible')}</button>
+      <button type="button" class="ghost" data-pv="promet"><i class="ti ti-list-details" aria-hidden="true"></i>${t('izvodi.showInTx')}</button>
     </div>
-    <div class="pv-head sub">Stavke · ${l.length}</div>
+    <div class="pv-head sub">${t('izvodi.itemsHead',{n:l.length})}</div>
     <div class="pv-items">${l.map(x=>`<div class="li"><span class="ico"><i class="ti ti-${x.ic||'circle-dot'}" aria-hidden="true"></i></span>
       <span class="li-m"><span>${esc(x.desc||x.t)}</span><span class="sub">${x.tm} · ${esc(x.cp)}</span></span>
       <span class="r${x.amt>0?' pos':''}">${signed(x.amt)} EUR</span></div>`).join('')}</div>
@@ -168,7 +169,7 @@ function renderAside(){
   const a=acc(sv.acc),as=$('#stAside');
   if(sv.sel){as.innerHTML=previewHTML(a,sv.sel);as.classList.add('detail');}
   else{
-    as.innerHTML=`<div class="drawer-head"><b>Mjeseci i dostava</b><button type="button" class="ghost" id="stCloseD" aria-label="Zatvori"><i class="ti ti-x" aria-hidden="true"></i></button></div>${monthsCard(a)}${deliveryCard(a)}`;
+    as.innerHTML=`<div class="drawer-head"><b>${t('izvodi.drawerTitle')}</b><button type="button" class="ghost" id="stCloseD" aria-label="${t('common.close')}"><i class="ti ti-x" aria-hidden="true"></i></button></div>${monthsCard(a)}${deliveryCard(a)}`;
     as.classList.remove('detail');
   }
   fitSticky();drawer.sync();
@@ -223,19 +224,19 @@ async function download(fmt,days,file){
   try{
     if(fmt==='camt'){
       if(one)stmtCamt([a],days[0],days[0],{seq:parts[0].seq});else stmtCamtParts(parts,`camt053_${ibanRaw(a)}_${name}.xml`);
-      toast(one?'CAMT.053 preuzet':`CAMT.053 preuzet (${nIzv(days.length)})`);
+      toast(one?t('promet.camtDone'):t('izvodi.camtMany',{items:nIzv(days.length)}));
     }else{
-      toast('Pripremam PDF…');
+      toast(t('izvodi.preparingPdf'));
       if(one)await stmtPdf([a],days[0],days[0],{seq:parts[0].seq});else await stmtPdfParts(parts,`izvodi_${ibanRaw(a)}_${name}.pdf`);
-      toast(one?'PDF izvod preuzet':`PDF preuzet (${nIzv(days.length)})`);
+      toast(one?t('promet.pdfDone'):t('izvodi.pdfMany',{items:nIzv(days.length)}));
     }
-  }catch(err){toast('Izvod nije generiran: '+err.message);}
+  }catch(err){toast(t('promet.stmtFail',{msg:err.message}));}
 }
 const monthAll=()=>monthDays(acc(sv.acc)).map(r=>r.d);
 
 /* ---- Account picker (as "Račun:" in promet, without "Svi računi") ---- */
 const stPicker=accountPicker({btn:$('#stPick'),pop:$('#stPickPop'),input:$('#stPickIn'),list:$('#stPickList'),onOpen:()=>{closeMonths();closeDlMenu();},
-  items:()=>visible().map(a=>({id:a.id,name:a.name,sub:a.iban+(a.blocked?' · blokiran':''),search:ibanRaw(a)+a.type,right:money(a.avail)})),
+  items:()=>visible().map(a=>({id:a.id,name:a.name,sub:a.iban+(a.blocked?t('promet.subBlocked'):''),search:ibanRaw(a)+a.type,right:money(a.avail)})),
   selected:i=>i.id===sv.acc,onPick:i=>setAcc(i.id)});
 const closePick=()=>stPicker.close();
 function setAcc(id){sv.acc=id;sv.picked.clear();sv.sel=null;sv.cardY=+sv.ym.slice(0,4);$('#stAside').classList.remove('open');saveState();render();}

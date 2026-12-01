@@ -2,7 +2,7 @@
 import {fmtIban,parseAmt} from '../core/nalog.js';
 import {CP,CP_CITY,ST,feeForKind} from '../core/seed.js';
 import {acc,addOrder,nextOrderNo,nextTxId,payAccounts,state,updateAccount} from '../core/store.js';
-import {$,TODAY,USER,fromIso,money,nf,nowHM,nowTs,plural,r2} from '../core/util.js';
+import {$,TODAY,USER,fromIso,money,nf,nowHM,nowTs,r2} from '../core/util.js';
 import {OWNERS,dl,makeConfirmations,ownerOf,txNo} from '../lib/docs.js';
 import {HUB3_FIELDS,HUB3_HDR,HUB3_MAX,hub3BadChars,hub3Build,hub3Cents,hub3Check,hub3Cut,hub3DecodeCanvas,hub3Draw,hub3Eur,hub3FromImage,hub3FromPdf,hub3Len,hub3Lib,hub3Parse,hub3Show,hub3SlipPdf} from '../lib/hub3.js';
 import {curView,goToPromet,openNewPayment} from '../router.js';
@@ -13,6 +13,7 @@ import {renderAccounts,revealAcc} from './promet-racuni.js';
 import {updateRangeLbl} from './promet-razdoblje.js';
 import {focusTx} from './promet.js';
 import {announce,bindResp,checkResp,closeModal,esc,makeChallenge,norm,onModalClose,openModal,setSeg,showChallenge} from '../ui/common.js';
+import {t,tp} from '../core/i18n.js';
 export let slip=null; // {step,src,f,eur,over,vop,amtRaw,ch,done}
 export const SLIP_KEYS=HUB3_FIELDS.slice(1).map(d=>d.k);
 export const camOk=()=>!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia);
@@ -20,7 +21,7 @@ export let camGen=0,camTimer=null;
 export function slipStep(n){
   if(n!==1)camStop();
   [1,2,3,4].forEach(i=>$('#slipStep'+i).hidden=i!==n);
-  $('#slipStepLbl').textContent=`· korak ${n} od 4`;
+  $('#slipStepLbl').textContent=t('slip.step',{n});
   slip.step=n;
 }
 export function openSlip(text){
@@ -33,8 +34,8 @@ export function openSlip(text){
   if(text!=null)return slipLoad(text,'Generator HUB-3 barkoda');
   slipTab(cam?'cam':'file',wasOpen);
 }
-export function slipTab(t,focus){
-  const cam=t==='cam';
+export function slipTab(x,focus){
+  const cam=x==='cam';
   $('#slipTabCam').setAttribute('aria-selected',cam);$('#slipTabFile').setAttribute('aria-selected',!cam);
   $('#slipTabCam').tabIndex=cam?0:-1;$('#slipTabFile').tabIndex=cam?-1:0;
   $('#slipPanCam').hidden=!cam;$('#slipPanFile').hidden=cam;
@@ -55,29 +56,29 @@ $('#slipTabCam').parentElement.addEventListener('keydown',e=>{
 export function camStop(){
   camGen++;clearTimeout(camTimer);
   const v=$('#slipVideo'),s=v.srcObject;
-  if(s){s.getTracks().forEach(t=>t.stop());v.srcObject=null;}
+  if(s){s.getTracks().forEach(x=>x.stop());v.srcObject=null;}
 }
 export async function camStart(){
   camStop();
   const gen=camGen,msg=$('#slipCamMsg'),retry=$('#slipCamRetry'),toFile=$('#slipCamToFile');
   retry.hidden=toFile.hidden=true;
   const fail=m=>{if(gen!==camGen)return;msg.textContent=m;retry.hidden=toFile.hidden=false;};
-  if(!window.isSecureContext)return fail('Kamera radi samo na sigurnoj vezi (HTTPS ili localhost). Učitajte uplatnicu iz datoteke.');
-  if(!camOk())return fail('Preglednik ne podržava kameru. Učitajte uplatnicu iz datoteke.');
-  msg.textContent='Uključujem kameru…';
+  if(!window.isSecureContext)return fail(t('slip.camInsecure'));
+  if(!camOk())return fail(t('slip.camUnsupported'));
+  msg.textContent=t('slip.camOn');
   try{
     await hub3Lib('zxing');
     const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false});
-    if(gen!==camGen){stream.getTracks().forEach(t=>t.stop());return;}
+    if(gen!==camGen){stream.getTracks().forEach(x=>x.stop());return;}
     const v=$('#slipVideo');v.srcObject=stream;await v.play().catch(()=>{});
-    msg.textContent='Usmjerite kameru na 2D barkod uplatnice tako da bude unutar okvira.';
+    msg.textContent=t('slip.camAim');
     camLoop(gen);
   }catch(e){
     const n=e&&e.name;
-    fail(n==='NotAllowedError'||n==='SecurityError'?'Pristup kameri je odbijen. Dopustite kameru u postavkama preglednika ili učitajte uplatnicu iz datoteke.'
-      :n==='NotFoundError'||n==='OverconstrainedError'?'Kamera nije pronađena. Učitajte uplatnicu iz datoteke.'
-      :n==='NotReadableError'?'Kamera je zauzeta u drugoj aplikaciji. Zatvorite tu aplikaciju ili učitajte uplatnicu iz datoteke.'
-      :(e&&e.message)||'Kamera nije dostupna. Učitajte uplatnicu iz datoteke.');
+    fail(n==='NotAllowedError'||n==='SecurityError'?t('slip.camDenied')
+      :n==='NotFoundError'||n==='OverconstrainedError'?t('slip.camNotFound')
+      :n==='NotReadableError'?t('slip.camBusy')
+      :(e&&e.message)||t('slip.camUnavailable'));
   }
 }
 export function camLoop(gen){
@@ -93,7 +94,7 @@ export function camLoop(gen){
       const txt=hub3DecodeCanvas(c,false);
       if(txt!=null){
         if(hub3Parse(txt).ok){camStop();slipLoad(txt,'Kamera');return;}
-        $('#slipCamMsg').textContent='Prepoznat je PDF417 kod koji nije uplatnica HUB 3A (zaglavlje nije HRVHUB30). Usmjerite kameru na uplatnicu.';
+        $('#slipCamMsg').textContent=t('slip.camNotHub');
       }
     }
     camTimer=setTimeout(tick,250);
@@ -108,16 +109,16 @@ export async function slipFromFile(file){
   if(!file)return;
   const msg=$('#slipFileMsg'),err=$('#slipErr1'),my=slip;err.textContent='';
   const isPdf=file.type==='application/pdf'||/\.pdf$/i.test(file.name),isImg=/^image\/(png|jpeg)$/.test(file.type)||/\.(png|jpe?g)$/i.test(file.name);
-  if(!isPdf&&!isImg){err.textContent='Odaberite PNG, JPG ili PDF datoteku.';return;}
-  msg.textContent=`Tražim barkod u datoteci ${file.name}…`;
+  if(!isPdf&&!isImg){err.textContent=t('slip.fileType');return;}
+  msg.textContent=t('slip.fileSearch',{file:file.name});
   try{
-    const txt=isPdf?await hub3FromPdf(file,(p,n)=>{if(n>1&&slip===my)msg.textContent=`Tražim barkod u datoteci ${file.name}… stranica ${p} od ${n}`;}):await hub3FromImage(file);
+    const txt=isPdf?await hub3FromPdf(file,(p,n)=>{if(n>1&&slip===my)msg.textContent=t('slip.fileSearchPage',{file:file.name,p,n});}):await hub3FromImage(file);
     if(slip!==my||!$('#slipDlg').classList.contains('open'))return;
     msg.textContent='';
-    if(txt==null){err.textContent='Na datoteci nije pronađen HUB-3 barkod. Provjerite je li 2D barkod oštar i cijeli vidljiv.';return;}
-    if(!hub3Parse(txt).ok){err.textContent='Pronađen je PDF417 kod, ali nije uplatnica HUB 3A (zaglavlje mora biti HRVHUB30).';return;}
+    if(txt==null){err.textContent=t('slip.noCode');return;}
+    if(!hub3Parse(txt).ok){err.textContent=t('slip.notHub');return;}
     slipLoad(txt,file.name);
-  }catch(e){if(slip!==my)return;msg.textContent='';err.textContent=(isPdf?'PDF se ne može pročitati: ':'Datoteka se ne može pročitati: ')+(e&&e.message||e);}
+  }catch(e){if(slip!==my)return;msg.textContent='';err.textContent=t(isPdf?'slip.pdfRead':'slip.fileRead',{msg:e&&e.message||e});}
 }
 export const slipDrop=$('#slipDrop');
 slipDrop.addEventListener('click',()=>$('#slipFile').click());
@@ -130,14 +131,14 @@ $('#slipFile').addEventListener('change',e=>slipFromFile(e.target.files[0]));
 /* Pregled uplatnice */
 export function slipLoad(text,src){
   const p=hub3Parse(text);
-  if(!p.ok){slipStep(1);$('#slipErr1').textContent='Kod nije uplatnica HUB 3A (zaglavlje mora biti HRVHUB30).';return;}
+  if(!p.ok){slipStep(1);$('#slipErr1').textContent=t('slip.notHubLoad');return;}
   Object.assign(slip,{src,vop:null,ch:null});
   SLIP_KEYS.forEach(k=>$('#sl_'+k).value=p.f[k]);
   const eur=hub3Eur(p.f.amt);
   slip.amtRaw=isNaN(eur)?p.f.amt:null; // an amount that is not 15 digits stays visible as it is in the barcode
   $('#sl_amt').value=isNaN(eur)?p.f.amt:nf.format(eur);
   const accs=payAccounts();
-  $('#slipAcc').innerHTML=accs.map(a=>`<option value="${a.id}">${esc(a.name)} · ${a.iban} · raspoloživo ${money(a.avail)}</option>`).join('');
+  $('#slipAcc').innerHTML=accs.map(a=>`<option value="${a.id}">${t('quick.accOpt',{name:esc(a.name),iban:a.iban,avail:money(a.avail)})}</option>`).join('');
   if(accs.some(a=>a.id===state.acc))$('#slipAcc').value=state.acc;
   $('#slipMsgErr').textContent=p.msgErr;$('#slipErr2').textContent='';
   slipStep(2);
@@ -154,26 +155,26 @@ export function slipFields(){
 }
 export function slipValidate(){
   const f=slipFields(),e=hub3Check(f),a=acc($('#slipAcc').value),av=$('#sl_amt').value.trim(),n=parseAmt(av);
-  if(slip.amtRaw!=null)e.amt=`Iznos u barkodu („${slip.amtRaw}”) nema točno 15 znamenki (polje 3). Upišite iznos.`;
-  else if(!av)e.amt='Upišite iznos (polje 3).';
-  else if(isNaN(n))e.amt='Iznos nije ispravan broj.';
-  else if(n<=0)e.amt='Iznos mora biti veći od nule.';
-  if(!f.iban&&!e.iban)e.iban='Upišite IBAN primatelja (polje 10).';
-  if(!f.payeeName&&!e.payeeName)e.payeeName='Upišite naziv primatelja (polje 7).';
+  if(slip.amtRaw!=null)e.amt=t('slip.amtRaw',{raw:slip.amtRaw});
+  else if(!av)e.amt=t('slip.amtEmpty');
+  else if(isNaN(n))e.amt=t('slip.amtNaN');
+  else if(n<=0)e.amt=t('slip.amtZero');
+  if(!f.iban&&!e.iban)e.iban=t('slip.ibanEmpty');
+  if(!f.payeeName&&!e.payeeName)e.payeeName=t('slip.nameEmpty');
   SLIP_KEYS.forEach(k=>{const m=e[k]||'',inp=$('#sl_'+k);$('#sl_'+k+'_e').textContent=m;if(m)inp.setAttribute('aria-invalid','true');else inp.removeAttribute('aria-invalid');});
   // Payer on the slip who is not the account owner: a note only
   const own=a?ownerOf(a).name:'',note=$('#slipOwner');
   note.hidden=!(a&&f.payerName&&norm(f.payerName)!==norm(own));
-  if(!note.hidden)note.innerHTML=`<i class="ti ti-info-circle" aria-hidden="true"></i><span>Platitelj na uplatnici (${esc(f.payerName)}) nije vlasnik odabranog računa (${esc(own)}). Nalog tereti odabrani račun.</span>`;
+  if(!note.hidden)note.innerHTML=`<i class="ti ti-info-circle" aria-hidden="true"></i><span>${t('slip.ownerNote',{payer:esc(f.payerName),owner:esc(own)})}</span>`;
   // Payee verification (VoP), mock as in quick payment
   const r=!e.iban&&!e.payeeName&&f.iban&&f.payeeName?vopFor(f.iban,f.payeeName):null,el=$('#slipVop');
   slip.vop=r;el.className='vop'+(r?' '+r.cls:'');
-  el.innerHTML=r?`<i class="ti ti-${r.cls==='ok'?'circle-check':r.cls==='bad'?'alert-triangle':'info-circle'}" aria-hidden="true" style="font-size:16px"></i><span>${esc(r.txt)}${r.sugg?` <button type="button" class="linkbtn" data-sugg="${esc(r.sugg)}">Koristi točan naziv</button>`:''}</span>`:'';
+  el.innerHTML=r?`<i class="ti ti-${r.cls==='ok'?'circle-check':r.cls==='bad'?'alert-triangle':'info-circle'}" aria-hidden="true" style="font-size:16px"></i><span>${esc(r.txt)}${r.sugg?` <button type="button" class="linkbtn" data-sugg="${esc(r.sugg)}">${t('quick.useExactName')}</button>`:''}</span>`:'';
   // Fee and cover
   const fee=feeForKind('Nacionalni'),eur=e.amt?0:n,fl=$('#slipFee');
   slip.over=!!(a&&r2(eur+fee)>a.avail);
   fl.className='feeline'+(slip.over&&eur?' bad':'');
-  fl.innerHTML=!a?'Nema računa s kojeg je moguće plaćanje.':eur?`Iznos <b>${money(eur)}</b> · Naknada <b>${money(fee)}</b> · Ukupno terećenje <b>${money(r2(eur+fee))}</b>${slip.over?` · premašuje raspoloživo ${money(a.avail)}`:` · raspoloživo ${money(a.avail)}`}`:`Naknada <b>${money(fee)}</b> po nalogu · raspoloživo ${money(a.avail)}`;
+  fl.innerHTML=!a?t('slip.noAcc'):eur?t('slip.feeLine',{amt:money(eur),fee:money(fee),total:money(r2(eur+fee))})+t(slip.over?'quick.overAvail':'slip.availSuffix',{avail:money(a.avail)}):t('quick.feeIdle',{fee:money(fee),avail:money(a.avail)});
   slip.f=f;slip.eur=eur;slip.errs=e;
   return e;
 }
@@ -186,9 +187,9 @@ $('#slipAcc').addEventListener('change',()=>{$('#slipErr2').textContent='';slipV
 $('#slipVop').addEventListener('click',e=>{const b=e.target.closest('[data-sugg]');if(b){$('#sl_payeeName').value=hub3Cut(b.dataset.sugg,25);slipValidate();$('#sl_payeeName').focus();}});
 export function slipReady(sign){
   const e=slipValidate(),bad=SLIP_KEYS.filter(k=>e[k]),a=acc($('#slipAcc').value);
-  if(bad.length){$('#slipErr2').textContent=`Ispravite ${bad.length} ${plural(bad.length,'polje','polja','polja')} označen${bad.length===1?'o':'a'} crveno.`;$('#sl_'+bad[0]).focus();return false;}
-  if(!a){$('#slipErr2').textContent='Nema računa s kojeg je moguće plaćanje.';return false;}
-  if(sign&&slip.over){$('#slipErr2').textContent=`Nedovoljno raspoloživih sredstava za iznos i naknadu (${money(feeForKind('Nacionalni'))}). Raspoloživo: ${money(a.avail)}.`;$('#sl_amt').focus();return false;}
+  if(bad.length){$('#slipErr2').textContent=tp('slip.fixN',bad.length);$('#sl_'+bad[0]).focus();return false;}
+  if(!a){$('#slipErr2').textContent=t('slip.noAcc');return false;}
+  if(sign&&slip.over){$('#slipErr2').textContent=t('quick.errFunds',{fee:money(feeForKind('Nacionalni')),avail:money(a.avail)});$('#sl_amt').focus();return false;}
   return true;
 }
 $('#slipStep2').addEventListener('submit',e=>{
@@ -196,9 +197,9 @@ $('#slipStep2').addEventListener('submit',e=>{
   const a=acc($('#slipAcc').value),f=slip.f,fee=feeForKind('Nacionalni'),bad=slip.vop&&slip.vop.cls==='bad';
   slip.ch=makeChallenge();showChallenge($('#slipChal'),slip.ch,c=>{slip.ch=c;});
   $('#slipResp').value='';$('#slipResp').removeAttribute('aria-invalid');$('#slipErr3').textContent='';
-  $('#slipSignSum').innerHTML=`S računa <b>${esc(a.name)}</b> · ${a.iban}<br><b>${esc(f.payeeName)}</b> · ${fmtIban(f.iban)}${f.model||f.ref?` · ${esc([f.model,f.ref].filter(Boolean).join(' '))}`:''}<br>${esc(f.desc)}<br>
-    Iznos <b>${money(slip.eur)}</b> · naknada <b>${money(fee)}</b> · ukupno terećenje <b>${money(r2(slip.eur+fee))}</b><br>
-    <span style="display:inline-block;margin:4px 0">${vopBadge(slip.vop&&slip.vop.tag,slip.vop&&slip.vop.txt)}</span><br>Nalog se izvršava odmah nakon potpisa, u nekoliko sekundi. Naknada se naplaćuje pri izvršenju naloga.`;
+  $('#slipSignSum').innerHTML=`${t('sign.fromAcc',{name:`<b>${esc(a.name)}</b>`,iban:a.iban})}<br><b>${esc(f.payeeName)}</b> · ${fmtIban(f.iban)}${f.model||f.ref?` · ${esc([f.model,f.ref].filter(Boolean).join(' '))}`:''}<br>${esc(f.desc)}<br>
+    ${t('slip.signAmt',{amt:money(slip.eur),fee:money(fee),total:money(r2(slip.eur+fee))})}<br>
+    <span style="display:inline-block;margin:4px 0">${vopBadge(slip.vop&&slip.vop.tag,slip.vop&&slip.vop.txt)}</span><br>${t('sign.noteOne')} ${t('sign.noteFee')}`;
   $('#slipAckWrap').hidden=!bad;$('#slipAck').checked=false;
   slipStep(3);(bad?$('#slipAck'):$('#slipResp')).focus();
 });
@@ -211,7 +212,7 @@ $('#slipAck').addEventListener('change',()=>$('#slipErr3').textContent='');
 bindResp($('#slipResp'),$('#slipErr3'));
 $('#slipStep3').addEventListener('submit',e=>{
   e.preventDefault();
-  if(slip.vop&&slip.vop.cls==='bad'&&!$('#slipAck').checked){$('#slipErr3').textContent='Potvrdite da želite potpisati nalog unatoč neusklađenom nazivu primatelja.';$('#slipAck').focus();return;}
+  if(slip.vop&&slip.vop.cls==='bad'&&!$('#slipAck').checked){$('#slipErr3').textContent=t('sign.errAck');$('#slipAck').focus();return;}
   if(!checkResp($('#slipResp'),$('#slipErr3'),slip.ch))return;
   slipCommit(true);
 });
@@ -220,30 +221,30 @@ export function slipCommit(signed){
   const audit=[{u:USER,a:'UNOS S UPLATNICE (PDF417)',ts,file:slip.src}];
   if(signed)audit.push({u:USER,a:'POTPIS',ts:nowTs()});
   const town=/^(\d{5})\s+(.+)$/.exec(f.payeeTown);
-  const t={via:'slip',id:nextTxId(),no:nextOrderNo(),d:TODAY,tm:nowHM(),t:f.desc||'Plaćanje uplatnicom',cp:f.payeeName,iban:fmtIban(f.iban),
+  const x={via:'slip',id:nextTxId(),no:nextOrderNo(),d:TODAY,tm:nowHM(),t:f.desc||'Plaćanje uplatnicom',cp:f.payeeName,iban:fmtIban(f.iban),
     street:f.payeeStreet||undefined,zip:town?town[1]:undefined,city:(town?town[2]:f.payeeTown)||undefined,ctry:'HR',
     ref:[f.model,f.ref].filter(Boolean).join(' ')||undefined,kind:'Nacionalni',amt:-eur,fee,st:signed?'pend':'draft',acc:a.id,ic:'scan',
     exec:'Standardno',costOpt:null,purpose:f.purp||null,purposeCat:null,audit,balAfter:null,vop:slip.vop?slip.vop.tag:null};
-  addOrder(t);
+  addOrder(x);
   if(signed)updateAccount(a.id,{avail:r2(a.avail-eur-fee),res:r2((a.res||0)+eur+fee)});
   state.acc=a.id;state.period='month';state.type='all';state.q='';state.sort=null;$('#q').value='';
   setSeg('#periodSeg','month');setSeg('#typeSeg','all');updateRangeLbl();
-  renderAccounts();revealAcc(a.id);select(t.id);
-  slip.done=t;slipStep(4);renderSlipDone();$('#slipClose').focus();
-  announce(signed?'Nalog s uplatnice je potpisan i u obradi.':'Nalog s uplatnice je spremljen bez potpisa.');
+  renderAccounts();revealAcc(a.id);select(x.id);
+  slip.done=x;slipStep(4);renderSlipDone();$('#slipClose').focus();
+  announce(signed?t('slip.announceSigned'):t('slip.announceSaved'));
   // Presentation mock: a signed order executes after a few seconds
-  if(signed)scheduleExec(t,2500);
+  if(signed)scheduleExec(x,2500);
 }
 export function renderSlipDone(){
-  const t=slip&&slip.done;if(!t)return;
-  const signed=t.st!=='draft',ok=t.st==='ok',fee=t.fee||0;
+  const x=slip&&slip.done;if(!x)return;
+  const signed=x.st!=='draft',ok=x.st==='ok',fee=x.fee||0;
   $('#slipDoneIc').innerHTML=`<i class="ti ti-${signed?'circle-check':'device-floppy'}" aria-hidden="true"></i>`;
-  $('#slipDoneTitle').textContent=!signed?'Nalog spremljen bez potpisa':ok?'Plaćanje izvršeno':'Nalog potpisan';
-  $('#slipDoneRef').innerHTML=`Referencija ${txNo(t)} · <span class="badge ${ST[t.st][1]}">${ST[t.st][0]}</span>`;
+  $('#slipDoneTitle').textContent=!signed?t('slip.savedTitle'):ok?t('sign.execOne'):t('sign.signedOne');
+  $('#slipDoneRef').innerHTML=`${t('sign.ref',{no:txNo(x)})} · <span class="badge ${ST[x.st][1]}">${ST[x.st][0]}</span>`;
   $('#slipDoneSteps').hidden=!signed;
-  $('#slipDoneSteps').innerHTML=`<li class="done"><i class="ti ti-check" aria-hidden="true"></i>Potpisan</li><li class="${ok?'done':'active'}">${ok?'<i class="ti ti-check" aria-hidden="true"></i>':''}U obradi</li><li class="${ok?'done':''}">${ok?'<i class="ti ti-check" aria-hidden="true"></i>':''}Izvršen</li>`;
-  const status=!signed?'Nalog čeka potpis u panelu Čeka potpis.':ok?'Sredstva su na računu primatelja.':'Izvršenje za nekoliko sekundi…';
-  $('#slipDoneSum').innerHTML=`<b>${money(-t.amt)}</b> → <b>${esc(t.cp)}</b><br>${esc(t.iban)}${t.ref?' · '+esc(t.ref):''} · ${esc(t.t)}<br><span style="display:inline-block;margin:4px 0">${vopBadge(t.vop)}</span><br>Iznos ${money(-t.amt)} · naknada ${money(fee)} · ukupno terećenje <b>${money(r2(-t.amt+fee))}</b><br>${status}`;
+  $('#slipDoneSteps').innerHTML=`<li class="done"><i class="ti ti-check" aria-hidden="true"></i>${t('sign.stepSigned')}</li><li class="${ok?'done':'active'}">${ok?'<i class="ti ti-check" aria-hidden="true"></i>':''}${t('sign.stepPend')}</li><li class="${ok?'done':''}">${ok?'<i class="ti ti-check" aria-hidden="true"></i>':''}${t('sign.stepDone')}</li>`;
+  const status=!signed?t('slip.statusDraft'):ok?t('sign.atPayee'):t('sign.runningOne');
+  $('#slipDoneSum').innerHTML=`<b>${money(-x.amt)}</b> → <b>${esc(x.cp)}</b><br>${esc(x.iban)}${x.ref?' · '+esc(x.ref):''} · ${esc(x.t)}<br><span style="display:inline-block;margin:4px 0">${vopBadge(x.vop)}</span><br>${t('sign.sumLine',{amt:money(-x.amt),fee:money(fee),total:money(r2(-x.amt+fee))})}<br>${status}`;
 }
 $('#slipNext').onclick=()=>openSlip();
 // Manual entry: Novo plaćanje with all order fields (alternative to camera and file)
@@ -272,9 +273,8 @@ export function hgRandom(){
 }
 export let hgTimer=null,hgSeq=0,hgLast=null,hgInit=false;
 export const hgFill=(v,raw)=>{SLIP_KEYS.forEach(k=>$('#hg_'+k).value=v[k]??'');$('#hgRaw').checked=raw;hgRender();};
-// Dev → Generator HUB-3 barkoda is a route (#/dev/hub3); openHubGen navigates there (Ctrl K)
+// Dev → Generator HUB-3 barkoda is a route (#/dev/hub3)
 export const HUB_GEN_HASH='#/dev/hub3';
-export function openHubGen(){if(location.hash!==HUB_GEN_HASH)location.hash=HUB_GEN_HASH;else showHubGen();}
 // Route #/dev/hub3 (called by router.js)
 export function showHubGen(){if(!hgInit){hgInit=true;hgFill(HUB3_SPEC,false);}else hgRender();}
 export function hgFields(raw){
@@ -321,7 +321,7 @@ export async function hgRender(){
 export const hgStamp=()=>`${TODAY.replace(/-/g,'')}_${nowHM().replace(':','')}`;
 $('#hubForm').addEventListener('input',()=>{clearTimeout(hgTimer);hgTimer=setTimeout(hgRender,200);});
 $('#hgRaw').addEventListener('change',hgRender);
-document.querySelectorAll('#devHubView [data-tpl]').forEach(b=>b.onclick=()=>{const t=b.dataset.tpl;hgFill(t==='spec'?HUB3_SPEC:t==='rand'?hgRandom():HUB3_ERR,t==='err');});
+document.querySelectorAll('#devHubView [data-tpl]').forEach(b=>b.onclick=()=>{const x=b.dataset.tpl;hgFill(x==='spec'?HUB3_SPEC:x==='rand'?hgRandom():HUB3_ERR,x==='err');});
 $('#hgPng').onclick=async()=>{
   if(!hgLast)return;
   const bc=await hub3Draw(hgLast.text,8,8);
@@ -335,4 +335,4 @@ $('#hgPdf').onclick=async()=>{
   btn.disabled=false;
 };
 $('#hgPay').onclick=()=>{if(!hgLast)return;openSlip(hgLast.text);};
-onModalClose('slipDlg',()=>{camStop();const t=slip&&slip.done;slip=null;if(t&&curView==='promet'){focusTx(t.id);return true;}});
+onModalClose('slipDlg',()=>{camStop();const x=slip&&slip.done;slip=null;if(x&&curView==='promet'){focusTx(x.id);return true;}});

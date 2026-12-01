@@ -5,7 +5,7 @@ import {getSetting,setSetting} from '../core/store.js';
 import {COLOR_TOKENS,RADIUS_KEYS,draftCss,normColor,normRadius} from '../core/tema.js';
 const STYLE_ID='themeDraftCss';
 export const getDraft=()=>getSetting('themeDraft',null);
-const isEmpty=d=>!d||(!Object.keys(d.light||{}).length&&!Object.keys(d.dark||{}).length&&!Object.keys(d.shared||{}).length&&!d.radius);
+const isEmpty=d=>!d||(!Object.keys(d.light||{}).length&&!Object.keys(d.dark||{}).length&&!Object.keys(d.shared||{}).length&&!d.radius&&!d.nav);
 function styleEl(){let s=document.getElementById(STYLE_ID);if(!s){s=document.createElement('style');s.id=STYLE_ID;document.head.appendChild(s);}return s;}
 function tag(on){
   let a=document.getElementById('themeDraftTag');

@@ -1,7 +1,7 @@
 /* Dev → Dokumentacija (route #/dev/docs, #/dev/docs/<path>): Markdown files listed in the manifest docs/index.json
    (a static server cannot list files). The file is fetched from the same server, rendered with marked, sanitised
    with DOMPurify and highlighted with highlight.js; libraries load on first use (devLib). */
-import {$} from '../core/util.js';
+import {$,fetchFresh} from '../core/util.js';
 import {curView} from '../router.js';
 import {copyWithFeedback,esc,norm} from '../ui/common.js';
 export const DOCS_HASH='#/dev/docs';
@@ -34,10 +34,10 @@ new MutationObserver(()=>{if(document.getElementById('hljs-light'))hljsTheme();}
 export function highlightIn(el){devLib('hljs').then(()=>el.querySelectorAll('pre code').forEach(c=>window.hljs.highlightElement(c)),()=>{});}
 
 const dd={list:null,err:null,path:null,raw:'',q:''};
+// Read again every time the screen opens, so a changed manifest shows without reloading the app
 async function loadManifest(){
-  if(dd.list)return dd.list;
   try{
-    const r=await fetch('docs/index.json',{cache:'no-cache'});
+    const r=await fetchFresh('docs/index.json');
     if(!r.ok)throw new Error(`HTTP ${r.status}`);
     const l=await r.json();if(!Array.isArray(l))throw new Error('manifest nije popis');
     dd.list=l;dd.err=null;
@@ -51,20 +51,32 @@ function renderList(){
 const slug=s=>norm(s).replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'sekcija';
 const dirOf=p=>p.includes('/')?p.slice(0,p.lastIndexOf('/')+1):'';
 function resolvePath(base,rel){const parts=(dirOf(base)+rel).split('/'),out=[];parts.forEach(p=>{if(p==='..')out.pop();else if(p&&p!=='.')out.push(p);});return out.join('/');}
+// Raw HTML in the Markdown is shown as text, not rendered: the docs quote tags (<script type="module">, <details>, placeholders
+// such as <id>) and DOMPurify would drop them, an unclosed <script> together with the rest of the file. Comments stay hidden.
+let rawHtmlSet=false;
+function rawHtmlAsText(){
+  if(rawHtmlSet)return;rawHtmlSet=true;
+  window.marked.use({renderer:{html(h,block){
+    const t=typeof h==='object'?h.text:h,b=typeof h==='object'?h.block:block;
+    if(/^\s*<!--[\s\S]*-->\s*$/.test(t))return '';
+    return b?`<p>${esc(t)}</p>`:esc(t);
+  }}});
+}
 async function openDoc(path){
   dd.path=path;renderList();
   const doc=$('#ddDoc'),meta=dd.list.find(d=>d.path===path);
   doc.innerHTML=`<p class="sub">Učitavam ${esc(path)}…</p>`;
   let raw;
-  try{const r=await fetch(path,{cache:'no-cache'});if(!r.ok)throw new Error(`HTTP ${r.status}`);raw=await r.text();}
+  try{const r=await fetchFresh(path);if(!r.ok)throw new Error(`HTTP ${r.status}`);raw=await r.text();}
   catch(e){if(dd.path===path)doc.innerHTML=`<div class="dev-err" role="alert"><b>Datoteku nije moguće učitati:</b> <span class="mono">${esc(path)}</span> (${esc(e.message)}).<br>Provjerite postoji li datoteka na poslužitelju i je li putanja u docs/index.json ispravna.</div>`;return;}
   try{await Promise.all([devLib('marked'),devLib('purify')]);}
   catch(e){if(dd.path===path)doc.innerHTML=`<div class="dev-err" role="alert">${esc(e.message)} Markdown se prikazuje kao običan tekst.</div><pre class="md-raw">${esc(raw)}</pre>`;return;}
   if(dd.path!==path)return;
   dd.raw=raw;
+  rawHtmlAsText();
   const html=window.DOMPurify.sanitize(window.marked.parse(raw,{gfm:true}));
   doc.innerHTML=`<div class="dev-doc-head"><div style="min-width:0"><h2>${esc(meta?meta.title:path)}</h2><div class="sub mono">${esc(path)}</div></div>
-    <div class="dev-doc-acts"><button type="button" class="btn" id="ddCopy"><i class="ti ti-copy" aria-hidden="true"></i>Kopiraj Markdown</button><a class="btn" href="${encodeURI(path)}" target="_blank" rel="noopener"><i class="ti ti-external-link" aria-hidden="true"></i>Otvori izvornu datoteku</a></div></div>
+    <div class="dev-doc-acts"><button type="button" class="btn" id="ddCopy"><i class="ti ti-copy" aria-hidden="true"></i>Kopiraj Markdown</button><a class="btn" href="${encodeURI(path)}?v=${Date.now()}" target="_blank" rel="noopener"><i class="ti ti-external-link" aria-hidden="true"></i>Otvori izvornu datoteku</a></div></div>
     <div class="dev-doc-grid"><nav class="dev-toc" id="ddToc" aria-label="Sadržaj datoteke"></nav><div class="md-body" id="ddBody">${html}</div></div>`;
   const body=$('#ddBody'),used={};
   // One h1 per screen: Markdown headings are shifted down one level (# → h2, ## → h3 …)
@@ -96,7 +108,8 @@ export async function showDevDocs(){
   if(curView!=='devDocs')return;
   const rest=location.hash.slice(DOCS_HASH.length).replace(/^\//,''),path=rest?decodeURI(rest):'';
   renderList();
-  if(path){if(path!==dd.path||!$('#ddBody'))openDoc(path);}
+  // The file is fetched again on every visit (the rendered view stays in the hidden screen otherwise)
+  if(path)openDoc(path);
   else if(dd.list.length)openDoc(dd.list[0].path);
   else $('#ddDoc').innerHTML=`<div class="dev-err" role="alert">${esc(dd.err||'Manifest docs/index.json je prazan.')}</div>`;
 }

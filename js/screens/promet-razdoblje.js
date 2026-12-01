@@ -4,13 +4,19 @@ import {$,TODAY,addDays,fmtLong,fromIso,lastDay,pad,toIso} from '../core/util.js
 import {curView} from '../router.js';
 import {filtersChanged} from './promet.js';
 import {norm,setSeg} from '../ui/common.js';
-export const MSHORT=['Sij','Velj','Ožu','Tra','Svi','Lip','Srp','Kol','Ruj','Lis','Stu','Pro'];
+// Namespace import: t is a common local name here (end date)
+import * as i18n from '../core/i18n.js';
+export const MSHORT=i18n.t('period.mShort');
 export const MPREF=['sij','vel','ozu','tra','svi','lip','srp','kol','ruj','lis','stu','pro'];
-export const EXAMPLES=['listopad','rujan-studeni','Q3 2025','2025','3.11.-20.11.','od 1.10.','zadnjih 45 dana'];
+// Smart input in English also accepts English month names and phrases (Croatian ones keep working)
+const EN=i18n.lang==='en';
+const MPREF_EN=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+export const EXAMPLES=i18n.t('period.examples');
 export const cal={view:'months',y:2026,m:10,yv:2026,draft:{from:null,to:null},anchor:null,hover:null,cursor:TODAY,prev:null};
 export function presets(){
   const T=fromIso(TODAY),mon=addDays(TODAY,-((T.getDay()+6)%7));
-  return [{l:'Danas',r:[TODAY,TODAY]},{l:'Jučer',r:[addDays(TODAY,-1),addDays(TODAY,-1)]},{l:'Ovaj tjedan',r:[mon,TODAY]},{l:'Prošli tjedan',r:[addDays(mon,-7),addDays(mon,-1)]},{l:'Zadnjih 30 dana',r:[addDays(TODAY,-29),TODAY]},{l:'Zadnja 3 mjeseca',r:[toIso(new Date(T.getFullYear(),T.getMonth()-3,T.getDate()+1,12)),TODAY]},{l:'Ova godina',r:[`${T.getFullYear()}-01-01`,TODAY]}];
+  const l=k=>i18n.t('period.preset.'+k);
+  return [{l:l('today'),r:[TODAY,TODAY]},{l:l('yesterday'),r:[addDays(TODAY,-1),addDays(TODAY,-1)]},{l:l('thisWeek'),r:[mon,TODAY]},{l:l('lastWeek'),r:[addDays(mon,-7),addDays(mon,-1)]},{l:l('last30'),r:[addDays(TODAY,-29),TODAY]},{l:l('last3m'),r:[toIso(new Date(T.getFullYear(),T.getMonth()-3,T.getDate()+1,12)),TODAY]},{l:l('thisYear'),r:[`${T.getFullYear()}-01-01`,TODAY]}];
 }
 export function rangeLabel(f,t){
   const a=fromIso(f),b=fromIso(t);
@@ -19,26 +25,28 @@ export function rangeLabel(f,t){
   return `${a.getDate()}. ${a.getMonth()+1}. ${a.getFullYear()}. – ${b.getDate()}. ${b.getMonth()+1}. ${b.getFullYear()}.`;
 }
 export const dayCount=(f,t)=>Math.round((fromIso(t)-fromIso(f))/864e5)+1;
-export const dayWord=n=>n%10===1&&n%100!==11?'dan':'dana';
-export const monIdx=w=>MPREF.findIndex(p=>w.startsWith(p));
+export const monIdx=w=>{const i=MPREF.findIndex(p=>w.startsWith(p));return i<0&&EN?MPREF_EN.findIndex(p=>w.startsWith(p)):i;};
+// "N dana" / "N days" for the summary lines
+const daysTxt=n=>i18n.tp('period.days',n);
 export function mk(y,m,d){const dt=new Date(y,m-1,d,12);return dt.getMonth()===m-1&&dt.getDate()===d?toIso(dt):null;}
 export function datePart(p){const m=p.trim().match(/^(\d{1,2})[.\/](\d{1,2})(?:[.\/](\d{4})?)?\.?$/);return m?{d:+m[1],m:+m[2],y:m[3]?+m[3]:null}:null;}
 export function guessYear(p){const Y=+TODAY.slice(0,4),c=mk(Y,p.m,p.d);return c&&c>TODAY?Y-1:Y;}
 export function clampR(f,t){
-  if(!f||!t)return{err:'Takav datum ne postoji.'};
-  if(f>TODAY)return{err:'Razdoblje je u budućnosti.'};
+  if(!f||!t)return{err:i18n.t('period.errNoDate')};
+  if(f>TODAY)return{err:i18n.t('period.errFuture')};
   if(t>TODAY)t=TODAY;
-  if(f>t)return{err:'Početak mora biti prije kraja.'};
+  if(f>t)return{err:i18n.t('period.errOrder')};
   return{f,t};
 }
 export function parseSmart(raw){
-  const s=norm(raw);if(!s)return null;
+  let s=norm(raw);if(!s)return null;
+  if(EN)s=s.replace(/^today$/,'danas').replace(/^yesterday$/,'jucer').replace(/^(?:last|past)\s+(\d+)\s*([dwmy])\w*$/,(m,n,u)=>`zadnjih ${n} ${{w:'t',y:'g'}[u]||u}`).replace(/^from\s+/,'od ').replace(/\s+to\s+/,' do ');
   const T=fromIso(TODAY),Y=T.getFullYear();
   if(s==='danas')return{f:TODAY,t:TODAY};
   if(s==='jucer')return{f:addDays(TODAY,-1),t:addDays(TODAY,-1)};
   let m=s.match(/^(?:zadnj\w*|posljednj\w*)\s+(\d+)\s*([dtmg])/);
   if(m){
-    const n=+m[1];if(!n)return{err:'Broj mora biti veći od nule.'};
+    const n=+m[1];if(!n)return{err:i18n.t('period.errZero')};
     if(m[2]==='d')return clampR(addDays(TODAY,-(n-1)),TODAY);
     if(m[2]==='t')return clampR(addDays(TODAY,-(7*n-1)),TODAY);
     if(m[2]==='m')return clampR(toIso(new Date(Y,T.getMonth()-n,T.getDate()+1,12)),TODAY);
@@ -50,14 +58,14 @@ export function parseSmart(raw){
   m=s.match(/^([a-z]+)(?:\s+(\d{4})\.?)?(?:\s*-\s*([a-z]+)(?:\s+(\d{4})\.?)?)?$/);
   if(m&&monIdx(m[1])>=0){
     const a=monIdx(m[1]),b=m[3]!==undefined?monIdx(m[3]):a;
-    if(b<0)return{err:'Ne prepoznajem drugi mjesec.'};
+    if(b<0)return{err:i18n.t('period.errMonth2')};
     let y2=m[4]?+m[4]:(m[2]&&!m[3]?+m[2]:null);
     if(y2===null)y2=b>T.getMonth()?Y-1:Y;
     const y1=m[2]?+m[2]:(a>b?y2-1:y2);
     return clampR(mk(y1,a+1,1),lastDay(y2,b));
   }
   m=s.match(/^od\s+(.+)$/);
-  if(m){const p=datePart(m[1]);if(!p)return{err:'Ne prepoznajem datum.'};return clampR(mk(p.y||guessYear(p),p.m,p.d),TODAY);}
+  if(m){const p=datePart(m[1]);if(!p)return{err:i18n.t('period.errDate')};return clampR(mk(p.y||guessYear(p),p.m,p.d),TODAY);}
   const parts=s.split(/\s*-\s*|\s+do\s+/);
   if(parts.length<=2){
     const p1=datePart(parts[0]),p2=parts[1]!==undefined?datePart(parts[1]):null;
@@ -67,14 +75,14 @@ export function parseSmart(raw){
       return clampR(mk(y1,p1.m,p1.d),mk(y2,p2.m,p2.d));
     }
   }
-  return{err:'Ne prepoznajem unos.'};
+  return{err:i18n.t('period.errInput')};
 }
 export function updateRangeLbl(){
   const on=state.period==='custom';
-  $('#rangeLbl').textContent=on?rangeLabel(state.from,state.to):'Razdoblje';
+  $('#rangeLbl').textContent=on?rangeLabel(state.from,state.to):i18n.t('period.label');
   $('#rangeBtn').classList.toggle('has',on);
   $('#rangeClear').hidden=!on;
-  $('#rangeBtn').setAttribute('aria-label',on?'Razdoblje: '+rangeLabel(state.from,state.to)+'. Promijeni razdoblje':'Odaberi razdoblje');
+  $('#rangeBtn').setAttribute('aria-label',on?i18n.t('period.ariaSet',{range:rangeLabel(state.from,state.to)}):i18n.t('period.ariaPick'));
 }
 export function drawPresets(){$('#rpPresets').innerHTML=presets().map((p,i)=>`<button type="button" data-preset="${i}" aria-pressed="${cal.draft.from===p.r[0]&&cal.draft.to===p.r[1]}">${p.l}</button>`).join('');}
 export function drawMonths(){
@@ -84,14 +92,14 @@ export function drawMonths(){
   $('#yPrev').setAttribute('aria-disabled',y<=1990);
   const qs=[1,2,3,4].map(q=>{const f=`${y}-${pad(q*3-2)}-01`;let t=lastDay(y,q*3-1);if(t>TODAY)t=TODAY;return `<button type="button" data-q="${q}" ${f>TODAY?'aria-disabled="true"':''} aria-pressed="${from===f&&to===t}">Q${q}</button>`;}).join('');
   let yt=`${y}-12-31`;if(yt>TODAY)yt=TODAY;
-  $('#qRow').innerHTML=qs+`<button type="button" data-q="y" aria-pressed="${from===`${y}-01-01`&&to===yt}">Cijela ${y}.</button>`;
+  $('#qRow').innerHTML=qs+`<button type="button" data-q="y" aria-pressed="${from===`${y}-01-01`&&to===yt}">${i18n.t('period.wholeYear',{y})}</button>`;
   $('#mGrid').innerHTML=MSHORT.map((n,i)=>{
     const ym=`${y}-${pad(i+1)}`,f=ym+'-01';let l=lastDay(y,i);if(l>TODAY)l=TODAY;
     let cls='';
     if(from&&to){if(f>=from&&l<=to)cls='full';else if(f<=to&&l>=from)cls='part';}
     else if(from&&from>=f&&from<=l)cls='part';
     if(cal.anchor===ym)cls+=' anchor';
-    const full=new Intl.DateTimeFormat('hr-HR',{month:'long',year:'numeric'}).format(fromIso(f));
+    const full=new Intl.DateTimeFormat(i18n.LOCALE,{month:'long',year:'numeric'}).format(fromIso(f));
     return `<button type="button" class="${cls}" data-mon="${ym}" ${f>TODAY?'aria-disabled="true"':''} aria-pressed="${cls.includes('full')}" aria-label="${full}">${n}</button>`;
   }).join('');
 }
@@ -104,16 +112,16 @@ export function drawCal(){
     html+=`<button type="button" class="day${out?' out':''}${inR?' in':''}${edge?' edge':''}${s===TODAY?' today':''}" data-day="${s}" tabindex="${s===cal.cursor?0:-1}" aria-pressed="${!!edge}" ${s>TODAY?'aria-disabled="true"':''} aria-label="${fmtLong(s)}">${d.getDate()}</button>`;
   }
   $('#calGrid').innerHTML=html;
-  const t=new Intl.DateTimeFormat('hr-HR',{month:'long',year:'numeric'}).format(first);
+  const t=new Intl.DateTimeFormat(i18n.LOCALE,{month:'long',year:'numeric'}).format(first);
   $('#calTitle').innerHTML=t[0].toUpperCase()+t.slice(1)+' <i class="ti ti-chevron-down" aria-hidden="true"></i>';
   const T=fromIso(TODAY);
   $('#calNext').setAttribute('aria-disabled',cal.y*12+cal.m>=T.getFullYear()*12+T.getMonth());
 }
 export function drawSum(){
   const {from,to}=cal.draft,el=$('#rpSum');
-  if(!from){el.textContent='Odaberite mjesec, kvartal ili dane.';return;}
+  if(!from){el.textContent=i18n.t('period.sumEmpty');return;}
   const t=to||from,n=dayCount(from,t);
-  el.innerHTML=`<b style="color:var(--text)">${rangeLabel(from,t)}</b> · ${n} ${dayWord(n)}${cal.anchor?' · klik na drugi mjesec proširuje razdoblje':''}${!to?' · kliknite krajnji dan':''}`;
+  el.innerHTML=`<b style="color:var(--text)">${rangeLabel(from,t)}</b> · ${daysTxt(n)}${cal.anchor?i18n.t('period.sumAnchor'):''}${!to?i18n.t('period.sumPickEnd'):''}`;
 }
 export function preview(){const{from,to}=cal.draft;if(!from||!to)return;state.period='custom';state.from=from;state.to=to;setSeg('#periodSeg','custom');updateRangeLbl();filtersChanged();}
 export function drawViews(){if(cal.view==='months')drawMonths();else drawCal();drawPresets();drawSum();preview();}
@@ -152,10 +160,10 @@ export function pickDay(s){
 export function smartPreview(){
   const r=parseSmart($('#rpSmart').value),h=$('#rpHint');
   if(!r){defaultHint();return;}
-  if(r.err){h.className='rp-hint';h.textContent=r.err+' Primjeri: listopad, Q3 2025, 3.11.-20.11., zadnjih 45 dana.';return;}
+  if(r.err){h.className='rp-hint';h.textContent=r.err+' '+i18n.t('period.examplesLong');return;}
   const n=dayCount(r.f,r.t);
   h.className='rp-hint ok';
-  h.innerHTML=`<i class="ti ti-check" aria-hidden="true"></i> ${rangeLabel(r.f,r.t)} · ${n} ${dayWord(n)} · Enter za zatvaranje`;
+  h.innerHTML=`<i class="ti ti-check" aria-hidden="true"></i> ${rangeLabel(r.f,r.t)} · ${daysTxt(n)} · ${i18n.t('period.enterClose')}`;
   cal.draft={from:r.f,to:r.t};cal.anchor=null;focusDraftEnd();drawViews();
 }
 $('#rpSmart').addEventListener('input',smartPreview);
@@ -165,7 +173,7 @@ $('#rpSmart').addEventListener('keydown',e=>{
   if(r&&!r.err)return applyRange(r.f,r.t);
   if(!r&&cal.draft.from)return applyRange(cal.draft.from,cal.draft.to);
   const h=$('#rpHint');h.className='rp-hint bad';
-  h.textContent=(r?r.err+' ':'Upišite razdoblje. ')+'Primjeri: listopad, Q3 2025, 3.11.-20.11.';
+  h.textContent=(r?r.err:i18n.t('period.typePeriod'))+' '+i18n.t('period.examplesShort');
 });
 $('#rangePop').addEventListener('click',e=>{
   const ex=e.target.closest('[data-ex]');if(ex){$('#rpSmart').value=ex.dataset.ex;smartPreview();$('#rpSmart').focus();return;}

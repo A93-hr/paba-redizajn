@@ -14,14 +14,15 @@ import {vopBadge,vopFor} from './brzo-placanje.js';
 import {dash} from './detalji.js';
 import {scheduleExec} from './potpis.js';
 import {announce,bindResp,checkResp,esc,makeChallenge,setSeg,showChallenge} from '../ui/common.js';
+import {t,tp} from '../core/i18n.js';
 export let imp=null; // {file,res,sel:Set,noCover:Set,grpNoCover:Set,ch,done}
 export const impTxs=()=>imp.res.groups.flatMap(g=>g.txs);
 export const impGroupOk=g=>!imp.res.msgErr.length&&!g.err.length&&!imp.grpNoCover.has(g.i);
-export const IMP_STEPS=['','Odabir datoteke','Pregled i provjera','Potpis','Rezultat'];
+export const IMP_STEPS=t('imp.stepNames');
 // The upload zone (step 1) is always visible; steps 2–4 appear below it
 export function impStep(n){
   [2,3,4].forEach(i=>$('#impStep'+i).hidden=i!==n);
-  $('#impStepLbl').textContent=`· korak ${n} od 4: ${IMP_STEPS[n]}`;
+  $('#impStepLbl').textContent=t('imp.step',{n,name:IMP_STEPS[n]});
 }
 export function impReset(){imp=null;$('#impFile').value='';$('#impErr1').textContent='';impStep(1);}
 // A file that was loaded but not imported is recorded as discarded
@@ -36,9 +37,9 @@ export function openImport(){
 }
 export async function impLoadFile(f){
   if(!f)return;
-  if(!/\.xml$/i.test(f.name)&&!/xml/.test(f.type)){$('#impErr1').textContent='Odaberite XML datoteku (.xml).';return;}
-  if(f.size>5e6){$('#impErr1').textContent='Datoteka je prevelika (najviše 5 MB).';return;}
-  try{impLoadText(await f.text(),f.name);}catch(e){$('#impErr1').textContent='Datoteku nije moguće pročitati.';}
+  if(!/\.xml$/i.test(f.name)&&!/xml/.test(f.type)){$('#impErr1').textContent=t('imp.errXml');return;}
+  if(f.size>5e6){$('#impErr1').textContent=t('imp.errSize');return;}
+  try{impLoadText(await f.text(),f.name);}catch(e){$('#impErr1').textContent=t('imp.errRead');}
 }
 // Order kind from the file: SEPA (domestic or cross-border), foreign-currency or other EUR (domestic)
 export const impKind=p=>p.sepa?(p.nat?'Nacionalni':'SEPA'):(p.ccy&&p.ccy!=='EUR'?'Devizni':'Nacionalni');
@@ -46,15 +47,15 @@ export function impLoadText(xml,name){
   impDiscardOpen();
   const res=painParse(xml,name,{today:TODAY,accounts:payAccounts(),ibanOk,rates:payRates()});
   imp={file:name,res,sel:new Set(),noCover:new Set(),grpNoCover:new Set(),ch:null,done:null};
-  res.groups.forEach(g=>g.txs.forEach(t=>{
-    t.kind=impKind(t);t.fee=feeForKind(t.kind);
-    t.eur=payEur(t.amt,t.ccy);
-    if(t.ok)imp.sel.add(t.key);
+  res.groups.forEach(g=>g.txs.forEach(x=>{
+    x.kind=impKind(x);x.fee=feeForKind(x.kind);
+    x.eur=payEur(x.amt,x.ccy);
+    if(x.ok)imp.sel.add(x.key);
   }));
   impCoverage(true);
   $('#impErr2').textContent='';
   drawImp();impStep(2);
-  {const all=res.groups.flatMap(g=>g.txs),bad=all.filter(t=>!t.ok).length;announce(res.msgErr&&res.msgErr.length?`Datoteka ${name} je odbijena: poruka ima greške.`:`Datoteka ${name} je učitana: ${all.length} naloga${bad?`, od toga ${bad} s greškom`:''}.`);}
+  {const all=res.groups.flatMap(g=>g.txs),bad=all.filter(x=>!x.ok).length;announce(res.msgErr&&res.msgErr.length?t('imp.announceRej',{name}):bad?t('imp.announceBad',{name,n:all.length,bad}):t('imp.announceOk',{name,n:all.length}));}
   if(curView!=='imp')location.hash='#/nalozi-iz-datoteke';
   setTimeout(()=>{$('#impHdr').focus();},0);
 }
@@ -62,74 +63,74 @@ export function impLoadText(xml,name){
 export function impCoverage(initial){
   imp.noCover.clear();
   const left={};payAccounts().forEach(a=>left[a.id]=a.avail);
-  const need=t=>r2(t.eur+t.fee);
+  const need=x=>r2(x.eur+x.fee);
   imp.res.groups.forEach(g=>{
     if(!g.acc||!impGroupOk(g))return;
-    const ok=g.txs.filter(t=>t.ok);
+    const ok=g.txs.filter(x=>x.ok);
     if(g.batch&&initial){
-      const sum=r2(ok.reduce((s,t)=>s+need(t),0));
-      if(sum>left[g.acc.id]){imp.grpNoCover.add(g.i);ok.forEach(t=>imp.sel.delete(t.key));return;}
+      const sum=r2(ok.reduce((s,x)=>s+need(x),0));
+      if(sum>left[g.acc.id]){imp.grpNoCover.add(g.i);ok.forEach(x=>imp.sel.delete(x.key));return;}
     }
-    ok.forEach(t=>{
-      if(!imp.sel.has(t.key))return;
-      if(!g.batch&&need(t)>left[g.acc.id]){imp.noCover.add(t.key);imp.sel.delete(t.key);}
-      else left[g.acc.id]=r2(left[g.acc.id]-need(t));
+    ok.forEach(x=>{
+      if(!imp.sel.has(x.key))return;
+      if(!g.batch&&need(x)>left[g.acc.id]){imp.noCover.add(x.key);imp.sel.delete(x.key);}
+      else left[g.acc.id]=r2(left[g.acc.id]-need(x));
     });
   });
-  imp.res.groups.forEach(g=>{if(g.acc&&impGroupOk(g)&&!g.batch)g.txs.forEach(t=>{if(t.ok&&!imp.sel.has(t.key)&&need(t)>left[g.acc.id])imp.noCover.add(t.key);});});
+  imp.res.groups.forEach(g=>{if(g.acc&&impGroupOk(g)&&!g.batch)g.txs.forEach(x=>{if(x.ok&&!imp.sel.has(x.key)&&need(x)>left[g.acc.id])imp.noCover.add(x.key);});});
   imp.left=left;
 }
-export const sumByCcy=list=>{const m={};list.forEach(t=>m[t.ccy]=r2((m[t.ccy]||0)+t.amt));return Object.entries(m).map(([c,v])=>`${nf.format(v)} ${c}`).join(' · ')||'0,00 EUR';};
+export const sumByCcy=list=>{const m={};list.forEach(x=>m[x.ccy]=r2((m[x.ccy]||0)+x.amt));return Object.entries(m).map(([c,v])=>`${nf.format(v)} ${c}`).join(' · ')||'0,00 EUR';};
 export const fmtDT=s=>s&&s.length>=19?`${dHR(s.slice(0,10))}. ${s.slice(11,19)}`:(s||'—');
 export function drawImp(){
-  const R=imp.res,all=impTxs(),bad=all.filter(t=>!t.ok).length,rej=R.msgErr.length>0;
-  const msgState=rej?'<span class="badge b-rej">Poruka odbijena</span>':bad?`<span class="badge b-pend">Neispravno ${bad} od ${all.length}</span>`:'<span class="badge b-ok">Sve ispravno</span>';
+  const R=imp.res,all=impTxs(),bad=all.filter(x=>!x.ok).length,rej=R.msgErr.length>0;
+  const msgState=rej?`<span class="badge b-rej">${t('imp.msgRej')}</span>`:bad?`<span class="badge b-pend">${t('imp.msgBad',{bad,n:all.length})}</span>`:`<span class="badge b-ok">${t('imp.msgOk')}</span>`;
   const H=R.hdr;
   $('#impHdr').setAttribute('tabindex','-1');
   $('#impHdr').innerHTML=`<div class="imp-file"><i class="ti ti-file-code" aria-hidden="true"></i><b>${esc(imp.file)}</b>${msgState}</div>
-    <dl class="kv kv-sec imp-kv"><dt>MsgId</dt><dd>${esc(H.msgId)||dash}</dd><dt>Datum kreiranja</dt><dd>${esc(fmtDT(H.creDtTm))}</dd><dt>Inicijator</dt><dd>${esc(H.initiator)||dash}</dd>
-    <dt>Broj naloga</dt><dd>${esc(H.nb)||dash}${H.count!=null&&String(H.count)!==H.nb?` <span class="sub">(u poruci ${H.count})</span>`:''}</dd><dt>Kontrolni zbroj</dt><dd>${H.sum!=null&&isFinite(+H.sum)?nf.format(+H.sum):esc(H.sum)||dash}</dd></dl>
+    <dl class="kv kv-sec imp-kv"><dt>MsgId</dt><dd>${esc(H.msgId)||dash}</dd><dt>${t('imp.created')}</dt><dd>${esc(fmtDT(H.creDtTm))}</dd><dt>${t('imp.initiator')}</dt><dd>${esc(H.initiator)||dash}</dd>
+    <dt>${t('imp.nb')}</dt><dd>${esc(H.nb)||dash}${H.count!=null&&String(H.count)!==H.nb?` <span class="sub">${t('imp.inMsg',{n:H.count})}</span>`:''}</dd><dt>${t('imp.ctrlSum')}</dt><dd>${H.sum!=null&&isFinite(+H.sum)?nf.format(+H.sum):esc(H.sum)||dash}</dd></dl>
     ${R.warn.map(w=>`<div class="pwarn"><i class="ti ti-info-circle" aria-hidden="true"></i>${esc(w)}</div>`).join('')}
-    ${rej?`<div class="perr" role="alert"><b>Odbija se cijela poruka:</b><ul>${R.msgErr.map(e=>`<li>${e.f?`<span class="fno">${e.f}</span> `:''}${esc(e.m)}</li>`).join('')}</ul></div>`:''}`;
+    ${rej?`<div class="perr" role="alert"><b>${t('imp.rejMsg')}</b><ul>${R.msgErr.map(e=>`<li>${e.f?`<span class="fno">${e.f}</span> `:''}${esc(e.m)}</li>`).join('')}</ul></div>`:''}`;
   $('#impGroups').innerHTML=R.groups.map(g=>{
-    const gok=impGroupOk(g),valid=g.txs.filter(t=>t.ok),selN=valid.filter(t=>imp.sel.has(t.key)).length;
-    const chrg=g.chrg?`${g.chrg} (${CHRG_MAP[g.chrg]||'?'})`:g.txs.some(t=>t.chrg)?'na razini naloga':'—';
+    const gok=impGroupOk(g),valid=g.txs.filter(x=>x.ok),selN=valid.filter(x=>imp.sel.has(x.key)).length;
+    const chrg=g.chrg?`${g.chrg} (${CHRG_MAP[g.chrg]||'?'})`:g.txs.some(x=>x.chrg)?t('imp.chrgTx'):'—';
     return `<section class="pgrp${gok?'':' rej'}" aria-labelledby="pg${g.i}">
       <div class="pgrp-h"><h4 id="pg${g.i}"><span class="badge ${g.label==='SEPA'?'b-sched':'b-neu'}">${g.label}</span><span class="mono">${esc(g.id)||'—'}</span></h4>
-        <div class="pmeta"><span>Račun: <b>${g.acc?`${g.acc.name}</b> · ${g.acc.iban}`:`—</b> ${esc(g.dbtrIban||'')}`}</span><span>Datum izvršenja: <b>${painIsDate(g.reqDate)?dHR(g.reqDate)+'.':esc(g.reqDate)||'—'}</b>${g.reqDate>TODAY?' <span class="badge b-sched">u najavi</span>':''}</span><span>Troškovna opcija: <b>${chrg}</b></span><span>${g.txs.length} ${plural(g.txs.length,'nalog','naloga','naloga')} · <b>${sumByCcy(g.txs)}</b></span><span>Terećenje: <b>${g.batch?'skupno':'pojedinačno'}</b></span>${g.ctgy?`<span>Kategorija: <b>${esc(g.ctgy)}</b></span>`:''}</div></div>
-      ${g.err.length?`<div class="perr"><b>Odbija se cijela grupa:</b><ul>${g.err.map(e=>`<li><span class="fno">${e.f}</span> ${esc(e.m)}</li>`).join('')}</ul></div>`:''}
-      ${imp.grpNoCover.has(g.i)?`<div class="perr"><b>Odbija se cijela grupa:</b> skupno terećenje, a na računu ${g.acc.name} nema dovoljno raspoloživih sredstava (${money(g.acc.avail)}) za sve naloge i naknade.</div>`:''}
+        <div class="pmeta"><span>${t('imp.acc')} <b>${g.acc?`${g.acc.name}</b> · ${g.acc.iban}`:`—</b> ${esc(g.dbtrIban||'')}`}</span><span>${t('imp.execDate')} <b>${painIsDate(g.reqDate)?dHR(g.reqDate)+'.':esc(g.reqDate)||'—'}</b>${g.reqDate>TODAY?` <span class="badge b-sched">${t('imp.sched')}</span>`:''}</span><span>${t('imp.chrg')} <b>${chrg}</b></span><span>${tp('imp.orders',g.txs.length)} · <b>${sumByCcy(g.txs)}</b></span><span>${t('imp.debit')} <b>${g.batch?t('imp.batch'):t('imp.single')}</b></span>${g.ctgy?`<span>${t('imp.ctgy')} <b>${esc(g.ctgy)}</b></span>`:''}</div></div>
+      ${g.err.length?`<div class="perr"><b>${t('imp.rejGrp')}</b><ul>${g.err.map(e=>`<li><span class="fno">${e.f}</span> ${esc(e.m)}</li>`).join('')}</ul></div>`:''}
+      ${imp.grpNoCover.has(g.i)?`<div class="perr"><b>${t('imp.rejGrp')}</b> ${t('imp.grpNoCover',{name:g.acc.name,avail:money(g.acc.avail)})}</div>`:''}
       ${g.notes.map(n=>`<div class="pwarn"><i class="ti ti-info-circle" aria-hidden="true"></i>${esc(n)}</div>`).join('')}
-      <div class="ptbl-wrap"><table class="ptbl" aria-label="Nalozi u grupi"><thead><tr><th class="c-sel"><input type="checkbox" data-pgall="${g.i}" ${valid.length&&gok?'':'disabled'} ${selN&&selN===valid.length?'checked':''} aria-label="Označi sve ispravne naloge u grupi ${esc(g.id||'')}"></th><th>Primatelj</th><th>IBAN</th><th class="num">Iznos</th><th class="num">Naknada</th><th>Poziv na broj</th><th>Opis</th><th>Provjera</th></tr></thead><tbody>
-      ${g.txs.map(t=>{
-        const id=`ptx-${g.i}-${t.j}`,nc=imp.noCover.has(t.key),can=t.ok&&gok;
-        const st=!t.ok?`<span class="badge b-rej">${t.err.length?'Greška':'Odbijen'}</span>${t.err.length?`<ul class="perrs">${t.err.map(e=>`<li><span class="fno">${e.f}</span> ${esc(e.m)}</li>`).join('')}</ul>`:`<div class="sub">${rej?'odbijena poruka':'odbijena grupa'}</div>`}`
-          :nc?`<span class="badge b-pend">Nema pokrića</span><div class="sub" style="white-space:normal">Raspoloživo na računu nije dovoljno za iznos i naknadu.</div>`
-          :`<span class="badge b-ok">Ispravan</span>${t.notes.map(n=>`<div class="sub" style="white-space:normal">${esc(n)}</div>`).join('')}`;
-        return `<tr class="${can?'':'bad'}${imp.sel.has(t.key)?' picked':''}"><td class="c-sel"><input type="checkbox" data-ptx="${t.key}" ${can?'':'disabled'} ${imp.sel.has(t.key)?'checked':''} aria-label="Označi nalog: ${esc(t.name||'bez naziva')}" aria-describedby="${id}"></td>
-          <td><div class="ttl">${esc(t.name)||dash}</div>${t.town?`<div class="sub">${esc(t.town)}${t.ctry?', '+esc(t.ctry):''}</div>`:''}</td>
-          <td class="mono">${t.iban?fmtIban(t.iban):esc(t.othr)||dash}</td>
-          <td class="num"><span class="amt">${esc(t.amtRaw)&&isFinite(t.amt)&&t.amtRaw?nf.format(t.amt):esc(t.amtRaw)||'—'} ${esc(t.ccy)||''}</span>${t.ccy&&t.ccy!=='EUR'&&t.eur?`<div class="sub">≈ ${money(t.eur)}</div>`:''}</td>
-          <td class="num">${t.ok?money(t.fee):dash}</td>
-          <td class="mono">${esc(t.refDisp)||dash}</td>
-          <td>${esc(t.desc)||dash}</td>
+      <div class="ptbl-wrap"><table class="ptbl" aria-label="${t('imp.grpTable')}"><thead><tr><th class="c-sel"><input type="checkbox" data-pgall="${g.i}" ${valid.length&&gok?'':'disabled'} ${selN&&selN===valid.length?'checked':''} aria-label="${t('imp.selGrp',{id:esc(g.id||'')})}"></th><th>${t('imp.thPayee')}</th><th>IBAN</th><th class="num">${t('imp.thAmt')}</th><th class="num">${t('imp.thFee')}</th><th>${t('imp.thRef')}</th><th>${t('imp.thDesc')}</th><th>${t('imp.thCheck')}</th></tr></thead><tbody>
+      ${g.txs.map(x=>{
+        const id=`ptx-${g.i}-${x.j}`,nc=imp.noCover.has(x.key),can=x.ok&&gok;
+        const st=!x.ok?`<span class="badge b-rej">${x.err.length?t('imp.error'):t('imp.rejected')}</span>${x.err.length?`<ul class="perrs">${x.err.map(e=>`<li><span class="fno">${e.f}</span> ${esc(e.m)}</li>`).join('')}</ul>`:`<div class="sub">${rej?t('imp.rejMsgShort'):t('imp.rejGrpShort')}</div>`}`
+          :nc?`<span class="badge b-pend">${t('imp.noCover')}</span><div class="sub" style="white-space:normal">${t('imp.noCoverTxt')}</div>`
+          :`<span class="badge b-ok">${t('imp.valid')}</span>${x.notes.map(n=>`<div class="sub" style="white-space:normal">${esc(n)}</div>`).join('')}`;
+        return `<tr class="${can?'':'bad'}${imp.sel.has(x.key)?' picked':''}"><td class="c-sel"><input type="checkbox" data-ptx="${x.key}" ${can?'':'disabled'} ${imp.sel.has(x.key)?'checked':''} aria-label="${t('imp.selTx',{name:esc(x.name||t('imp.noName'))})}" aria-describedby="${id}"></td>
+          <td><div class="ttl">${esc(x.name)||dash}</div>${x.town?`<div class="sub">${esc(x.town)}${x.ctry?', '+esc(x.ctry):''}</div>`:''}</td>
+          <td class="mono">${x.iban?fmtIban(x.iban):esc(x.othr)||dash}</td>
+          <td class="num"><span class="amt">${esc(x.amtRaw)&&isFinite(x.amt)&&x.amtRaw?nf.format(x.amt):esc(x.amtRaw)||'—'} ${esc(x.ccy)||''}</span>${x.ccy&&x.ccy!=='EUR'&&x.eur?`<div class="sub">≈ ${money(x.eur)}</div>`:''}</td>
+          <td class="num">${x.ok?money(x.fee):dash}</td>
+          <td class="mono">${esc(x.refDisp)||dash}</td>
+          <td>${esc(x.desc)||dash}</td>
           <td id="${id}">${st}</td></tr>`;
       }).join('')}</tbody></table></div></section>`;
   }).join('');
   drawImpTot();
 }
-export function impSelected(){return impTxs().filter(t=>imp.sel.has(t.key));}
+export function impSelected(){return impTxs().filter(x=>imp.sel.has(x.key));}
 export function drawImpTot(){
-  const sel=impSelected(),fees=r2(sel.reduce((s,t)=>s+t.fee,0));
-  const byAcc={};imp.res.groups.forEach(g=>g.txs.forEach(t=>{if(imp.sel.has(t.key)){byAcc[g.acc.id]=r2((byAcc[g.acc.id]||0)+t.eur+t.fee);}}));
-  $('#impTot').innerHTML=`<div class="srow tot"><span>Označeno: <b style="color:var(--text)">${sel.length}</b> ${plural(sel.length,'nalog','naloga','naloga')}</span><b>${sel.length?sumByCcy(sel):'—'}</b></div>
-    <div class="srow"><span>Naknade</span><b>${money(fees)}</b></div>
-    ${Object.entries(byAcc).map(([id,need])=>{const a=acc(id);return `<div class="srow"><span>Pokriće · ${a.name}: potrebno ${money(need)} (s naknadama)</span><b class="${need>a.avail?'neg':''}">raspoloživo ${money(a.avail)}</b></div>`;}).join('')}`;
+  const sel=impSelected(),fees=r2(sel.reduce((s,x)=>s+x.fee,0));
+  const byAcc={};imp.res.groups.forEach(g=>g.txs.forEach(x=>{if(imp.sel.has(x.key)){byAcc[g.acc.id]=r2((byAcc[g.acc.id]||0)+x.eur+x.fee);}}));
+  $('#impTot').innerHTML=`<div class="srow tot"><span>${tp('imp.marked',sel.length,{nb:`<b style="color:var(--text)">${sel.length}</b>`})}</span><b>${sel.length?sumByCcy(sel):'—'}</b></div>
+    <div class="srow"><span>${t('sign.fees')}</span><b>${money(fees)}</b></div>
+    ${Object.entries(byAcc).map(([id,need])=>{const a=acc(id);return `<div class="srow"><span>${t('imp.cover',{name:a.name,need:money(need)})}</span><b class="${need>a.avail?'neg':''}">${t('imp.avail',{avail:money(a.avail)})}</b></div>`;}).join('')}`;
 }
 $('#impGroups').addEventListener('change',e=>{
   const el=e.target;let focusSel=null;
   if(el.dataset.ptx!==undefined){el.checked?imp.sel.add(el.dataset.ptx):imp.sel.delete(el.dataset.ptx);focusSel=`[data-ptx="${el.dataset.ptx}"]`;}
-  else if(el.dataset.pgall!==undefined){const g=imp.res.groups[+el.dataset.pgall];g.txs.filter(t=>t.ok).forEach(t=>el.checked?imp.sel.add(t.key):imp.sel.delete(t.key));focusSel=`[data-pgall="${el.dataset.pgall}"]`;}
+  else if(el.dataset.pgall!==undefined){const g=imp.res.groups[+el.dataset.pgall];g.txs.filter(x=>x.ok).forEach(x=>el.checked?imp.sel.add(x.key):imp.sel.delete(x.key));focusSel=`[data-pgall="${el.dataset.pgall}"]`;}
   else return;
   impCoverage(false);$('#impErr2').textContent='';drawImp();
   const f=$('#impGroups '+focusSel);if(f)f.focus();
@@ -143,13 +144,13 @@ impDrop.addEventListener('drop',e=>{e.preventDefault();impLoadFile(e.dataTransfe
 $('#impFile').addEventListener('change',e=>impLoadFile(e.target.files[0]));
 $('#impSample').onclick=()=>openSettings();
 $('#impCancel2').onclick=()=>{impDiscardOpen();impReset();renderImpFiles();$('#impDrop').focus();};
-$('#impSave').onclick=()=>{if(!impSelected().length){$('#impErr2').textContent='Označite barem jedan ispravan nalog.';return;}impCommit(false);};
+$('#impSave').onclick=()=>{if(!impSelected().length){$('#impErr2').textContent=t('imp.errNone');return;}impCommit(false);};
 $('#impSign').onclick=()=>{
-  const sel=impSelected();if(!sel.length){$('#impErr2').textContent='Označite barem jedan ispravan nalog.';return;}
-  const fees=r2(sel.reduce((s,t)=>s+t.fee,0)),gs=imp.res.groups.filter(g=>g.txs.some(t=>imp.sel.has(t.key)));
+  const sel=impSelected();if(!sel.length){$('#impErr2').textContent=t('imp.errNone');return;}
+  const fees=r2(sel.reduce((s,x)=>s+x.fee,0)),gs=imp.res.groups.filter(g=>g.txs.some(x=>imp.sel.has(x.key)));
   const accs=[...new Set(gs.map(g=>g.acc.name))];
-  const nToday=sel.filter(t=>t.sepa&&imp.res.groups[t.g].reqDate<=TODAY).length,nFut=sel.filter(t=>imp.res.groups[t.g].reqDate>TODAY).length,nNon=sel.filter(t=>!t.sepa&&imp.res.groups[t.g].reqDate<=TODAY).length;
-  $('#impSignSum').innerHTML=`Potpisujete <b>${sel.length}</b> ${plural(sel.length,'nalog','naloga','naloga')} iz datoteke <b>${esc(imp.file)}</b><br>Iznos: <b>${sumByCcy(sel)}</b> · naknade <b>${money(fees)}</b><br>S ${accs.length===1?'računa':'računa:'} ${accs.join(', ')}<br>${[nToday?`${nToday} SEPA s današnjim datumom izvršava se odmah`:'',nFut?`${nFut} s budućim datumom ide u najavu`:'',nNon?`${nNon} non SEPA ostaje u obradi`:''].filter(Boolean).join(' · ')}`;
+  const nToday=sel.filter(x=>x.sepa&&imp.res.groups[x.g].reqDate<=TODAY).length,nFut=sel.filter(x=>imp.res.groups[x.g].reqDate>TODAY).length,nNon=sel.filter(x=>!x.sepa&&imp.res.groups[x.g].reqDate<=TODAY).length;
+  $('#impSignSum').innerHTML=`${tp('imp.signing',sel.length,{nb:`<b>${sel.length}</b>`,file:`<b>${esc(imp.file)}</b>`})}<br>${t('imp.signAmt',{amt:sumByCcy(sel),fees:money(fees)})}<br>${t(accs.length===1?'imp.fromAcc':'imp.fromAccs',{list:accs.join(', ')})}<br>${[nToday?t('imp.nToday',{n:nToday}):'',nFut?t('imp.nFut',{n:nFut}):'',nNon?t('imp.nNon',{n:nNon}):''].filter(Boolean).join(' · ')}`;
   imp.ch=makeChallenge();
   showChallenge($('#impChal'),imp.ch,c=>{imp.ch=c;});$('#impResp').value='';$('#impResp').removeAttribute('aria-invalid');$('#impErr3').textContent='';
   impStep(3);$('#impResp').focus();
@@ -167,71 +168,71 @@ export function impCommit(signed){
     const st=!signed?'draft':future?'sched':'pend';
     const audit=[{u:USER,a:'UVOZ DATOTEKE',ts,file:imp.file}];
     if(signed)audit.push({u:USER,a:'POTPIS',ts:nowTs()});
-    const t={via:'file',id:nextTxId(),no:nextOrderNo(),d:st==='sched'?g.reqDate:TODAY,tm:st==='sched'?'08:00':nowHM(),t:p.desc||'Nalog iz datoteke',cp:p.name,
+    const x={via:'file',id:nextTxId(),no:nextOrderNo(),d:st==='sched'?g.reqDate:TODAY,tm:st==='sched'?'08:00':nowHM(),t:p.desc||'Nalog iz datoteke',cp:p.name,
       iban:p.iban?fmtIban(p.iban):p.othr,city:p.town||undefined,ctry:p.ctry||undefined,ref:p.refDisp||undefined,kind,amt:-p.eur,fee:p.fee,st,acc:a.id,ic:'file-import',
       exec:'Standardno',costOpt:p.costOpt,purpose:p.purp||null,purposeCat:p.ctgy||null,audit,balAfter:null,src:imp.file,impId,reqDate:g.reqDate,sepa:p.sepa};
-    if(fx){t.orig=`${nf.format(p.amt)} ${p.ccy}`;t.fx=rateTxt(p.ccy);}
-    const v=p.iban&&vopFor(p.iban,p.name);if(v)t.vop=v.tag;
-    addOrder(t);
+    if(fx){x.orig=`${nf.format(p.amt)} ${p.ccy}`;x.fx=rateTxt(p.ccy);}
+    const v=p.iban&&vopFor(p.iban,p.name);if(v)x.vop=v.tag;
+    addOrder(x);
     if(st==='pend')updateAccount(a.id,{avail:r2(a.avail-p.eur-p.fee),res:r2((a.res||0)+p.eur+p.fee)});
-    out.push(t);
+    out.push(x);
   }));
-  addImport({id:impId,file:imp.file,ts,total:impTxs().length,count:out.length,sum:r2(out.reduce((s,t)=>s-t.amt,0)),txIds:out.map(t=>t.id),discarded:false});
+  addImport({id:impId,file:imp.file,ts,total:impTxs().length,count:out.length,sum:r2(out.reduce((s,x)=>s-x.amt,0)),txIds:out.map(x=>x.id),discarded:false});
   imp.done=out;impStep(4);renderImpDone();$('#impClose').focus();
-  out.filter(t=>t.st==='pend'&&t.sepa).forEach((t,i)=>scheduleExec(t,2500+i*500));
+  out.filter(x=>x.st==='pend'&&x.sepa).forEach((x,i)=>scheduleExec(x,2500+i*500));
 }
 export function renderImpDone(){
   if(!imp||!imp.done)return;
-  const ts=imp.done,signed=ts.some(t=>t.st!=='draft'),cnt={};
-  ts.forEach(t=>cnt[t.st]=(cnt[t.st]||0)+1);
-  const allOk=ts.every(t=>t.st==='ok'),fees=r2(ts.reduce((s,t)=>s+(t.fee||0),0)),sum=r2(ts.reduce((s,t)=>s-t.amt,0));
+  const ts=imp.done,signed=ts.some(x=>x.st!=='draft'),cnt={};
+  ts.forEach(x=>cnt[x.st]=(cnt[x.st]||0)+1);
+  const allOk=ts.every(x=>x.st==='ok'),fees=r2(ts.reduce((s,x)=>s+(x.fee||0),0)),sum=r2(ts.reduce((s,x)=>s-x.amt,0));
   $('#impDoneIc').innerHTML=`<i class="ti ti-${signed?'circle-check':'device-floppy'}" aria-hidden="true"></i>`;
-  $('#impDoneTitle').textContent=!signed?'Nalozi spremljeni bez potpisa':allOk?'Uvezeni nalozi izvršeni':'Uvezeni nalozi potpisani';
-  $('#impDoneRef').textContent=`${imp.file} · ${ts.length} ${plural(ts.length,'nalog','naloga','naloga')} · ${Object.entries(cnt).map(([s,n])=>`${ST[s][0]}: ${n}`).join(' · ')}`;
+  $('#impDoneTitle').textContent=!signed?t('imp.doneSaved'):allOk?t('imp.doneExec'):t('imp.doneSigned');
+  $('#impDoneRef').textContent=`${imp.file} · ${tp('imp.orders',ts.length)} · ${Object.entries(cnt).map(([s,n])=>`${ST[s][0]}: ${n}`).join(' · ')}`;
   $('#impDoneSteps').hidden=!signed;
-  $('#impDoneSteps').innerHTML=`<li class="done"><i class="ti ti-check" aria-hidden="true"></i>Potpisan</li><li class="${allOk?'done':'active'}">${allOk?'<i class="ti ti-check" aria-hidden="true"></i>':''}U obradi</li><li class="${allOk?'done':''}">${allOk?'<i class="ti ti-check" aria-hidden="true"></i>':''}Izvršen</li>`;
-  $('#impDoneList').innerHTML=ts.map(t=>`<li class="so"><div class="so-main"><div class="so-top"><span class="ttl">${esc(t.cp)}</span><span class="amt">${t.orig?'−'+t.orig:money(t.amt)}</span></div><div class="so-meta"><span class="badge ${ST[t.st][1]}">${ST[t.st][0]}</span>${t.st==='sched'?`<span>izvršenje ${dHR(t.d)}.</span>`:''}${t.vop?vopBadge(t.vop):''}<span>Ref. ${txNo(t)}</span><span>Naknada ${money(t.fee||0)}</span></div></div></li>`).join('');
-  $('#impDoneSum').innerHTML=`Iznos ≈ ${money(sum)} · naknade ${money(fees)}<br>${!signed?'Nalozi čekaju potpis u panelu Čeka potpis.':[cnt.pend&&!allOk?'SEPA nalozi s današnjim datumom izvršavaju se za nekoliko sekundi; non SEPA nalozi ostaju u obradi.':'',cnt.sched?'Nalozi s budućim datumom su u najavi (filter Neizvršeni).':''].filter(Boolean).join('<br>')||'Svi nalozi su izvršeni.'}`;
+  $('#impDoneSteps').innerHTML=`<li class="done"><i class="ti ti-check" aria-hidden="true"></i>${t('sign.stepSigned')}</li><li class="${allOk?'done':'active'}">${allOk?'<i class="ti ti-check" aria-hidden="true"></i>':''}${t('sign.stepPend')}</li><li class="${allOk?'done':''}">${allOk?'<i class="ti ti-check" aria-hidden="true"></i>':''}${t('sign.stepDone')}</li>`;
+  $('#impDoneList').innerHTML=ts.map(x=>`<li class="so"><div class="so-main"><div class="so-top"><span class="ttl">${esc(x.cp)}</span><span class="amt">${x.orig?'−'+x.orig:money(x.amt)}</span></div><div class="so-meta"><span class="badge ${ST[x.st][1]}">${ST[x.st][0]}</span>${x.st==='sched'?`<span>${t('imp.execOn',{date:dHR(x.d)})}</span>`:''}${x.vop?vopBadge(x.vop):''}<span>${t('sign.refShort',{no:txNo(x)})}</span><span>${t('sign.fee',{fee:money(x.fee||0)})}</span></div></div></li>`).join('');
+  $('#impDoneSum').innerHTML=`${t('imp.doneAmt',{amt:money(sum),fees:money(fees)})}<br>${!signed?t('imp.doneDraft'):[cnt.pend&&!allOk?t('imp.donePend'):'',cnt.sched?t('imp.doneSched'):''].filter(Boolean).join('<br>')||t('sign.allExec')}`;
 }
 $('#impAgain').onclick=()=>{impReset();$('#impDrop').focus();};
 // Prikaži u prometu: all imported orders highlighted, details of the first
-$('#impClose').onclick=()=>goToPromet({ids:(imp&&imp.done||[]).map(t=>t.id)});
+$('#impClose').onclick=()=>goToPromet({ids:(imp&&imp.done||[]).map(x=>x.id)});
 
 /* ---------- Imported files ---------- */
 // File state from the statuses of its imported orders
 export function impState(e){
-  if(e.discarded)return['Odbačeno','b-rej'];
-  const ts=e.txIds.map(id=>getTx(id)).filter(Boolean),dr=ts.filter(t=>t.st==='draft').length;
-  if(ts.length&&dr===ts.length)return['Spremljeno bez potpisa','b-draft'];
-  if(dr||e.count<e.total)return['Djelomično potpisano','b-pend'];
-  return['Potpisano','b-ok'];
+  if(e.discarded)return[t('imp.stDiscarded'),'b-rej'];
+  const ts=e.txIds.map(id=>getTx(id)).filter(Boolean),dr=ts.filter(x=>x.st==='draft').length;
+  if(ts.length&&dr===ts.length)return[t('imp.stSaved'),'b-draft'];
+  if(dr||e.count<e.total)return[t('imp.stPartial'),'b-pend'];
+  return[t('imp.stSigned'),'b-ok'];
 }
 const impTs=ts=>`${dHR(ts.slice(0,10))}. ${ts.slice(11,16)}`;
 let impSel=null;
 export function renderImpFiles(){
   const l=getImports();
-  $('#impFilesSum').textContent=l.length?`${l.length} ${plural(l.length,'datoteka','datoteke','datoteka')}`:'';
-  if(!l.length){$('#impFiles').innerHTML='<div class="stmt-empty">Još nema učitanih datoteka. Učitajte datoteku pain.001 iznad.</div>';renderImpAside();return;}
-  $('#impFiles').innerHTML=`<table class="stmt-table imp-ftable" aria-label="Učitane datoteke"><thead><tr><th scope="col">Datoteka</th><th scope="col">Učitano</th><th scope="col" class="r">Naloga</th><th scope="col" class="r">Ukupan iznos</th><th scope="col">Stanje</th></tr></thead><tbody>${l.map(e=>{
+  $('#impFilesSum').textContent=l.length?tp('imp.files',l.length):'';
+  if(!l.length){$('#impFiles').innerHTML=`<div class="stmt-empty">${t('imp.filesEmpty')}</div>`;renderImpAside();return;}
+  $('#impFiles').innerHTML=`<table class="stmt-table imp-ftable" aria-label="${t('imp.filesTable')}"><thead><tr><th scope="col">${t('imp.thFile')}</th><th scope="col">${t('imp.thLoaded')}</th><th scope="col" class="r">${t('imp.thCount')}</th><th scope="col" class="r">${t('imp.thTotal')}</th><th scope="col">${t('imp.thState')}</th></tr></thead><tbody>${l.map(e=>{
     const [st,cls]=impState(e),on=impSel===e.id;
-    return `<tr class="st-row${on?' selected':''}" data-imp="${e.id}" tabindex="0" aria-label="Datoteka ${esc(e.file)}, ${st}"${on?' aria-current="true"':''}>
+    return `<tr class="st-row${on?' selected':''}" data-imp="${e.id}" tabindex="0" aria-label="${t('imp.fileRow',{file:esc(e.file),st})}"${on?' aria-current="true"':''}>
       <td><i class="ti ti-file-code" aria-hidden="true"></i> ${esc(e.file)}</td><td>${impTs(e.ts)}</td>
-      <td class="r">${e.discarded?`<span class="muted">${e.total}</span>`:e.count<e.total?`${e.count} od ${e.total}`:e.count}</td>
+      <td class="r">${e.discarded?`<span class="muted">${e.total}</span>`:e.count<e.total?t('imp.countOf',{c:e.count,n:e.total}):e.count}</td>
       <td class="r">${e.discarded?'':money(e.sum)}</td><td><span class="badge ${cls}">${st}</span></td></tr>`;}).join('')}</tbody></table>`;
   renderImpAside();
 }
 const drawer=sideDrawer($('#impAside'),$('#impAsideBack'));
 function renderImpAside(){
   const as=$('#impAside'),e=impSel?getImports().find(x=>x.id===impSel):null;
-  if(!e){impSel=null;as.classList.remove('detail','open');as.innerHTML='<div class="card panel"><h3>Nalozi iz datoteke</h3><div class="sub" style="white-space:normal">Odaberite učitanu datoteku za prikaz njenih naloga.</div></div>';drawer.sync();return;}
+  if(!e){impSel=null;as.classList.remove('detail','open');as.innerHTML=`<div class="card panel"><h3>${t('imp.asideTitle')}</h3><div class="sub" style="white-space:normal">${t('imp.asideHint')}</div></div>`;drawer.sync();return;}
   const ts=e.txIds.map(id=>getTx(id)).filter(Boolean),[st,cls]=impState(e);
   as.classList.add('detail');
   as.innerHTML=`<div class="card panel">
-    <h3 class="dhead"><span>${esc(e.file)}</span><button type="button" class="ghost" id="impCloseD" aria-label="Zatvori naloge datoteke"><i class="ti ti-x" aria-hidden="true"></i></button></h3>
+    <h3 class="dhead"><span>${esc(e.file)}</span><button type="button" class="ghost" id="impCloseD" aria-label="${t('imp.closeAside')}"><i class="ti ti-x" aria-hidden="true"></i></button></h3>
     <div class="dbadges"><span class="badge ${cls}">${st}</span></div>
-    <dl class="kv kv-tight"><dt>Učitano</dt><dd>${impTs(e.ts)}</dd><dt>Naloga</dt><dd>${e.discarded?`${e.total} u datoteci, nije uvezeno`:`${e.count} od ${e.total}`}</dd>${e.discarded?'':`<dt>Ukupno</dt><dd>${money(e.sum)}</dd>`}</dl>
-    ${e.discarded?'<div class="sub" style="white-space:normal;margin-top:10px">Datoteka je odbačena; nalozi nisu uvezeni.</div>':`<div class="pv-items">${ts.map(t=>`<div class="li"><span class="ico"><i class="ti ti-${t.ic||'send'}" aria-hidden="true"></i></span><span class="li-m"><span>${esc(t.cp)}</span><span class="sub">${esc(t.t)}</span><span class="badge ${ST[t.st][1]}">${ST[t.st][0]}</span></span><span class="r">${t.orig?'−'+t.orig:money(t.amt)}</span></div>`).join('')}</div>
-    <div class="dactions pv-acts" style="margin-top:12px"><a class="btn" href="#/pregled-naloga?datoteka=${e.id}"><i class="ti ti-list-check" aria-hidden="true"></i>Prikaži u pregledu naloga</a></div>`}
+    <dl class="kv kv-tight"><dt>${t('imp.thLoaded')}</dt><dd>${impTs(e.ts)}</dd><dt>${t('imp.thCount')}</dt><dd>${e.discarded?t('imp.notImported',{n:e.total}):t('imp.countOf',{c:e.count,n:e.total})}</dd>${e.discarded?'':`<dt>${t('imp.total')}</dt><dd>${money(e.sum)}</dd>`}</dl>
+    ${e.discarded?`<div class="sub" style="white-space:normal;margin-top:10px">${t('imp.discardedTxt')}</div>`:`<div class="pv-items">${ts.map(x=>`<div class="li"><span class="ico"><i class="ti ti-${x.ic||'send'}" aria-hidden="true"></i></span><span class="li-m"><span>${esc(x.cp)}</span><span class="sub">${esc(x.t)}</span><span class="badge ${ST[x.st][1]}">${ST[x.st][0]}</span></span><span class="r">${x.orig?'−'+x.orig:money(x.amt)}</span></div>`).join('')}</div>
+    <div class="dactions pv-acts" style="margin-top:12px"><a class="btn" href="#/pregled-naloga?datoteka=${e.id}"><i class="ti ti-list-check" aria-hidden="true"></i>${t('imp.showInOrders')}</a></div>`}
   </div>`;
   drawer.sync();
 }

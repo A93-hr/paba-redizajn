@@ -1,4 +1,5 @@
 /* Shared UI helpers: text, segmented controls, toast, modals, challenge/response for signing, copying. */
+import {t} from '../core/i18n.js';
 import {$} from '../core/util.js';
 export const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 export const norm=s=>s.toLowerCase().replace(/đ/g,'d').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[–—]/g,'-').replace(/\s+/g,' ').trim();
@@ -24,18 +25,18 @@ export function showChallenge(el,ch,onRenew){
   clearInterval(box._chalT);let warned=false;
   live.textContent='';btn.hidden=true;tm.classList.remove('warn','expired');
   btn.onclick=()=>{
-    if(ch.expired){const n=makeChallenge();if(onRenew)onRenew(n);showChallenge(el,n,onRenew);live.textContent='Novi challenge je spreman. Upišite ga u token.';return;}
-    ch.exp=Date.now()+CHAL_TTL;warned=false;btn.hidden=true;tm.classList.remove('warn');live.textContent='Vrijeme je produljeno za 1 minutu.';tick();
+    if(ch.expired){const n=makeChallenge();if(onRenew)onRenew(n);showChallenge(el,n,onRenew);live.textContent=t('ui.chalReady');return;}
+    ch.exp=Date.now()+CHAL_TTL;warned=false;btn.hidden=true;tm.classList.remove('warn');live.textContent=t('ui.chalExtended');tick();
   };
   const tick=()=>{
     const ms=ch.exp-Date.now(),sec=Math.max(0,Math.ceil(ms/1000));
     if(ms<=0){
       ch.expired=true;clearInterval(box._chalT);tm.classList.add('expired');tm.classList.remove('warn');
-      left.textContent='Challenge je istekao.';btn.textContent='Novi challenge';btn.hidden=false;
-      live.textContent='Challenge je istekao. Odaberite Novi challenge.';return;
+      left.textContent=t('ui.chalExpired');btn.textContent=t('ui.chalNew');btn.hidden=false;
+      live.textContent=t('ui.chalExpiredLive');return;
     }
-    left.textContent=`Vrijedi još ${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}`;
-    if(ms<=CHAL_WARN&&!warned){warned=true;tm.classList.add('warn');btn.textContent='Produlji vrijeme';btn.hidden=false;live.textContent='Challenge ističe za 30 sekundi. Možete produljiti vrijeme.';}
+    left.textContent=t('ui.chalLeft',{time:`${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}`});
+    if(ms<=CHAL_WARN&&!warned){warned=true;tm.classList.add('warn');btn.textContent=t('ui.chalExtend');btn.hidden=false;live.textContent=t('ui.chalWarn');}
   };
   tick();box._chalT=setInterval(tick,1000);
 }
@@ -43,9 +44,9 @@ export function showChallenge(el,ch,onRenew){
 export function checkResp(inp,err,expected){
   const ch=expected&&typeof expected==='object'?expected:null,resp=ch?ch.resp:expected;
   const bad=m=>{inp.setAttribute('aria-invalid','true');err.textContent=m;inp.focus();return false;};
-  if(ch&&(ch.expired||Date.now()>ch.exp))return bad('Challenge je istekao. Odaberite Novi challenge i upišite novi odgovor.');
-  if(inp.value.length!==8)return bad('Odgovor tokena ima 8 znamenki.');
-  if(inp.value!==resp)return bad('Neispravan odgovor tokena. Provjerite challenge i pokušajte ponovno.');
+  if(ch&&(ch.expired||Date.now()>ch.exp))return bad(t('ui.respExpired'));
+  if(inp.value.length!==8)return bad(t('ui.respLen'));
+  if(inp.value!==resp)return bad(t('ui.respBad'));
   return true;
 }
 // Response field: digits only (pasting "1234 5678" or "1234-5678" works), at most 8
@@ -97,7 +98,7 @@ export function registerModal(id,opts={}){
   modalReg.set(id,reg);
   if(ov.dataset.dlgx)return;ov.dataset.dlgx='1';
   const dlg=ov.querySelector('[role=dialog],[role=alertdialog]')||ov.firstElementChild;
-  dlg.insertAdjacentHTML('afterbegin','<button type="button" class="ghost dlg-x" aria-label="Zatvori"><i class="ti ti-x" aria-hidden="true"></i></button>');
+  dlg.insertAdjacentHTML('afterbegin',`<button type="button" class="ghost dlg-x" aria-label="${esc(t('common.close'))}"><i class="ti ti-x" aria-hidden="true"></i></button>`);
   dlg.querySelector('.dlg-x').addEventListener('click',()=>modalReg.get(id).close());
   ov.addEventListener('click',e=>{
     if(e.target!==ov)return;
@@ -149,9 +150,9 @@ export async function copyWithFeedback(btn,text,icon){
   catch(e){const ta=document.createElement('textarea');ta.value=text;ta.setAttribute('readonly','');ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();try{ok=document.execCommand('copy');}catch(e2){}ta.remove();}
   if(!btn)return ok;
   if(btn._copyT)clearTimeout(btn._copyT);else{btn._copyHtml=btn.innerHTML;btn._copyLabel=btn.getAttribute('aria-label');btn._copyTitle=btn.getAttribute('title');}
-  const msg=ok?'Kopirano':'Kopiranje nije uspjelo';
+  const msg=ok?t('ui.copiedShort'):t('ui.copyFailed');
   if(icon){btn.innerHTML=`<i class="ti ti-${ok?'check':'alert-triangle'}" aria-hidden="true"></i>`;btn.setAttribute('aria-label',msg);btn.title=msg;btn.classList.add('copied');}
-  else btn.textContent=ok?'Kopirano ✓':msg;
+  else btn.textContent=ok?t('common.copied'):msg;
   btn._copyT=setTimeout(()=>{
     btn.innerHTML=btn._copyHtml;btn._copyT=null;btn.classList.remove('copied');
     if(btn._copyLabel!==null)btn.setAttribute('aria-label',btn._copyLabel);

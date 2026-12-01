@@ -2,8 +2,9 @@
    total of active savings by currency, details in the right column (drawer below 1280 px) with documents and history.
    "Zatraži prijevremeno zatvaranje" opens Zahtjevi with the type zatvaranje-depozita and the contract number in the message. */
 import {acc,getRequestTypes,getSaving,getSavings,state,subscribe} from '../core/store.js';
-import {SAV_KIND,SAV_STATUS,accruedToday,eksOf,interestTo,maturityOf,onMaturityLabel,productOf,rentPayout} from '../core/stednja.js';
-import {$,ccyAmt,pctTxt,plural} from '../core/util.js';
+import {SAV_KIND,SAV_STATUS,accruedToday,eksOf,interestTo,maturityOf,onMaturityLabel,productOf,rateTypeLabel,rentFreqLabel,rentPayout,savTypeLabel} from '../core/stednja.js';
+import {t,tp} from '../core/i18n.js';
+import {$,ccyAmt,pctTxt} from '../core/util.js';
 import {dHR,dl,ownerOf} from '../lib/docs.js';
 import {savDocs} from '../lib/stednja-pdf.js';
 import {curView} from '../router.js';
@@ -21,34 +22,34 @@ export function savDocData(s){
   return{no:s.no,signedAt:s.signedAt||(s.no?s.open+' 09:00:00':''),open:s.open,maturity,ownerName:s.holder||O.name,ownerAddr:`${O.street} ${O.no}, ${O.zip} ${O.city}`,productName:p.name||s.product,
     kind:s.kind,kindLabel:SAV_KIND[s.kind],type:s.type,amount:s.amount,ccy:s.ccy,term:s.term,rate:s.rate,rateType:s.rateType,eks,interest:interestTo(s.amount,s.rate,s.term),
     rentFreq:s.rentFreq,rentPay:s.kind==='renta'?rentPayout(s.amount,s.rate,s.rentFreq):0,onMaturityLabel:onMaturityLabel(s.onMaturity),
-    debitIban:a?a.iban:'',payoutIban:(acc(s.payoutAcc)||{}).iban||'',rateTable:Object.entries((p.rates||{})[s.ccy]||{}).map(([t,r])=>[t,r])};
+    debitIban:a?a.iban:'',payoutIban:(acc(s.payoutAcc)||{}).iban||'',rateTable:Object.entries((p.rates||{})[s.ccy]||{}).map(([m,r])=>[m,r])};
 }
 // Downloads one of the three documents; returns false if jsPDF is unavailable
 export async function downloadSavDoc(d,id){
   const doc=savDocs(d).find(x=>x.id===id);if(!doc||!window.jspdf)return false;
   const pdf=await doc.build();dl(pdf.output('blob'),doc.file);return true;
 }
-const totals=l=>{const t={};l.filter(s=>s.status==='active').forEach(s=>{t[s.ccy]=(t[s.ccy]||0)+s.amount;});return Object.entries(t).map(([c,v])=>ccyAmt(v,c)).join(' · ')||ccyAmt(0,'EUR');};
+const totals=l=>{const sum={};l.filter(s=>s.status==='active').forEach(s=>{sum[s.ccy]=(sum[s.ccy]||0)+s.amount;});return Object.entries(sum).map(([c,v])=>ccyAmt(v,c)).join(' · ')||ccyAmt(0,'EUR');};
 
 function table(l,own){
-  return `<table class="stmt-table sav-table" aria-label="${own?'Moje štednje':'Štednje – ovlaštenja'}"><thead><tr><th scope="col">Broj ugovora</th><th scope="col">Proizvod</th><th scope="col" class="c-kind">Vrsta</th><th scope="col">Status</th><th scope="col" class="c-open">Otvoreno</th><th scope="col">Dospijeće</th><th scope="col" class="r c-rate">Kamatna stopa</th><th scope="col" class="r">Stanje</th>${own?'<th scope="col" class="c-act"><span class="vh">Akcije</span></th>':''}</tr></thead><tbody>${l.map(s=>{
+  return `<table class="stmt-table sav-table" aria-label="${own?t('sav.mine'):t('sav.auth')}"><thead><tr><th scope="col">${t('sav.contractNo')}</th><th scope="col">${t('sav.product')}</th><th scope="col" class="c-kind">${t('sav.kind')}</th><th scope="col">${t('common.status')}</th><th scope="col" class="c-open">${t('sav.opened')}</th><th scope="col">${t('sav.maturity')}</th><th scope="col" class="r c-rate">${t('sav.rate')}</th><th scope="col" class="r">${t('sav.balance')}</th>${own?`<th scope="col" class="c-act"><span class="vh">${t('sav.actions')}</span></th>`:''}</tr></thead><tbody>${l.map(s=>{
     const p=productOf(s.product)||{},st=SAV_STATUS[s.status];
     return `<tr class="st-row${sv.sel===s.id?' selected':''}" data-sav="${s.id}" tabindex="0" aria-label="${esc(s.no)}, ${esc(p.name||'')}, ${st[0]}">
       <td class="mono">${esc(s.no)}</td><td class="tp-wrap">${esc(p.name||s.product)}${s.holder?`<div class="sub">${esc(s.holder)}</div>`:''}</td><td class="c-kind">${SAV_KIND[s.kind]}</td>
       <td><span class="badge ${st[1]}">${st[0]}</span></td><td class="c-open">${dHR(s.open)}.</td><td>${dHR(maturityOf(s))}.</td><td class="r c-rate">${pctTxt(s.rate)}</td><td class="r"><b>${ccyAmt(s.status==='closed'?0:s.amount,s.ccy)}</b></td>
-      ${own?`<td class="c-act"><button type="button" class="ghost ia" data-savmenu="${s.id}" aria-haspopup="menu" aria-expanded="false" aria-label="Akcije: ${esc(s.no)}" title="Akcije"><i class="ti ti-dots" aria-hidden="true"></i></button></td>`:''}</tr>`;}).join('')}</tbody></table>`;
+      ${own?`<td class="c-act"><button type="button" class="ghost ia" data-savmenu="${s.id}" aria-haspopup="menu" aria-expanded="false" aria-label="${t('sav.actions')}: ${esc(s.no)}" title="${t('sav.actions')}"><i class="ti ti-dots" aria-hidden="true"></i></button></td>`:''}</tr>`;}).join('')}</tbody></table>`;
 }
 function render(){
   menu.close();
   const mine=ownerSav().filter(s=>!s.auth),auth=ownerSav().filter(s=>s.auth);
-  $('#savTotal').textContent=`Ukupno aktivno: ${totals(mine)}`;
+  $('#savTotal').textContent=t('sav.totalActive',{sum:totals(mine)});
   const lm=mine.filter(byFilter),la=auth.filter(byFilter);
-  $('#savMineSum').textContent=`Aktivno: ${totals(mine)}`;
-  $('#savMine').innerHTML=!mine.length?'<div class="stmt-empty sav-empty"><p>Nemate otvorenih štednji.</p><a class="btn primary" href="#/stednja/nova"><i class="ti ti-plus" aria-hidden="true"></i>Nova štednja</a></div>'
-    :lm.length?table(lm,true):'<div class="stmt-empty">Nema štednji za odabrani filter.</div>';
+  $('#savMineSum').textContent=t('sav.active',{sum:totals(mine)});
+  $('#savMine').innerHTML=!mine.length?`<div class="stmt-empty sav-empty"><p>${t('sav.noneOpen')}</p><a class="btn primary" href="#/stednja/nova"><i class="ti ti-plus" aria-hidden="true"></i>${t('sav.newBtn')}</a></div>`
+    :lm.length?table(lm,true):`<div class="stmt-empty">${t('sav.noneFilter')}</div>`;
   $('#savAuthCard').hidden=!auth.length;
-  $('#savAuthSum').textContent=auth.length?`Aktivno: ${totals(auth)}`:'';
-  $('#savAuth').innerHTML=la.length?table(la,false):'<div class="stmt-empty">Nema štednji za odabrani filter.</div>';
+  $('#savAuthSum').textContent=auth.length?t('sav.active',{sum:totals(auth)}):'';
+  $('#savAuth').innerHTML=la.length?table(la,false):`<div class="stmt-empty">${t('sav.noneFilter')}</div>`;
   renderAside();
 }
 
@@ -60,27 +61,27 @@ function renderAside(){
   if(!s||s.owner!==state.subj){
     sv.sel=null;as.classList.remove('detail','open');
     const n=ownerSav().filter(x=>!x.auth&&x.status==='active').length;
-    as.innerHTML=`<div class="card panel"><h3>Štednja</h3><p class="sav-side-p">${n?`Imate ${n} ${plural(n,'aktivnu štednju','aktivne štednje','aktivnih štednji')}. Kliknite štednju u tablici za detalje, dokumente i povijest.`:'Nemate aktivnih štednji.'}</p>
-      <dl class="kv kv-sec"><dt><span data-term="EKS">EKS</span></dt><dd>efektivna kamatna stopa: godišnji prinos s uključenim načinom isplate kamate</dd><dt>Renta</dt><dd>kamata se isplaćuje periodično na vaš račun</dd></dl>
-      <a class="btn primary" href="#/stednja/nova"><i class="ti ti-plus" aria-hidden="true"></i>Nova štednja</a></div>`;
+    as.innerHTML=`<div class="card panel"><h3>${t('sav.title')}</h3><p class="sav-side-p">${n?tp('sav.haveActive',n):t('sav.noneActive')}</p>
+      <dl class="kv kv-sec"><dt><span data-term="EKS">${t('sav.eks')}</span></dt><dd>${t('sav.eksDef')}</dd><dt>${t('sav.renta')}</dt><dd>${t('sav.rentaDef')}</dd></dl>
+      <a class="btn primary" href="#/stednja/nova"><i class="ti ti-plus" aria-hidden="true"></i>${t('sav.newBtn')}</a></div>`;
     drawer.sync();return;
   }
   const p=productOf(s.product)||{},st=SAV_STATUS[s.status],eks=eksOf(s.rate,s.term,s.kind,s.rentFreq),own=!s.auth;
   const audit=s.audit||[{u:'MARKO HORVAT',a:'UNOS',ts:`${s.open} 09:00:12`},{u:'MARKO HORVAT',a:'POTPIS',ts:`${s.open} 09:01:40`}];
   as.classList.add('detail');
   as.innerHTML=`<div class="card panel">
-    <h3 class="dhead"><span>Štednja ${esc(s.no)}</span><button type="button" class="ghost" id="savCloseD" aria-label="Zatvori detalje štednje"><i class="ti ti-x" aria-hidden="true"></i></button></h3>
+    <h3 class="dhead"><span>${t('sav.headNo',{no:esc(s.no)})}</span><button type="button" class="ghost" id="savCloseD" aria-label="${t('sav.closeD')}"><i class="ti ti-x" aria-hidden="true"></i></button></h3>
     <div class="detail-amt">${ccyAmt(s.status==='closed'?0:s.amount,s.ccy)}</div>
-    <div class="dbadges"><span class="badge ${st[1]}">${st[0]}</span><span class="badge b-neu">${SAV_KIND[s.kind]}</span>${s.auth?'<span class="badge b-neu">Ovlaštenje</span>':''}</div>
-    ${kvRows([['Broj ugovora',`<span class="mono">${esc(s.no)}</span>`],['Proizvod',esc(p.name||s.product)],['Vrsta',`${SAV_KIND[s.kind]} · ${esc(s.type)}`],s.holder?['Vlasnik',esc(s.holder)]:[0,null],
-      ['Iznos i valuta',ccyAmt(s.amount,s.ccy)],['Ročnost',`${s.term} mj.`],['Otvoreno',dHR(s.open)+'.'],['Dospijeće',dHR(maturityOf(s))+'.'],s.closed?['Zatvoreno',dHR(s.closed)+'.']:[0,null],
-      ['Kamatna stopa',`${pctTxt(s.rate)} godišnje, ${s.rateType}`],['EKS',pctTxt(eks)],['Obračunata kamata',`${ccyAmt(accruedToday(s),s.ccy)} <span class="sub">informativno, do ${s.status==='active'?'danas':'dospijeća'}</span>`],
-      ['Na dospijeću',esc(onMaturityLabel(s.onMaturity))],s.kind==='renta'?['Isplata rente',`${esc(s.rentFreq)}, ${ccyAmt(rentPayout(s.amount,s.rate,s.rentFreq),s.ccy)} po isplati`]:[0,null],
-      own?['Račun terećenja',esc(accLabel(s.debitAcc))]:[0,null],own?['Račun za prijenos',esc(accLabel(s.payoutAcc))]:[0,null]])}
-    ${own&&s.status==='active'?`<div class="dactions"><button type="button" class="btn" data-savclose="${s.id}"><i class="ti ti-message-2" aria-hidden="true"></i>Zatraži prijevremeno zatvaranje</button></div>`:''}
-    ${own?`<div class="pv-head sub">Dokumenti</div><ul class="sav-docs">${savDocs(savDocData(s)).map(d=>`<li><span><b>${esc(d.title)}</b><span class="sub">${esc(d.desc)}</span></span><button type="button" class="btn" data-savdoc="${d.id}" data-sid="${s.id}"><i class="ti ti-file-type-pdf" aria-hidden="true"></i>Preuzmi</button></li>`).join('')}</ul>`:''}
-    <div class="pv-head sub">Povijest</div>
-    <table class="audit" aria-label="Povijest štednje"><thead><tr><th scope="col">Korisnik</th><th scope="col">Akcija</th><th scope="col">Vrijeme</th></tr></thead><tbody>${audit.map(x=>`<tr><td>${esc(x.u)}</td><td>${esc(x.a)}</td><td>${dHR(x.ts.slice(0,10))}. ${x.ts.slice(11,16)}</td></tr>`).join('')}</tbody></table>
+    <div class="dbadges"><span class="badge ${st[1]}">${st[0]}</span><span class="badge b-neu">${SAV_KIND[s.kind]}</span>${s.auth?`<span class="badge b-neu">${t('sav.authBadge')}</span>`:''}</div>
+    ${kvRows([[t('sav.contractNo'),`<span class="mono">${esc(s.no)}</span>`],[t('sav.product'),esc(p.name||s.product)],[t('sav.kind'),`${SAV_KIND[s.kind]} · ${esc(savTypeLabel(s.type))}`],s.holder?[t('sav.holder'),esc(s.holder)]:[0,null],
+      [t('sav.amountCcy'),ccyAmt(s.amount,s.ccy)],[t('sav.term'),t('sav.months',{n:s.term})],[t('sav.opened'),dHR(s.open)+'.'],[t('sav.maturity'),dHR(maturityOf(s))+'.'],s.closed?[t('sav.closed'),dHR(s.closed)+'.']:[0,null],
+      [t('sav.rate'),t('sav.ratePa',{rate:pctTxt(s.rate),type:rateTypeLabel(s.rateType)})],[t('sav.eks'),pctTxt(eks)],[t('sav.accrued'),`${ccyAmt(accruedToday(s),s.ccy)} <span class="sub">${s.status==='active'?t('sav.infoToday'):t('sav.infoMaturity')}</span>`],
+      [t('sav.onMaturity'),esc(onMaturityLabel(s.onMaturity))],s.kind==='renta'?[t('sav.rentPay'),t('sav.perPayout',{freq:esc(rentFreqLabel(s.rentFreq)),amt:ccyAmt(rentPayout(s.amount,s.rate,s.rentFreq),s.ccy)})]:[0,null],
+      own?[t('sav.debitAcc'),esc(accLabel(s.debitAcc))]:[0,null],own?[t('sav.payoutAcc'),esc(accLabel(s.payoutAcc))]:[0,null]])}
+    ${own&&s.status==='active'?`<div class="dactions"><button type="button" class="btn" data-savclose="${s.id}"><i class="ti ti-message-2" aria-hidden="true"></i>${t('sav.earlyClose')}</button></div>`:''}
+    ${own?`<div class="pv-head sub">${t('sav.docs')}</div><ul class="sav-docs">${savDocs(savDocData(s)).map(d=>`<li><span><b>${esc(d.title)}</b><span class="sub">${esc(d.desc)}</span></span><button type="button" class="btn" data-savdoc="${d.id}" data-sid="${s.id}"><i class="ti ti-file-type-pdf" aria-hidden="true"></i>${t('common.download')}</button></li>`).join('')}</ul>`:''}
+    <div class="pv-head sub">${t('sav.history')}</div>
+    <table class="audit" aria-label="${t('sav.historyAria')}"><thead><tr><th scope="col">${t('sav.colUser')}</th><th scope="col">${t('sav.colAction')}</th><th scope="col">${t('sav.colTime')}</th></tr></thead><tbody>${audit.map(x=>`<tr><td>${esc(x.u)}</td><td>${esc(x.a)}</td><td>${dHR(x.ts.slice(0,10))}. ${x.ts.slice(11,16)}</td></tr>`).join('')}</tbody></table>
   </div>`;
   drawer.sync();
 }
@@ -92,17 +93,17 @@ function closeSav(){const id=sv.sel;sv.sel=null;$('#savAside').classList.remove(
 // Early closing: Zahtjevi with the closing request type (if it exists and is active) and the contract number in the message
 export function requestEarlyClose(id){
   const s=getSaving(id);if(!s)return;
-  const t=getRequestTypes().find(x=>x.id==='zatvaranje-depozita'&&x.active);
-  location.hash=t?`#/zahtjevi?vrsta=${t.id}&poruka=${encodeURIComponent(`Molim prijevremeno zatvaranje depozita, ugovor ${s.no}.`)}`:'#/zahtjevi?fokus=vrsta';
+  const rt=getRequestTypes().find(x=>x.id==='zatvaranje-depozita'&&x.active);
+  location.hash=rt?`#/zahtjevi?vrsta=${rt.id}&poruka=${encodeURIComponent(t('sav.earlyCloseMsg',{no:s.no}))}`:'#/zahtjevi?fokus=vrsta';
 }
 
 /* ---- Row menu ⋯ ---- */
 const menu=rowMenu($('#savRowMenu'),{isActive:()=>curView==='sav',
   render:id=>{const s=getSaving(id);if(!s)return '';
-    return `<button type="button" role="menuitem" data-m="detail"><i class="ti ti-list-details" aria-hidden="true"></i>Detalji</button><button type="button" role="menuitem" data-m="doc"><i class="ti ti-file-type-pdf" aria-hidden="true"></i>Preuzmi ugovor (PDF)</button>${s.status==='active'?'<button type="button" role="menuitem" data-m="close"><i class="ti ti-message-2" aria-hidden="true"></i>Zatraži prijevremeno zatvaranje</button>':''}`;},
+    return `<button type="button" role="menuitem" data-m="detail"><i class="ti ti-list-details" aria-hidden="true"></i>${t('common.details')}</button><button type="button" role="menuitem" data-m="doc"><i class="ti ti-file-type-pdf" aria-hidden="true"></i>${t('sav.dlContract')}</button>${s.status==='active'?`<button type="button" role="menuitem" data-m="close"><i class="ti ti-message-2" aria-hidden="true"></i>${t('sav.earlyClose')}</button>`:''}`;},
   onAct:async(a,id)=>{
     if(a==='detail')openSav(id,true);
-    else if(a==='doc'){const ok=await downloadSavDoc(savDocData(getSaving(id)),'ugovor');announce(ok?'Ugovor je preuzet.':'PDF nije dostupan (jsPDF nije učitan).');}
+    else if(a==='doc'){const ok=await downloadSavDoc(savDocData(getSaving(id)),'ugovor');announce(ok?t('sav.contractDl'):t('sav.noPdf'));}
     else requestEarlyClose(id);
   }});
 
@@ -119,7 +120,7 @@ $('#savAside').addEventListener('click',async e=>{
   if(e.target.closest('#savCloseD'))return closeSav();
   const c=e.target.closest('[data-savclose]');if(c)return requestEarlyClose(+c.dataset.savclose);
   const d=e.target.closest('[data-savdoc]');
-  if(d){const ok=await downloadSavDoc(savDocData(getSaving(+d.dataset.sid)),d.dataset.savdoc);announce(ok?'Dokument je preuzet.':'PDF nije dostupan (jsPDF nije učitan).');}
+  if(d){const ok=await downloadSavDoc(savDocData(getSaving(+d.dataset.sid)),d.dataset.savdoc);announce(ok?t('sav.docDl'):t('sav.noPdf'));}
 });
 $('#savAsideBack').addEventListener('click',closeSav);
 document.addEventListener('keydown',e=>{if(curView==='sav'&&e.key==='Escape'&&sv.sel&&!openModalId())closeSav();});

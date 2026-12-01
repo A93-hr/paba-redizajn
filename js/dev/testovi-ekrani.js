@@ -3,6 +3,7 @@
    (filters, URL state, menus, modals, shared elements moved by the router). */
 import {TX,isVisible} from '../core/store.js';
 import {closeModal} from '../ui/common.js';
+import {t as tr} from '../core/i18n.js';
 import {openPay} from '../screens/brzo-placanje.js';
 import {A11Y_ROUTES} from './axe-provjera.js';
 import {frame,go,isShown,shownView,wait} from './test-lib.js';
@@ -63,7 +64,7 @@ const SPECIFIC={
     T('Modal brzog plaćanja: fokus u modalu, gumb Zatvori',async t=>{
       await go('#/');openPay();await wait(60);
       const d=document.querySelector('#payDlg');t.ok(d.classList.contains('open'),'modal otvoren');
-      t.ok(d.contains(document.activeElement),'fokus je u modalu');t.ok(d.querySelector('.dlg-x[aria-label="Zatvori"]'),'gumb × s aria-label');
+      t.ok(d.contains(document.activeElement),'fokus je u modalu');t.ok(d.querySelector(`.dlg-x[aria-label="${tr('common.close')}"]`),'gumb × s aria-label');
       closeModal('payDlg');await frame();t.ok(!d.classList.contains('open'),'modal zatvoren');
     })],
   '#/prometi':[
@@ -79,7 +80,7 @@ const SPECIFIC={
       qa('#trList tbody tr').forEach(r=>{const c=r.children;t.ok(!c[3].textContent.trim()&&c[4].textContent.trim(),`red ${r.dataset.trid}: samo stupac Uplata`);});
       document.querySelector('#trDir [data-v="all"]').click();await frame();t.ok(!/smjer=/.test(location.hash),'Sve uklanja smjer iz URL-a');
     }),
-    T('Prikazane su samo proknjižene stavke (status 8)',async t=>{
+    T('Prikazane su samo proknjižene stavke (status 7)',async t=>{
       await go('#/prometi');
       qa('#trList [data-trid]').forEach(r=>{const x=TX.find(y=>y.id===+r.dataset.trid);t.ok(x&&x.st==='ok',`stavka ${r.dataset.trid} je proknjižena`);});
     }),
@@ -87,7 +88,7 @@ const SPECIFIC={
       await go('#/prometi');const n=document.querySelector('#trPager [data-trpage]:not(:disabled) .ti-chevron-right');
       if(!n)return t.skip('samo jedna stranica');
       n.closest('button').click();await frame();t.ok(/str=2/.test(location.hash),'str=2 u URL-u');
-      document.querySelector('#trPager [aria-label="Prva stranica"]').click();await frame();t.ok(!/str=/.test(location.hash),'prva stranica');
+      document.querySelector('#trPager [data-trpage="1"]:not(:disabled)').click();await frame();t.ok(!/str=/.test(location.hash),'prva stranica');
     }),
     T('Izlaskom s Prometa Računi zadržavaju svoje razdoblje',async t=>{
       await go('#/');const before=pressed('#periodSeg');await go('#/prometi');await go('#/');
@@ -99,7 +100,7 @@ const SPECIFIC={
       const ids=qa('#sgnList .st-row').map(r=>+r.dataset.id).sort(),want=drafts().map(x=>x.id).sort();
       t.eq(ids,want,'nalozi u tablici');t.eq(document.querySelector('#sgnAll').disabled,!want.length,'Potpiši sve onemogućen bez naloga');
     }),
-    T('Zadano Svi računi; brojač u navigaciji',async t=>{await go('#/nalozi-za-potpis');t.eq(document.querySelector('#sgnPick b').textContent,'Svi računi');t.eq(badgeN('drafts'),drafts().length,'brojač nepotpisanih');}),
+    T('Zadano Svi računi; brojač u navigaciji',async t=>{await go('#/nalozi-za-potpis');t.eq(document.querySelector('#sgnPick b').textContent,tr('common.allAccounts'));t.eq(badgeN('drafts'),drafts().length,'brojač nepotpisanih');}),
     T('Panel s detaljima je na ovom ekranu',async t=>{await go('#/nalozi-za-potpis');t.ok(document.querySelector('#sgnView #aside'),'#aside premješten');})],
   '#/pregled-naloga':[
     T('Nema nepotpisanih naloga ni kartice Nepotpisani',async t=>{
