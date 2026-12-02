@@ -2,7 +2,9 @@
    document.title, active navigation item, accessible names, scrolling areas reachable by keyboard), plus Light screen rules and
    interactions that do not change data. Texts are compared through t() and elements found by id or data attribute, so the tests
    work in both languages. */
-import {isVisible,TX,unseenRejected,visible} from '../core/store.js';
+import {GUARANTEES} from '../core/seed.js';
+import {acc,isVisible,ownAccounts,state,TX,unseenRejected,visible} from '../core/store.js';
+import {money} from '../core/util.js';
 import {t as tr} from '../core/i18n.js';
 import {A11Y_ROUTES} from './axe-provjera.js';
 import {frame,go,isShown,shownView,wait} from './test-lib.js';
@@ -62,6 +64,19 @@ const SPECIFIC={
       const id=b.dataset.curacc,c=b.dataset.cur;b.click();await frame();
       t.eq(document.querySelector(`#accs [data-curacc="${id}"][data-cur="${c}"]`).getAttribute('aria-pressed'),'true',`${c} odabran`);
       document.querySelector(`#accs [data-curacc="${id}"][data-cur="EUR"]`).click();await frame();
+    }),
+    T('Kartica kredita: umjesto raspoloživog dospjelo i neplaćeno',async t=>{
+      await go('#/');const c=qa('#accs .acc,#accs .hero').find(el=>{const a=acc(el.dataset.acc);return a&&a.type==='Kredit'&&a.loan;});
+      if(!c)return t.skip('nema vidljivog kreditnog računa');
+      const a=acc(c.dataset.acc),due=a.loan.due?a.loan.due.amt:0;
+      t.eq(c.querySelector('.cap').textContent.trim(),tr('acc.dueUnpaid'),'natpis');t.eq(c.querySelector('.big').textContent.trim(),money(due),'iznos');
+      t.eq(c.querySelector('.big').classList.contains('neg'),due>0,'crveno samo kad postoji dug');
+    }),
+    T('Tema u izborniku profila: Svijetla i Tamna mijenjaju temu, izbor se vraća',async t=>{
+      await go('#/');const h=document.documentElement,seg=document.querySelector('#themeSeg');if(!seg)return t.ok(false,'#themeSeg postoji');
+      const was=(seg.querySelector('[aria-checked="true"]')||{}).dataset;const prev=was&&was.v||'system';
+      for(const v of ['dark','light']){seg.querySelector(`[data-v="${v}"]`).click();await frame();t.eq(h.dataset.theme,v,`tema ${v}`);t.eq(seg.querySelector(`[data-v="${v}"]`).getAttribute('aria-checked'),'true',`${v} označena`);}
+      seg.querySelector(`[data-v="${prev}"]`).click();await frame();
     }),
     T('Light nema Ctrl K palete',async t=>{await go('#/');key('keydown','k',{ctrlKey:true});await frame();t.ok(!document.querySelector('#overlay'),'paleta ne postoji');}),
     T('Ladica s detaljima: fokus, × i Escape vraća fokus na redak',async t=>{
@@ -126,6 +141,21 @@ const SPECIFIC={
     T('Nastavi bez iznosa javlja grešku uz polje',async t=>{
       await go('#/stednja/nova');document.querySelector('#snNext').click();await frame();
       t.ok(document.querySelector('#sn_amt_e').textContent.trim(),'tekst greške');t.eq(document.querySelector('#sn_amt').getAttribute('aria-invalid'),'true','aria-invalid');
+    })],
+  '#/krediti':[
+    T('Kartica za svaki kredit i jamstvo subjekta; odabir mijenja detalje',async t=>{
+      await go('#/krediti');
+      const want=ownAccounts(state.subj).filter(a=>a.type==='Kredit'&&a.loan&&a.loan.total).length+GUARANTEES.filter(g=>g.owner===state.subj).length,cards=qa('#krCards [data-loan]');
+      t.eq(cards.length,want,'broj kartica');if(!cards.length)return t.ok(!document.querySelector('#krNone').hidden,'poruka bez kredita');
+      t.eq(qa('#krCards [aria-pressed="true"]').length,1,'jedna odabrana kartica');
+      const last=cards[cards.length-1];last.click();await frame();
+      const sel=document.querySelector('#krCards [aria-pressed="true"]');t.eq(sel&&sel.dataset.loan,last.dataset.loan,'odabrana je kliknuta kartica');
+      cards[0].click();await frame();
+    }),
+    T('Rate sa statusom i PDF plana; bez kartice Tijek otplate',async t=>{
+      await go('#/krediti');if(!document.querySelector('#krCards [data-loan]'))return t.skip('nema kredita');
+      t.ok(!document.querySelector('#krAside .kr-strip'),'nema Tijeka otplate');
+      if(document.querySelector('#krPay')){t.ok(document.querySelector('#krPdf'),'Cijeli otplatni plan (PDF)');t.ok(qa('#krPlan tbody tr').length>0,'rate oko današnjeg datuma');}
     })],
   '#/mjenjacnica':[T('Tečajna lista; račun i valute su izvorni selecti',async t=>{
     await go('#/mjenjacnica');t.ok(qa('#fxRates tbody tr').length>0||!document.querySelector('#fxNone').hidden,'tečajna lista ili poruka bez podračuna');

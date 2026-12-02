@@ -8,13 +8,13 @@ Ova mapa (`light/`) je samostalna i ujedno referentno sučelje: što se ovdje vi
 
 - Statični poslužitelj iz korijena repozitorija, zatim `…/light/` (npr. `python3 -m http.server 8080` → http://localhost:8080/light/). Ne radi kao `file://`.
 - Prebacivanje verzija: izbornik profila → Postavke prikaza → **Prikaz: Light / Advanced** (izbor se pamti, obje verzije koriste iste podatke).
-- Provjera: **Dev → Testovi** (logika, ekrani, vizual), **Dev → Pristupačnost** (axe-core, svi ekrani), **Dev → Lokalizacija** (rječnici hr i en), **Dev → Stilski vodič** (komponente i Editor teme). Dev sekcija nije dio usluge za korisnika.
+- Provjera: **Dev → Testovi** (logika, ekrani, vizual u obje teme), **Dev → Pristupačnost** (axe-core, svi ekrani, obje teme), **Dev → Lokalizacija** (rječnici hr i en), **Dev → Stilski vodič** (komponente i Editor teme). Dev sekcija nije dio usluge za korisnika.
 
 ## Opseg faze 1 (ekrani)
 
 | Ekran | Što sadrži u Light verziji |
 |---|---|
-| Ljuska | Navigacija (na desktopu se sklapa na ikone, grupa Dev se sklapa; ispod 900 px ladica s gumbom izbornika), odabir klijenta (Firma d.o.o. / osobni), oznaka demo podataka, Obavijesti (zvono), Poruke banke, izbornik profila (Prikaz, Jezik, demo postavke, izjava o pristupačnosti, odjava). |
+| Ljuska | Navigacija (na desktopu se sklapa na ikone, grupa Dev se sklapa; ispod 900 px ladica s gumbom izbornika), odabir klijenta (Firma d.o.o. / osobni), oznaka demo podataka, Obavijesti (zvono), Poruke banke, izbornik profila (Prikaz, Jezik, Tema: Sustav / Svijetla / Tamna, demo postavke, izjava o pristupačnosti, odjava). |
 | Računi | **Kartice računa kao u Advanced verziji**: naziv s oznakom, IBAN s kopiranjem, raspoloživo, traka stanje/okvir/rezervirano s legendom (kredit: preostali dug i sljedeća rata), odabir valute za račune s deviznim podračunima, Uplata (štedni i kreditni) i izbornik ⋯ (isti kao u Advanced: Uplata, Prometi, Izvodi, Kopiraj IBAN, Promijeni naziv, E-mail za izvode, Limiti, Mjenjačnica). Najviše 3 kartice u redu, više računa u vrpci sa strelicama i povlačenjem, jedan račun široka kartica. Klik na karticu otvara Promete računa (nema odabira računa). Prijenos, Plati uplatnicu, banner nepotpisanih naloga, transakcije ovog mjeseca (stupci kao Advanced). |
 | Prometi | Proknjiženi promet računa ili podračuna; razdoblje (brzi odabiri i od–do), smjer, pretraga, poredak, iznos od–do, kanal obrade; pločice sažetka; straničenje; izvoz Excel, CSV, PDF, CAMT.053; filteri u URL-u. |
 | Izvodi | Dnevni izvodi u razdoblju (Ovaj mjesec, Prošli mjesec, Ova godina, od–do); po izvodu PDF, CAMT.053, pristupačni prikaz, promet dana; odabir i preuzimanje odabranih; sve u razdoblju; dostava izvoda. |
@@ -27,7 +27,8 @@ Ova mapa (`light/`) je samostalna i ujedno referentno sučelje: što se ovdje vi
 | Mjenjačnica | Konverzija između EUR i deviznih podračuna po tečajnoj listi, limit liste, potpis, zadnje konverzije, tečajna lista. Račun i valute su izvorni selecti. |
 | Štednja | Pregled i detalji štednji, dokumenti, prijevremeno zatvaranje kroz Zahtjeve; svaka vlastita aktivna ili dospjela štednja ima svoj štedni račun i uvijek se vidi na Računima (otvaranje štednje otvara i račun); otvaranje štednje u koracima (podaci, dokumenti, potpis, rezultat). |
 | Zahtjevi | Nova poruka po vrsti zahtjeva (vrste dolaze od banke), potpis, poslani zahtjevi. |
-| Kartice, Krediti | Prazne stranice „Dolazi uskoro – WIP“. |
+| Krediti | Kao Advanced: kartice za odabir (Moji krediti, Jamčite za), detalji (status, partija, ugovor; Plati ratu ili Plati dug kroz Novo plaćanje, Cijeli otplatni plan (PDF); pločice iduća rata, dospjeli dug, dani kašnjenja, preplata), rate oko današnjeg datuma s dospijećem i statusom; desno podaci o kreditu i jamci. Bez kartice Tijek otplate. Na Računima kartica kredita umjesto raspoloživog pokazuje „dospjelo“ (dospjelo i neplaćeno). |
+| Kartice | Prazna stranica „Dolazi uskoro – WIP“. |
 | Izjava o pristupačnosti | Razina, poznata ograničenja, prijava problema, nadzorno tijelo. |
 | Detalji transakcije | Jedna ladica na svim ekranima (na mobitelu preko cijelog zaslona): sažetak, platitelj, primatelj, iznos i pokriće, provjera primatelja, izvršenje, povijest naloga; Potpiši, Novi iz postojećeg, Potvrda, Pristupačni prikaz. |
 
@@ -48,7 +49,7 @@ Navigacija u ladici; tablice ispod 600 px postaju kartice (svaka vrijednost s na
 | Advanced | Light (faza 1) | Zašto |
 |---|---|---|
 | Ctrl K paleta, prečaci `/` i `N` | nema | Sve je dostupno kroz navigaciju; paleta je dodatan sloj stanja. |
-| Tamna tema, gustoća prikaza, postavka desnog panela | samo svijetla tema | Svaka tema udvostručuje vizualnu provjeru. |
+| Gustoća prikaza, postavka desnog panela | nema | Manje postavki; tamna tema postoji kao u Advanced verziji (isti tokeni). |
 | Desni panel Računa (Čeka potpis, U najavi, Najveći platitelji i primatelji) | banner i poveznice | Uvidi su faza 2. |
 | Puna tablica prometa i na Računima | transakcije ovog mjeseca, puna tablica na Prometima | Jedna puna tablica umjesto dvije. |
 | Pametni unos razdoblja, mreža mjeseci i kvartala | brzi odabiri i datumi od–do | Parser u dva jezika je faza 2. |

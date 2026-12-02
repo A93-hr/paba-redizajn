@@ -1,7 +1,7 @@
 /* Light shell: navigation (on desktop it can be collapsed to icons, setting railCollapsed; below 900 px a drawer opened by
    the burger button; the Dev group collapses, setting devNavOpen), top bar (burger, client, demo label,
-   profile) and the profile menu: Prikaz Light / Advanced, Jezik, Broj računa (Dev), Prikaži Dev sekciju, Vrati demo podatke,
-   Izjava o pristupačnosti, Odjava. Light has one theme (light).
+   profile) and the profile menu: Prikaz Light / Advanced, Jezik, Tema (Sustav, Svijetla, Tamna), Broj računa (Dev), Prikaži Dev
+   sekciju, Vrati demo podatke, Izjava o pristupačnosti, Odjava.
    The module renders the shell on import, so main.js imports it before the screens. */
 import {LANGS,lang,setLang,t,tp} from '../core/i18n.js';
 import {TX,accN,getSetting,countedAccounts,isVisible,loadN,nKey,resetDemo,setSetting,state,storeNewer,subscribe,unseenRejected,visible} from '../core/store.js';
@@ -58,6 +58,8 @@ const link=(n,sub)=>`<a href="${n.href}" data-nav="${n.id}" title="${n.l}"${sub?
         <div class="seg menu-seg" id="viewSeg" role="group" aria-labelledby="mlVersion"><button type="button" role="menuitemradio" data-v="light">${t('shell.viewLight')}</button><button type="button" role="menuitemradio" data-v="advanced">${t('shell.viewAdvanced')}</button></div>
         <div class="menu-l" id="mlLang" role="presentation">${t('shell.language')}</div>
         <div class="seg menu-seg" id="langSeg" role="group" aria-labelledby="mlLang">${LANGS.map(([v,l])=>`<button type="button" role="menuitemradio" data-v="${v}" lang="${v}">${l}</button>`).join('')}</div>
+        <div class="menu-l" id="mlTheme" role="presentation">${t('shell.theme')}</div>
+        <div class="seg menu-seg" id="themeSeg" role="group" aria-labelledby="mlTheme"><button type="button" role="menuitemradio" data-v="system">${t('shell.themeSystem')}</button><button type="button" role="menuitemradio" data-v="light">${t('shell.themeLight')}</button><button type="button" role="menuitemradio" data-v="dark">${t('shell.themeDark')}</button></div>
       </div>
       <div class="menu-sec" role="group" aria-labelledby="mhDemo"><div class="menu-h" id="mhDemo" role="presentation">Demo</div>
         <div class="menu-l" id="mlN" role="presentation">${t('lt.shell.accCount')} <span class="badge b-neu dev-badge">Dev</span></div>
@@ -137,6 +139,12 @@ document.querySelectorAll('#viewSeg button').forEach(b=>b.addEventListener('clic
 try{localStorage.setItem(VIEW_KEY,'light');}catch(e){}
 setSeg('#langSeg',lang);
 document.querySelectorAll('#langSeg button').forEach(b=>b.addEventListener('click',()=>setLang(b.dataset.v)));
+// Tema: Sustav follows the operating system; the setting is shared with the advanced version (same store)
+export const darkMq=matchMedia('(prefers-color-scheme: dark)');
+export function applyTheme(v){setSetting('theme',v);setSeg('#themeSeg',v);document.documentElement.dataset.theme=v==='system'?(darkMq.matches?'dark':'light'):v;}
+darkMq.addEventListener('change',()=>{if((getSetting('theme')||'system')==='system')applyTheme('system');});
+document.querySelectorAll('#themeSeg button').forEach(b=>b.addEventListener('click',()=>applyTheme(b.dataset.v)));
+applyTheme(getSetting('theme')||'system');
 
 // Broj računa (mock setting, per client); only as many choices as the client has accounts
 export function syncAccCount(){

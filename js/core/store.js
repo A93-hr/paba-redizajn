@@ -13,7 +13,7 @@ export const ibanRaw=a=>a.iban.replace(/\s/g,'');
 export const depositOnly=a=>a.type==='Štedni'||a.type==='Kredit';
 export const partija=a=>ibanRaw(a).slice(11);
 
-export const STORE_KEY='paba-demo',STORE_VERSION=10;
+export const STORE_KEY='paba-demo',STORE_VERSION=11;
 // UI settings survive "Vrati demo podatke"
 export const UI_SETTINGS=['theme','density','aside','railCollapsed','cols','detailSecs','subject','mockAccounts','mockAccountsOsoba','stmtAcc','stmtYm','devNav','devNavOpen','themeDraft'];
 // Old separate localStorage keys; migrated into the store once

@@ -1,4 +1,4 @@
-/* Light copy of ../js/dev/stilski-vodic.js in the advanced version: Light components only (styleguide.js), one theme. */
+/* Light copy of ../js/dev/stilski-vodic.js in the advanced version: Light components only (styleguide.js), light and dark theme. */
 /* Dev → Stilski vodič (route #/dev/stil, #/dev/stil/<sekcija>): live examples from the registry in dev/styleguide.js.
    Examples use the real app classes, so they always show the current styles. Demos never touch the store. */
 import {$} from '../core/util.js';
@@ -8,6 +8,7 @@ import {curView} from '../router.js';
 import {bindResp,checkResp,closeModal,copyWithFeedback,esc,makeChallenge,norm,openModal,registerModal,setSeg,showChallenge} from '../ui/common.js';
 import {moneyInput} from '../ui/iznos.js';
 import {enhanceTerms} from '../screens/veze.js';
+import {applyTheme} from '../ui/shell.js';
 import {mountThemeEditor} from './tema-editor.js';
 export const STYLE_HASH='#/dev/stil';
 const sg={sec:SG_SECTIONS[0][0],q:'',focusItem:null};
@@ -108,8 +109,10 @@ function renderBody(){
   highlightIn(body);
   if(sg.focusItem){const h=$('#sgh-'+sg.focusItem);sg.focusItem=null;if(h){h.scrollIntoView({block:'start'});h.focus({preventScroll:true});}}
 }
-// Light has one theme (light): no theme switch
-function syncTheme(){}
+function syncTheme(){setSeg('#sgTheme',document.documentElement.dataset.theme==='dark'?'dark':'light');}
+new MutationObserver(()=>{syncTheme();if(curView==='devStyle'&&sg.sec==='tokeni')renderBody();}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+// The theme switch is the same app setting as Tema in the profile menu
+document.querySelectorAll('#sgTheme button').forEach(b=>b.addEventListener('click',()=>applyTheme(b.dataset.v)));
 $('#sgQ').addEventListener('input',()=>{sg.q=$('#sgQ').value;renderNav();});
 $('#sgNav').addEventListener('click',e=>{const a=e.target.closest('a[data-item]');if(a)sg.focusItem=a.dataset.item;if(a&&a.getAttribute('href')===location.hash){e.preventDefault();showStyleGuide();}});
 $('#sgBody').addEventListener('click',e=>{

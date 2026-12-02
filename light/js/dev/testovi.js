@@ -1,4 +1,4 @@
-/* Light copy of ../js/dev/testovi.js: Light screens, one theme (light). */
+/* Light copy of ../js/dev/testovi.js: Light screens, light and dark theme. */
 /* Dev → Testovi (route #/dev/testovi): runs the unit tests in the browser, in the running app.
    Groups: Logika (rules in js/core and js/lib), Ekrani (every route and screen interactions that change no data) and
    Vizual (style conventions on every screen, optionally in both themes). While screen and visual tests run the app moves
@@ -15,7 +15,7 @@ const tv={running:false,stop:false,res:null};
 const status=m=>{$('#tsStatus').textContent=m;};
 function chosen(){
   const g=GROUPS.map(([k])=>k).filter(k=>$(`#tsG-${k}`).checked),route=$('#tsRoute').value||null;
-  const themes=[];
+  const themes=$('#tsThemes').checked?['light','dark']:[];
   return[...(g.includes('logika')&&!route?LOGIC_SUITES:[]),...(g.includes('ekrani')?screenSuites(route):[]),...(g.includes('vizual')?visualSuites(route,themes):[])];
 }
 function runBar(on,text){

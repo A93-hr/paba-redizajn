@@ -4,6 +4,7 @@
    Routes and leaving the screen are in router.js. */
 import {CATEGORY_CODES,HR_COUNTIES,KNOWN,MODELS,PAY_COUNTRIES,PURPOSE_CODES,SEPA_CC,TPL_MAX,XKEY,bicOk,fmtIban,ibanOk,oibOk,parseAmt,refOk,tplAll,tplSave,vopLabel,xLabel} from '../core/nalog.js';
 import {CP,CP_CITY,feeForKind,viaOf} from '../core/seed.js';
+import {loanNextAmt,loanPayAmt} from '../core/kredit.js';
 import {TX,acc,addOrder,getSetting,ibanRaw,isVisible,nextOrderNo,nextTxId,payAccounts,state,updateTx,useTemplate} from '../core/store.js';
 import {hasRate,payEur,rateTxt} from '../core/tecaj.js';
 import {$,TODAY,USER,addDays,fromIso,money,nf,nowHM,nowTs,r2} from '../core/util.js';
@@ -324,7 +325,7 @@ export function npFill(src,fromTpl){
    transfer (payKind 'Interni', no fee); the target account is credited when the order executes (potpis.js execute, toAcc). */
 export function npFillDeposit(id){
   const to=acc(id);if(!to)return;
-  const loan=to.type==='Kredit'&&to.loan,amt=loan?to.loan.rate:0,O=ownerOf(to);
+  const loan=to.type==='Kredit'&&to.loan,amt=loan?loanPayAmt(to.loan):0,O=ownerOf(to);
   const cur=payAccounts().filter(a=>a.type==='Transakcijski'),from=cur.find(a=>a.avail>=Math.max(amt,0.01))||cur[0]||payAccounts()[0];
   if(from)pf.acc=from.id;
   pf.deposit=to.id;
@@ -334,7 +335,7 @@ export function npFillDeposit(id){
   npBankFromIban();npDrawExtra();npRefresh();pf.snap='';
   npRegistry();npCollapseManual();
   $('#payMsg').className='pay-msg';
-  $('#payMsg').textContent=t('pay.depLocked',{name:to.name})+(loan?' '+t('pay.depNote',{debt:money(-to.bal),date:dHR(to.loan.next)+'.',amt:money(to.loan.rate)}):'');
+  $('#payMsg').textContent=t('pay.depLocked',{name:to.name})+(loan?' '+t('pay.depNote',{debt:money(-to.bal),date:dHR(to.loan.next)+'.',amt:money(loanNextAmt(to.loan))})+(to.loan.due?' '+t('pay.depDue',{amt:money(to.loan.due.amt)}):''):'');
 }
 // Editing a draft (Pregled naloga → Uredi): saving and signing change the same order
 export function npEditLoaded(o){

@@ -464,6 +464,20 @@
     "The general terms govern the rights and obligations of the bank and the depositor for term deposits and annuity savings. Interest rates are published in the Decision on interest rates and apply on the day the contract is concluded.",
     "With automatic renewal, the deposit is renewed on the maturity date for the same term at the interest rate valid on that day. With payout to account, principal and interest are transferred to the payout account."
    ]
+  },
+  "loan": {
+   "title": "Loan repayment plan {no}",
+   "kw": "repayment plan, loan",
+   "head": "REPAYMENT PLAN",
+   "no": "Loan account",
+   "holder": "Borrower",
+   "amount": "Approved amount",
+   "principal": "Remaining principal",
+   "rate": "Interest rate",
+   "inst": "Instalment amount",
+   "count": "Number of instalments",
+   "issued": "Contract date",
+   "file": "repayment_plan"
   }
  },
  "hub3": {
@@ -762,7 +776,8 @@
   "depSav": "Deposit to savings · {name}",
   "depLoan": "Loan instalment payment · {name}",
   "depNote": "Remaining debt {debt}; next instalment {date}: {amt}.",
-  "depLocked": "Deposit to your account {name}: the payee cannot be changed."
+  "depLocked": "Deposit to your account {name}: the payee cannot be changed.",
+  "depDue": "The overdue debt {amt} is filled in (late instalments and late interest); you can change the amount."
  },
  "orders": {
   "tabAll": "All",
@@ -1406,6 +1421,10 @@
    "thu": "Th",
    "tue": "Tu",
    "wed": "We"
+  },
+  "loans": {
+   "none": "You have no loans or guarantees.",
+   "aside": "Loan details"
   }
  },
  "quick": {
@@ -2261,7 +2280,8 @@
   "noDeposits": "This savings product does not allow additional deposits",
   "copied": "IBAN of the account {name} copied.",
   "debt": "Remaining debt {v}",
-  "nextRate": "Next instalment {date} · {amt}"
+  "nextRate": "Next instalment {date} · {amt}",
+  "dueUnpaid": "due"
  },
  "limits": {
   "title": "Payment limits",
@@ -2276,5 +2296,96 @@
   "errMax": "At most {max}.",
   "errSingle": "The per-order limit cannot be higher than the daily limit.",
   "done": "The limits of the account {name} have been changed: daily {d}, per order {s}."
+ },
+ "loans": {
+  "guarantor": "You are a guarantor",
+  "lateDays": {
+   "one": "{n} day late",
+   "other": "{n} days late"
+  },
+  "st": {
+   "ok": "On track",
+   "paid": "Paid",
+   "lateShort": "Late",
+   "next": "Due",
+   "future": "Not due yet",
+   "paidOn": "Paid {d}",
+   "nextPay": "Due, to pay {amt}"
+  },
+  "partShort": "Account •••• {n}",
+  "holderOf": "Borrower: {name}",
+  "principalShort": "Principal",
+  "mine": "My loans",
+  "guarantees": "You guarantee",
+  "nextInst": "Next instalment, no. {n}",
+  "dueReduced": "due {d}, reduced by the overpayment",
+  "dueOn": "due {d}",
+  "repayStatus": "Repayment status",
+  "payingOnTime": "the borrower pays on time",
+  "overdueDebt": "Overdue debt",
+  "overdueNote": {
+   "one": "{n} instalment and late interest",
+   "other": "{n} instalments and late interest"
+  },
+  "allPaid": "all due instalments are paid",
+  "daysLate": "Days late",
+  "since": "since {d}",
+  "noLate": "not late",
+  "overpay": "Overpayment",
+  "noOverpay": "no overpayment",
+  "lowersNext": "lowers the next instalment",
+  "partija": "Loan account {no}",
+  "contractOf": "Contract of {d}",
+  "holder": "Borrower: {name}",
+  "payDebt": "Pay debt {amt}",
+  "payInst": "Pay instalment",
+  "guarNote": "Since {d} you guarantee this loan. If the borrower does not meet the obligations, the bank may claim payment from you.",
+  "planPdf": "Full repayment plan (PDF)",
+  "colNo": "Instalment",
+  "colDue": "Due date",
+  "colPrin": "Principal",
+  "colInt": "Interest",
+  "colAmt": "Instalment amount",
+  "colSt": "Status",
+  "dayLast": "last day of the month",
+  "dayN": "day {n} of the month",
+  "amount": "Approved amount",
+  "principal": "Remaining principal",
+  "irate": "Interest rate",
+  "eks": "APR",
+  "instAmt": "Instalment amount",
+  "count": "Number of instalments",
+  "nPaid": {
+   "one": "{n} paid",
+   "other": "{n} paid"
+  },
+  "payout": "Loan paid out",
+  "payAcc": "Repayment account",
+  "role": "Your role",
+  "sinceShort": "since {d}",
+  "facts": "Loan details",
+  "stripLabel": "Repayment progress: {paid} instalments paid.{late} The next instalment is number {next}, {left}.",
+  "nLate": {
+   "one": "{n} instalment is late",
+   "other": "{n} instalments are late"
+  },
+  "nLeft": {
+   "one": "{n} instalment remains after it",
+   "other": "{n} instalments remain after it"
+  },
+  "legPaid": "Paid ({n})",
+  "legLate": "Late ({n})",
+  "legNext": "Next instalment",
+  "legLeft": "Remaining ({n})",
+  "progress": "Repayment progress",
+  "paidOf": "{paid} of {total} instalments paid",
+  "firstInst": "First instalment {d}",
+  "lastInst": "Last instalment {d}",
+  "people": "Guarantors and co-debtors",
+  "personLine": "{role} since {d}, OIB {oib}",
+  "noPeople": "The loan has no guarantors or co-debtors.",
+  "lead": "Remaining principal of your loans: {amt}",
+  "instTitle": "Instalments",
+  "planCaption": "Instalments around today: due date, amount and status"
  }
 }
