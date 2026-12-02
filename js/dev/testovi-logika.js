@@ -3,7 +3,7 @@
    savings, exchange rounding, HUB-3 and pain.001). */
 import {bicOk,fmtIban,ibanOk,oibOk,parseAmt,refOk} from '../core/nalog.js';
 import {CHANNELS,FEE,SAVINGS_PRODUCTS,ST_CODE,TARGET2_MIN,channelOf,feeForKind,hrIban} from '../core/seed.js';
-import {acc,payAccounts,visible} from '../core/store.js';
+import {acc,getSavings,payAccounts,state,visible} from '../core/store.js';
 import {addMonths,eksOf,interestTo,rateFor,rentPayout} from '../core/stednja.js';
 import {fxQuote,payEur,payRates,rateOf} from '../core/tecaj.js';
 import {isLegalIban} from '../core/jrr.js';
@@ -53,6 +53,10 @@ export const LOGIC_SUITES=[
     T('SWIFT: strana valuta ili izvan SEPA',t=>{t.eq(channelOf({kind:'Devizni',amt:-10,iban:'DE89 3704 0044 0532 0130 00',cp:'X'}),'swift');t.eq(channelOf({kind:'Nacionalni',amt:-10,orig:'1,00 USD',iban:'HR12 2340 0091 1100 1234 5',cp:'X'}),'swift','orig');t.eq(channelOf({kind:'SEPA',amt:-10,iban:'RS35 2600 0560 1001 6113 79',cp:'X'}),'swift','Srbija nije SEPA');}),
     T('Kartične transakcije nemaju kanal',t=>t.eq(channelOf({kind:'Kartica',amt:-10,cp:'Konzum'}),null))]),
   S('stednja','Štednja',[
+    T('Svaka vlastita aktivna ili dospjela štednja ima štedni račun koji se vidi na Računima',t=>{
+      getSavings().filter(sv=>!sv.auth&&sv.status!=='closed'&&sv.owner===state.subj).forEach(sv=>{const a=sv.acc&&acc(sv.acc);
+        t.ok(a&&a.type==='Štedni',`${sv.no}: štedni račun ${sv.acc||'—'}`);if(a)t.ok(visible().includes(a),`${sv.no}: račun ${a.id} je vidljiv (bez obzira na Broj računa)`);});
+    }),
     T('Dospijeće: kraj mjeseca se ne prelijeva',t=>{t.eq(addMonths('2026-01-31',1),'2026-02-28');t.eq(addMonths('2026-11-27',12),'2027-11-27');}),
     T('EKS oročenja na 12 mj. jednak je nominalnoj stopi',t=>t.eq(eksOf(2.1,12,'orocenje'),2.1)),
     T('EKS rente s mjesečnom isplatom veći je od nominalne',t=>t.ok(eksOf(2.8,36,'renta','mjesečno')>2.8,'EKS > 2,80 %')),

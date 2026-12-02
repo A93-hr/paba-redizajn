@@ -4,7 +4,7 @@
    - Everything is saved in localStorage under one key ('paba-demo') with a version field; on a version mismatch the state is regenerated (seedData).
    - Changes are announced to subscribers (subscribe); changes from another browser tab arrive through the 'storage' event.
    Initial data comes from core/seed.js (seedData). */
-import {NOTICES,RATE_LIST,REQUEST_TYPES,SEED_SAVINGS,channelOf,seedData} from './seed.js';
+import {NOTICES,RATE_LIST,REQUEST_TYPES,SAVINGS_PRODUCTS,SEED_SAVINGS,channelOf,hrIban,seedData} from './seed.js';
 import {TODAY,clockElapsed,nowHM,r2,setClock} from './util.js';
 export const ACCOUNTS=[],TX=[];
 export const acc=id=>ACCOUNTS.find(a=>a.id===id);
@@ -13,7 +13,7 @@ export const ibanRaw=a=>a.iban.replace(/\s/g,'');
 export const depositOnly=a=>a.type==='Štedni'||a.type==='Kredit';
 export const partija=a=>ibanRaw(a).slice(11);
 
-export const STORE_KEY='paba-demo',STORE_VERSION=8;
+export const STORE_KEY='paba-demo',STORE_VERSION=10;
 // UI settings survive "Vrati demo podatke"
 export const UI_SETTINGS=['theme','density','aside','railCollapsed','cols','detailSecs','subject','mockAccounts','mockAccountsOsoba','stmtAcc','stmtYm','devNav','devNavOpen','themeDraft'];
 // Old separate localStorage keys; migrated into the store once
@@ -27,7 +27,7 @@ export function storeFill(accounts,tx){ACCOUNTS.length=0;ACCOUNTS.push(...accoun
 export function storeFresh(settings){
   const d=seedData();
   storeFill(d.accounts,d.tx);
-  S={version:STORE_VERSION,accounts:ACCOUNTS,tx:TX,templates:[],imports:[],requests:[],requestTypes:seedRequestTypes(),rateList:seedRateList(),notices:seedNotices(),noticeRead:[],notifRead:[],savings:seedSavings(),settings:settings||{},counters:{reqSeq:0,painSeq:0,nextId:900000,nextNo:999600},delivery:{},elapsedMs:0};
+  S={version:STORE_VERSION,accounts:ACCOUNTS,tx:TX,templates:[],imports:[],requests:[],requestTypes:seedRequestTypes(),rateList:seedRateList(),notices:seedNotices(),noticeRead:[],notifRead:[],rejSeen:[],savings:seedSavings(),settings:settings||{},counters:{reqSeq:0,painSeq:0,nextId:900000,nextNo:999600},delivery:{},elapsedMs:0};
 }
 // One-off migration of old keys (from before the store existed)
 export function storeMigrate(){
@@ -52,6 +52,7 @@ export function storeLoad(){
     if(!Array.isArray(S.notices))S.notices=seedNotices();
     if(!Array.isArray(S.noticeRead))S.noticeRead=[];
     if(!Array.isArray(S.notifRead))S.notifRead=[];
+    if(!Array.isArray(S.rejSeen))S.rejSeen=[];
     if(!Array.isArray(S.savings))S.savings=seedSavings();
   }else{
     // New version: keep UI settings, regenerate everything else
@@ -167,6 +168,12 @@ const NOTICE_SESSION='paba-notices-shown';
 export const noticesShownThisSession=()=>{try{return sessionStorage.getItem(NOTICE_SESSION)==='1';}catch(e){return false;}};
 export function markNoticesShown(){try{sessionStorage.setItem(NOTICE_SESSION,'1');}catch(e){}}
 
+/* ---- Rejected orders the user has opened on Pregled naloga (ids); the rest are counted on the navigation and the Odbijeni tab ---- */
+export const isRejSeen=id=>S.rejSeen.includes(id);
+export function markRejSeen(ids){const add=ids.filter(id=>!S.rejSeen.includes(id));if(!add.length)return;S.rejSeen.push(...add);changed({type:'rejSeen'});}
+// Rejected orders of the visible accounts not opened yet
+export const unseenRejected=()=>TX.filter(t=>t.st==='rej'&&t.amt<0&&isVisible(t.acc)&&!S.rejSeen.includes(t.id));
+
 /* ---- Activity notifications (bell): read keys; the notifications themselves are derived from transactions and requests ---- */
 export const isNotifRead=key=>S.notifRead.includes(key);
 export function markNotifRead(keys){const add=keys.filter(k=>!S.notifRead.includes(k));if(!add.length)return;S.notifRead.push(...add);if(S.notifRead.length>500)S.notifRead=S.notifRead.slice(-500);changed({type:'notifRead'});}
@@ -178,7 +185,8 @@ export const getSavings=()=>S.savings.slice();
 export const getSaving=id=>S.savings.find(x=>x.id===id);
 // Contract number ŠT-yyyy-nnnnnn from a counter
 export function nextSavingNo(){const n=(S.counters.savSeq||123)+1;S.counters.savSeq=n;storeSave();return `ŠT-${TODAY.slice(0,4)}-${String(n).padStart(6,'0')}`;}
-// Books a new saving: debits the account (EUR balance or a foreign sub-account) and adds the "Oročenje" transaction
+// Books a new saving: debits the account (EUR balance or a foreign sub-account), opens the saving's own Štedni account (shown on
+// Računi; a foreign-currency saving is held on its sub-account) and adds the "Oročenje" transactions on both accounts
 export function bookSaving(sv,t){
   const a=acc(t.acc);
   if(a){
@@ -186,8 +194,22 @@ export function bookSaving(sv,t){
     else a.fx=(a.fx||[]).map(([k,v])=>[k,k===sv.ccy?r2(v-sv.amount):v]);
     emit({type:'account',id:a.id});
   }
+  const sa=a&&savingAccount(sv,a.owner);
+  if(sa){ACCOUNTS.push(sa);sv.acc=sa.id;}
   S.savings.unshift(sv);changed({type:'savings'});
-  return addOrder(t);
+  const out=addOrder(t);
+  if(sa){
+    addOrder(Object.assign({},t,{id:nextTxId(),no:undefined,cp:`${a.name} (vlastiti)`,iban:a.iban,amt:-t.amt,acc:sa.id,orig:t.orig?t.orig.replace('−','+'):undefined,audit:[]}));
+    emit({type:'account',id:sa.id});
+  }
+  return out;
+}
+// Account of a saving: id S<saving id>, product name with the contract's last four digits, account number 18… (company) or 35… (person)
+function savingAccount(sv,owner){
+  const p=SAVINGS_PRODUCTS.find(x=>x.id===sv.product),id='S'+sv.id;
+  if(acc(id))return null;
+  const eur=sv.ccy==='EUR',num=(owner==='osoba'?'35':'18')+'0009'+String(sv.id).padStart(4,'0');
+  return Object.assign({id,owner,name:`${p?p.name:'Štednja'} ${sv.no.slice(-4)}`,iban:hrIban('2408002',num),type:'Štedni',avail:eur?sv.amount:0,bal:eur?sv.amount:0},eur?{}:{fx:[[sv.ccy,sv.amount]]});
 }
 
 /* ---- Request types (mock bank API): {id, title, info, active, order, updated} ---- */
@@ -230,10 +252,12 @@ storeLoad();
 // Number of shown accounts (mock setting) is remembered separately for the company and the natural person
 export const ownAccounts=s=>ACCOUNTS.filter(a=>a.owner===s);
 export const nKey=s=>s==='firma'?'mockAccounts':'mockAccountsOsoba';
-export function loadN(s){const max=ownAccounts(s).length;return Math.min(max,Math.max(1,+(getSetting(nKey(s))||(s==='firma'?2:max))));}
+// Savings accounts are always shown; the mock account-count setting counts only the other accounts
+export const countedAccounts=s=>ownAccounts(s).filter(a=>a.type!=='Štedni');
+export function loadN(s){const max=countedAccounts(s).length;return Math.min(max,Math.max(1,+(getSetting(nKey(s))||(s==='firma'?2:max))));}
 export const state={subj:getSetting('subject')==='osoba'?'osoba':'firma',cur:{},acc:'A',type:'all',period:'month',from:null,to:null,q:'',sel:null,sort:null,picked:new Set()};
 state.n=loadN(state.subj);
-export const visible=()=>ownAccounts(state.subj).slice(0,state.n);
+export function visible(){const n=new Set(countedAccounts(state.subj).slice(0,state.n));return ownAccounts(state.subj).filter(a=>a.type==='Štedni'||n.has(a));}
 export const accN=()=>visible().length;
 export const isVisible=id=>visible().some(a=>a.id===id);
 // Accounts that can make payments (not blocked, not savings or loan)

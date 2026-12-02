@@ -1,0 +1,22 @@
+[
+  {
+    "path": "docs/scope.md",
+    "title": "Light – opseg faze 1",
+    "desc": "Specifikacija za vendora: ekrani i funkcionalnosti faze 1, obavezno po regulativi, mobitel, što je pojednostavljeno i zašto, pretpostavke o backendu, konvencije i datoteke."
+  },
+  {
+    "path": "../docs/accessibility.md",
+    "title": "Pristupačnost – kontrolni popis i testiranje",
+    "desc": "WCAG 2.2 AA, kontrolni popis za komponente, automatske provjere i ručno testiranje (zajedničko za obje verzije)."
+  },
+  {
+    "path": "../docs/lokalizacija.md",
+    "title": "Lokalizacija – hrvatski i engleski",
+    "desc": "Kako radi prijevod (i18n.js, rječnici), API t/tp, data-i18n, ključevi i postupak uz svaku promjenu (Light ima svoje rječnike u light/locales)."
+  },
+  {
+    "path": "../CLAUDE.md",
+    "title": "CLAUDE.md – arhitektura i odluke",
+    "desc": "Konvencije, struktura obiju verzija (Advanced i Light), pravila za module i odluke o ekranima."
+  }
+]

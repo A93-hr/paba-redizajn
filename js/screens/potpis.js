@@ -126,6 +126,13 @@ export function execute(id){
   const a=acc(x.acc),total=r2(-x.amt+(x.fee||0));
   updateAccount(a.id,{bal:r2(a.bal-total),res:r2(Math.max(0,(a.res||0)-total))},{silent:true});
   updateOrderStatus(x.id,'ok',{audit:(x.audit||[]).concat({u:USER,a:'IZVRŠENJE',ts:nowTs()}),autoExec:false});
+  // Deposit to an own savings or loan account: the target is credited at once (savings balance up, loan debt down)
+  const to=x.toAcc&&acc(x.toAcc);
+  if(to){
+    const v=-x.amt;
+    updateAccount(to.id,Object.assign({bal:r2(to.bal+v)},to.type==='Kredit'?{}:{avail:r2(to.avail+v)}),{silent:true});
+    addOrder({id:nextTxId(),d:x.d,tm:x.tm,t:x.t,cp:`${a.name} (vlastiti)`,iban:a.iban,kind:'Interni',amt:v,st:'ok',acc:to.id,ic:'arrows-right-left',fee:null,exec:'Instant',costOpt:null,purpose:null,purposeCat:null,audit:[]});
+  }
   if(x.fee)addOrder({id:nextTxId(),d:x.d,tm:x.tm,t:'Naknada za nalog',sub:'Nalog '+txNo(x),cp:'Partner banka',kind:'Naknada',amt:-x.fee,st:'ok',acc:x.acc,ic:'receipt',fee:null,exec:null,costOpt:null,purpose:null,purposeCat:null,audit:[]});
   emit({type:'executed',id:x.id});
   announce(t('sign.executed',{no:txNo(x),cp:x.cp}));

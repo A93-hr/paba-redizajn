@@ -1,27 +1,31 @@
 /* ---------- Account cards ---------- */
-import {acc,accN,ibanRaw,state,totalAvail,updateAccount,visible} from '../core/store.js';
+import {acc,accN,depositOnly,ibanRaw,state,totalAvail,updateAccount,visible} from '../core/store.js';
 import {$,money,nf} from '../core/util.js';
 import {select} from './detalji.js';
 import {depSel} from './interni.js';
 import {closeNew} from './potpis.js';
 import {filtersChanged,renderList} from './promet.js';
-import {registerModal,scrollBehavior,toast,trackOpen} from '../ui/common.js';
+import {registerModal,scrollBehavior,trackOpen} from '../ui/common.js';
 import {accountPicker} from '../ui/racun-pick.js';
-import {openDelivery} from '../ui/dostava.js';
+import {accountMenu,depositAllowed,depositNote} from '../ui/racun-akcije.js';
+import {dHR} from '../lib/docs.js';
+import {openNewPayment} from '../router.js';
 import {t} from '../core/i18n.js';
-export const ACC_ACTIONS=[{a:'rename',l:t('promet.actRename'),i:'pencil'},{a:'email',l:t('promet.actEmail'),i:'mail'},{a:'limits',l:t('promet.actLimits'),i:'gauge'},{a:'fx',l:t('promet.actFx'),i:'arrows-exchange'}];
 // Account types shown as a badge (data values stay Croatian)
 const TYPE_KEY={'Štedni':'savings','Kredit':'loan','Namjenski':'dedicated'};
 const typeLabel=v=>TYPE_KEY[v]?t('promet.accType.'+TYPE_KEY[v]):v;
-export const menuHTML=a=>`<button class="ghost more" aria-label="${t('promet.accOptions',{name:a.name})}" aria-haspopup="menu" aria-expanded="false"><i class="ti ti-dots" aria-hidden="true"></i></button><div class="card acc-menu" role="menu">${ACC_ACTIONS.filter(x=>x.a!=='fx'||(a.fx&&!a.blocked)).map(x=>`<button role="menuitem" data-act="${x.a}"><i class="ti ti-${x.i}" aria-hidden="true"></i>${x.l}</button>`).join('')}</div>`;
+// Menu ⋯: the shared account menu (ui/racun-akcije.js, ACCOUNT_ACTIONS); Uplata is also a visible button on savings and loan cards
+export const menuHTML=a=>`<button class="ghost more" data-accmenu="${a.id}" aria-label="${t('promet.accOptions',{name:a.name})}" aria-haspopup="menu" aria-expanded="false"><i class="ti ti-dots" aria-hidden="true"></i></button>`;
+export const depBtnHTML=a=>depositOnly(a)?`<button type="button" class="btn acc-dep" data-deposit="${a.id}"${depositAllowed(a)?'':` disabled title="${depositNote(a)}"`}><i class="ti ti-arrows-right-left" aria-hidden="true"></i>${t('acc.deposit')}</button>`:'';
 export const ibanHTML=a=>`<div class="ibanrow"><span class="iban">${a.iban}</span><button class="ghost copy" data-copy="${ibanRaw(a)}" aria-label="${t('promet.copyIbanOf',{name:a.name})}" title="${t('promet.copyIban')}"><i class="ti ti-copy" aria-hidden="true"></i></button></div>`;
 export function badgeHTML(a){
   if(a.blocked)return `<span class="badge b-rej">${t('promet.blocked')}</span>`;
-  if(a.bal<0)return `<span class="badge b-rej">${t('promet.overdrawn')}</span>`;
+  if(a.bal<0&&a.type!=='Kredit')return `<span class="badge b-rej">${t('promet.overdrawn')}</span>`;
   return a.type!=='Transakcijski'?`<span class="badge b-neu">${typeLabel(a.type)}</span>`:'';
 }
 export function barHTML(a){
   if(a.blocked)return '<div class="bar" aria-hidden="true"><span style="width:100%;background:var(--border-2)"></span></div>';
+  if(a.type==='Kredit')return '<div class="bar" aria-hidden="true"></div>';
   if(a.bal<0){const u=Math.min(100,-a.bal/a.limit*100);return `<div class="bar" aria-hidden="true"><span style="width:${u}%;background:var(--danger)"></span><span style="width:${100-u}%;background:var(--border-2)"></span></div>`;}
   const lim=a.limit||0,res=a.res||0,T=a.bal+lim;
   if(!T)return '<div class="bar" aria-hidden="true"></div>';
@@ -30,6 +34,7 @@ export function barHTML(a){
 export function legendHTML(a){
   const it=(c,l)=>`<span title="${l}"><i style="background:${c}"></i>${l}</span>`,p=[];
   if(a.blocked){p.push(it('var(--border-2)',t('promet.legBal',{v:nf.format(a.bal)})));p.push(it('var(--danger)',t('promet.legUnavail')));}
+  else if(a.type==='Kredit'&&a.loan){p.push(it('var(--text)',t('acc.debt',{v:money(-a.bal)})));p.push(it('var(--border-2)',t('acc.nextRate',{date:dHR(a.loan.next)+'.',amt:money(a.loan.rate)})));}
   else if(a.bal<0){p.push(it('var(--danger)',t('promet.legOverdrawn',{v:nf.format(-a.bal)})));p.push(it('var(--border-2)',t('promet.legLimit',{v:nf.format(a.limit)})));}
   else{p.push(it('var(--text)',t('promet.legBal',{v:nf.format(a.bal)})));if(a.limit)p.push(it('var(--border-2)',t('promet.legLimit',{v:nf.format(a.limit)})));if(a.res)p.push(it('var(--warn)',t('promet.legReserved',{v:nf.format(a.res)})));if(a.incoming)p.push(it('var(--ok)',t('promet.legIncoming',{v:nf.format(a.incoming)})));}
   return `<div class="legend">${p.join('')}</div>`;
@@ -39,11 +44,11 @@ export function cardHTML(a){
   const cur=state.cur[a.id]||'EUR',f=cur!=='EUR'&&a.fx.find(x=>x[0]===cur);
   const big=f?`${nf.format(f[1])} ${cur}`:money(a.avail);
   const body=f?`<div class="bar" aria-hidden="true"><span style="width:${f[1]?100:0}%;background:var(--text)"></span></div><div class="legend"><span><i style="background:var(--text)"></i>${t('promet.legBal',{v:`${nf.format(f[1])} ${cur}`})}</span><span>${t('promet.fxSub')}</span></div>`:barHTML(a)+legendHTML(a);
-  return `<div class="card acc" data-acc="${a.id}"><div class="nm"><button class="acc-sel" aria-pressed="${state.acc===a.id}">${a.name}</button>${badgeHTML(a)}</div>${ibanHTML(a)}<div class="big ${!f&&a.avail<0?'neg':''}">${big}</div><div class="cap">${t('promet.available')}${f?t('promet.capSub',{cur}):''}</div>${body}${curHTML(a,cur)}${menuHTML(a)}</div>`;
+  return `<div class="card acc" data-acc="${a.id}"><div class="nm"><button class="acc-sel" aria-pressed="${state.acc===a.id}">${a.name}</button>${badgeHTML(a)}</div>${ibanHTML(a)}<div class="big ${!f&&a.avail<0?'neg':''}">${big}</div><div class="cap">${t('promet.available')}${f?t('promet.capSub',{cur}):''}</div>${body}${curHTML(a,cur)}${depBtnHTML(a)}${menuHTML(a)}</div>`;
 }
 export function heroHTML(a){
   const fx=a.fx?`<div class="hero-fx"><div class="sub" style="margin-bottom:4px">${t('promet.fxSubs')}</div>${a.fx.map(f=>`<div class="fxr"><span>${f[0]}</span><span>${nf.format(f[1])}</span></div>`).join('')}<button type="button" class="btn" style="height:30px;margin-top:8px" data-fxacc="${a.id}"><i class="ti ti-arrows-exchange" aria-hidden="true"></i>${t('promet.convert')}</button></div>`:'';
-  return `<div class="card hero ${a.fx?'':'nofx'}" data-acc="${a.id}"><div style="min-width:0"><div class="nm"><span>${a.name}</span>${badgeHTML(a)}</div>${ibanHTML(a)}<div class="big ${a.avail<0?'neg':''}">${money(a.avail)}</div><div class="cap">${t('promet.available')}</div>${barHTML(a)}${legendHTML(a)}</div>${fx}${menuHTML(a)}</div>`;
+  return `<div class="card hero ${a.fx?'':'nofx'}" data-acc="${a.id}"><div style="min-width:0"><div class="nm"><span>${a.name}</span>${badgeHTML(a)}</div>${ibanHTML(a)}<div class="big ${a.avail<0?'neg':''}">${money(a.avail)}</div><div class="cap">${t('promet.available')}</div>${barHTML(a)}${legendHTML(a)}${depBtnHTML(a)}</div>${fx}${menuHTML(a)}</div>`;
 }
 
 export function fits(){const w=$('#accs').clientWidth||900;return Math.max(1,Math.floor((w+12)/262));}
@@ -112,24 +117,11 @@ window.addEventListener('resize',closeAccMenus);
 export function openFx(id){location.hash='#/mjenjacnica?racun='+encodeURIComponent(id);}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-fxacc]');if(b)openFx(b.dataset.fxacc);});
 
-/* ---------- Account menu and renaming ---------- */
-export function closeAccMenus(){document.querySelectorAll('.acc-menu.open').forEach(m=>{m.classList.remove('open');m.previousElementSibling.setAttribute('aria-expanded','false');});}
-export function openAccMenu(more){
-  const m=more.nextElementSibling,r=more.getBoundingClientRect();
-  m.classList.add('open');const h=m.offsetHeight;
-  m.style.left=Math.max(8,Math.min(window.innerWidth-298,r.right-290))+'px';
-  m.style.top=(r.bottom+4+h>window.innerHeight?Math.max(8,r.top-4-h):r.bottom+4)+'px';
-  more.setAttribute('aria-expanded','true');
-  m.querySelector('button').focus({preventScroll:true});
-}
-export function accAction(act,id){
-  const a=acc(id);
-  if(act==='rename')return openRename(id);
-  if(act==='email')return openDelivery(id,()=>toast(t('promet.deliverySaved',{name:a.name})));
-  if(a.blocked)return toast(t('promet.blockedNa'));
-  if(act==='fx')return openFx(a.id);
-  toast(t('promet.demoAct',{label:{email:t('promet.emailLabel'),limits:t('promet.actLimits')}[act],name:a.name}));
-}
+/* ---------- Account menu (shared component) and renaming ---------- */
+// Uplata opens Novo plaćanje as a deposit to the savings or loan account
+export const openDeposit=id=>openNewPayment({deposit:id});
+export const accMenu=accountMenu({rename:id=>openRename(id),deposit:openDeposit});
+export function closeAccMenus(){accMenu.close();}
 export let renameId=null;
 export function openRename(id){renameId=id;$('#renameIn').value=acc(id).name;$('#renameErr').textContent='';$('#renameDlg').classList.add('open');trackOpen('renameDlg');$('#renameIn').focus();$('#renameIn').select();}
 export function closeRename(){

@@ -79,11 +79,14 @@
    "other": "{n} unsigned orders"
   },
   "badgeRejected": {
-   "one": "{n} rejected order",
-   "other": "{n} rejected orders"
+   "one": "{n} new rejected order",
+   "other": "{n} new rejected orders"
   },
   "updatedSecs": "Updated {n} s ago",
-  "updatedMin": "Updated 1 min ago"
+  "updatedMin": "Updated 1 min ago",
+  "view": "View",
+  "viewLight": "Light",
+  "viewAdvanced": "Advanced"
  },
  "titles": {
   "doc": "{title} – Partner banka (redesign 2027)",
@@ -634,7 +637,8 @@
    "inst": "SEPA instant",
    "instX": "SEPA instant (cross-border)",
    "nat": "SEPA domestic",
-   "sepa": "SEPA cross-border"
+   "sepa": "SEPA cross-border",
+   "int": "Internal transfer (own account)"
   },
   "err": {
    "drefReq": "Enter the debit reference number or choose model HR99.",
@@ -754,7 +758,11 @@
    "show": "Show in transactions"
   },
   "noteSched": "The order will be scheduled and executed on {date}.",
-  "noteNonSepa": "A non SEPA order stays in processing and is executed within the standard time."
+  "noteNonSepa": "A non SEPA order stays in processing and is executed within the standard time.",
+  "depSav": "Deposit to savings · {name}",
+  "depLoan": "Loan instalment payment · {name}",
+  "depNote": "Remaining debt {debt}; next instalment {date}: {amt}.",
+  "depLocked": "Deposit to your account {name}: the payee cannot be changed."
  },
  "orders": {
   "tabAll": "All",
@@ -2246,5 +2254,27 @@
   "s6": "Supervisory authority",
   "s6p": "If you are not satisfied with the bank's reply, you can contact the authority responsible for supervising the accessibility of banking services:",
   "mock": "The content of this statement is a working draft (mock) for legal review."
+ },
+ "acc": {
+  "deposit": "Deposit",
+  "blocked": "The account is blocked",
+  "noDeposits": "This savings product does not allow additional deposits",
+  "copied": "IBAN of the account {name} copied.",
+  "debt": "Remaining debt {v}",
+  "nextRate": "Next instalment {date} · {amt}"
+ },
+ "limits": {
+  "title": "Payment limits",
+  "daily": "Daily limit (EUR)",
+  "single": "Limit per order (EUR)",
+  "current": "Currently: daily {d}, per order {s}.",
+  "chal": "Challenge – enter it in the token or mToken",
+  "resp": "Token response",
+  "mock": "Fill in mock response",
+  "save": "Sign and save",
+  "errAmt": "Enter an amount greater than zero.",
+  "errMax": "At most {max}.",
+  "errSingle": "The per-order limit cannot be higher than the daily limit.",
+  "done": "The limits of the account {name} have been changed: daily {d}, per order {s}."
  }
 }

@@ -80,12 +80,15 @@
    "other": "{n} nepotpisanih naloga"
   },
   "badgeRejected": {
-   "one": "{n} odbijen nalog",
-   "few": "{n} odbijena naloga",
-   "other": "{n} odbijenih naloga"
+   "one": "{n} novi odbijeni nalog",
+   "few": "{n} nova odbijena naloga",
+   "other": "{n} novih odbijenih naloga"
   },
   "updatedSecs": "Ažurirano prije {n} s",
-  "updatedMin": "Ažurirano prije 1 min"
+  "updatedMin": "Ažurirano prije 1 min",
+  "view": "Prikaz",
+  "viewLight": "Light",
+  "viewAdvanced": "Advanced"
  },
  "titles": {
   "doc": "{title} – Partner banka (redizajn 2027)",
@@ -637,7 +640,8 @@
    "inst": "SEPA instant",
    "instX": "SEPA instant (prekogranično)",
    "nat": "SEPA nacionalno",
-   "sepa": "SEPA prekogranično"
+   "sepa": "SEPA prekogranično",
+   "int": "Interni prijenos (vlastiti račun)"
   },
   "err": {
    "drefReq": "Upišite poziv na broj zaduženja ili odaberite model HR99.",
@@ -759,7 +763,11 @@
    "show": "Prikaži u prometu"
   },
   "noteSched": "Nalog će biti u najavi i izvršit će se {date}.",
-  "noteNonSepa": "Non SEPA nalog ostaje u obradi i izvršava se u standardnom roku."
+  "noteNonSepa": "Non SEPA nalog ostaje u obradi i izvršava se u standardnom roku.",
+  "depSav": "Uplata na štednju · {name}",
+  "depLoan": "Uplata rate kredita · {name}",
+  "depNote": "Preostali dug {debt}; sljedeća rata {date}: {amt}.",
+  "depLocked": "Uplata na vaš račun {name}: primatelj se ne može mijenjati."
  },
  "orders": {
   "tabAll": "Svi",
@@ -2278,5 +2286,27 @@
   "s6": "Nadzorno tijelo",
   "s6p": "Ako niste zadovoljni odgovorom banke, možete se obratiti tijelu nadležnom za nadzor pristupačnosti bankovnih usluga:",
   "mock": "Sadržaj izjave je radna verzija (mock) za pravnu provjeru."
+ },
+ "acc": {
+  "deposit": "Uplata",
+  "blocked": "Račun je blokiran",
+  "noDeposits": "Ovaj štedni proizvod ne dopušta dodatne uplate",
+  "copied": "IBAN računa {name} je kopiran.",
+  "debt": "Preostali dug {v}",
+  "nextRate": "Sljedeća rata {date} · {amt}"
+ },
+ "limits": {
+  "title": "Limiti plaćanja",
+  "daily": "Dnevni limit (EUR)",
+  "single": "Pojedinačni limit po nalogu (EUR)",
+  "current": "Trenutačno: dnevni {d}, pojedinačni {s}.",
+  "chal": "Challenge – upišite u token ili mToken",
+  "resp": "Odgovor tokena (response)",
+  "mock": "Popuni mock odgovor",
+  "save": "Potpiši i spremi",
+  "errAmt": "Upišite iznos veći od nule.",
+  "errMax": "Najviše {max}.",
+  "errSingle": "Pojedinačni limit ne može biti veći od dnevnog.",
+  "done": "Limiti računa {name} su promijenjeni: dnevni {d}, pojedinačni {s}."
  }
 }

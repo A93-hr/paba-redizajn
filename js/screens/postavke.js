@@ -1,5 +1,5 @@
 /* ---------- Postavke profila ---------- */
-import {TX,accN,isVisible,loadN,nKey,ownAccounts,setSetting,state,visible} from '../core/store.js';
+import {TX,accN,countedAccounts,isVisible,loadN,nKey,setSetting,state,visible} from '../core/store.js';
 import {t as tr} from '../core/i18n.js';
 import {$,eur} from '../core/util.js';
 import {goToPromet,openNewPayment} from '../router.js';
@@ -14,7 +14,7 @@ import {openImport} from './uvoz-pain.js';
 import {activeRequestTypes} from './zahtjevi.js';
 import {esc,setSeg} from '../ui/common.js';
 export function setAccountCount(n){
-  n=Math.min(n,ownAccounts(state.subj).length);
+  n=Math.min(n,countedAccounts(state.subj).length);
   state.n=n;setSetting(nKey(state.subj),String(n));setSeg('#nSeg',n);
   if(accN()===1||(state.acc!=='all'&&!isVisible(state.acc)))state.acc=visible()[0].id;
   if(state.sel){const t=TX.find(x=>x.id===state.sel);if(t&&!isVisible(t.acc))select(null);}
@@ -22,7 +22,7 @@ export function setAccountCount(n){
 }
 document.querySelectorAll('#nSeg button').forEach(b=>b.onclick=()=>setAccountCount(+b.dataset.v));
 // The account-count choice offers only as many accounts as the subject has
-export function syncSubjUi(){const max=ownAccounts(state.subj).length;document.querySelectorAll('#nSeg button').forEach(b=>b.hidden=+b.dataset.v>max);setSeg('#nSeg',state.n);}
+export function syncSubjUi(){const max=countedAccounts(state.subj).length;document.querySelectorAll('#nSeg button').forEach(b=>b.hidden=+b.dataset.v>max);setSeg('#nSeg',state.n);}
 // The subject (company or natural person) decides which accounts and transactions are shown
 export function setSubject(v){
   state.subj=v==='osoba'?'osoba':'firma';setSetting('subject',state.subj);

@@ -5,11 +5,11 @@
    - <template id="menuExtra"> with profile menu items that apply only to that page.
    A subject change is saved in the store (setting 'subject') and dispatches 'subjectchange' (detail: 'firma' | 'osoba').
    The module runs on import and renders the shell at once, so the page entry module imports it before the screens. */
-import {TX,getSetting,isVisible,resetDemo,setSetting,subscribe} from '../core/store.js';
+import {TX,getSetting,isVisible,resetDemo,setSetting,subscribe,unseenRejected} from '../core/store.js';
 import {LANGS,lang,setLang,t,tp} from '../core/i18n.js';
 import {registerModal,trackOpen} from './common.js';
 // Menu items; a group (Plaćanja) is a label with indented sub-items and is always open; badge 'drafts' counts unsigned orders
-// (informative, neutral .nb-info), 'rejected' rejected orders (brand colour, needs attention)
+// (informative, neutral .nb-info), 'rejected' rejected orders not opened yet on Pregled naloga (brand colour, needs attention)
 // Labels are in the dictionaries under nav.<id> (group: nav.<gid>)
 export const SHELL_NAV=[
   {id:'promet',l:t('nav.promet'),i:'layout-dashboard',href:'#/'},
@@ -69,6 +69,8 @@ function navLink(n,page,sub){
     <div class="menu card" id="menu" role="menu" aria-label="${t('shell.profile')}">
       <div class="menu-head" role="presentation"><b>Marko Horvat</b><span>${t('shell.role')}</span><span id="menuSubj"></span></div>
       <div class="menu-sec" role="group" aria-labelledby="mhView"><div class="menu-h" id="mhView" role="presentation">${t('shell.displaySettings')}</div>
+        <div class="menu-l" id="mlVersion" role="presentation">${t('shell.view')}</div>
+        <div class="seg menu-seg" id="viewSeg" role="group" aria-labelledby="mlVersion"><button type="button" role="menuitemradio" data-v="light">${t('shell.viewLight')}</button><button type="button" role="menuitemradio" data-v="advanced">${t('shell.viewAdvanced')}</button></div>
         <div class="menu-l" id="mlLang" role="presentation">${t('shell.language')}</div>
         <div class="seg menu-seg" id="langSeg" role="group" aria-labelledby="mlLang">${LANGS.map(([v,l])=>`<button type="button" role="menuitemradio" data-v="${v}" lang="${v}">${l}</button>`).join('')}</div>
         <div class="menu-l" id="mlTheme" role="presentation">${t('shell.theme')}</div>
@@ -161,6 +163,15 @@ darkMq.addEventListener('change',()=>{if((shellGet('theme')||'system')==='system
 document.querySelectorAll('#themeSeg button').forEach(b=>b.addEventListener('click',()=>applyTheme(b.dataset.v)));
 document.querySelectorAll('#densSeg button').forEach(b=>b.addEventListener('click',()=>applyDensity(b.dataset.v)));
 applyTheme(shellGet('theme')||'system');
+// Prikaz: Light opens the simplified version in light/ (relative path, works on GitHub Pages); the choice is remembered
+// in 'paba-view', which both versions share
+shellSeg('#viewSeg','advanced');
+document.querySelectorAll('#viewSeg button').forEach(b=>b.addEventListener('click',()=>{
+  if(b.dataset.v==='advanced')return closeMenu();
+  try{localStorage.setItem('paba-view','light');}catch(e){}
+  location.href='light/';
+}));
+try{localStorage.setItem('paba-view','advanced');}catch(e){}
 // Language: the dictionaries are loaded before the app starts, so a change reloads the page
 shellSeg('#langSeg',lang);
 document.querySelectorAll('#langSeg button').forEach(b=>b.addEventListener('click',()=>setLang(b.dataset.v)));
@@ -195,9 +206,9 @@ function setBadge(key,n,words){
 function updateNavBadge(){
   const cnt=st=>TX.filter(t=>t.st===st&&t.amt<0&&isVisible(t.acc)).length;
   setBadge('drafts',cnt('draft'),'shell.badgeDrafts');
-  setBadge('rejected',cnt('rej'),'shell.badgeRejected');
+  setBadge('rejected',unseenRejected().length,'shell.badgeRejected');
 }
-subscribe(ev=>{if(['tx','executed','external','reset'].includes(ev.type))updateNavBadge();});
+subscribe(ev=>{if(['tx','executed','external','reset','rejSeen'].includes(ev.type))updateNavBadge();});
 // postavke.js changes the subject (setSubject); the counter is computed after that
 document.addEventListener('subjectchange',()=>setTimeout(updateNavBadge,0));
 updateNavBadge();

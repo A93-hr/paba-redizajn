@@ -25,7 +25,7 @@ export const EXTRA_TYPES=['Kućni broj platitelja','Poštanski broj platitelja',
 const xShort=type=>XKEY[type]?t(`pay.extraShort.${XKEY[type]}`):type.replace(/ (platitelja|primatelja)$/,'');
 export const NP_ORDER=['dmodel','dref','iban','name','street','bno','city','ctry','bic','bank','cmodel','cref','amt','cur','desc','date','upid','upname','ueid','uename','purp','cat'];
 export const NP_SEC={upid:'npdUltPayer',upname:'npdUltPayer',ueid:'npdUltPayee',uename:'npdUltPayee',purp:'npdPurp',cat:'npdPurp'};
-export const pf={mode:'order',fromTpl:false,reg:null,vopSim:null,regMode:null,tplId:null,acc:null,extra:[],snap:'',savedId:null,tried:false,pending:null,autoBank:false,pendingTpl:null};
+export const pf={mode:'order',deposit:null,fromTpl:false,reg:null,vopSim:null,regMode:null,tplId:null,acc:null,extra:[],snap:'',savedId:null,tried:false,pending:null,autoBank:false,pendingTpl:null};
 
 /* ---- Mode: order or template ---- */
 // A template has no execution date or Instant; the Predložak card replaces the order summary
@@ -69,6 +69,9 @@ export function ownerExtra(a){
 }
 // Payment type from IBAN, currency and execution mode
 export function payKind(d){
+  // Deposit to an own savings or loan account: internal transfer without a fee
+  const dep=pf.deposit&&acc(pf.deposit);
+  if(dep&&d.iban.replace(/\s/g,'')===ibanRaw(dep)&&d.cur==='EUR')return{kind:'Interni',label:t('pay.kind.int'),sepa:true,exec:'Instant',fee:feeForKind('Interni')};
   const cc=ibanCc(d),hr=cc==='HR',fx=d.cur!=='EUR',sepa=SEPA_CC.has(cc);
   if(fx||!sepa)return{kind:'Devizni',label:t('pay.kind.fx'),sepa:false,exec:'Standardno',fee:feeForKind('Devizni')};
   if(d.instant)return{kind:'SEPA Inst',label:hr?t('pay.kind.inst'):t('pay.kind.instX'),sepa:true,exec:'Instant',fee:feeForKind('SEPA Inst')};
@@ -264,7 +267,7 @@ export function npOpenSections(d,defExtra){
 export function npReset(keepAcc){
   const accs=payAccounts();
   if(!keepAcc||!accs.some(a=>a.id===pf.acc))pf.acc=accs.some(a=>a.id===state.acc)?state.acc:(accs[0]||{}).id;
-  pf.fromTpl=false;
+  pf.fromTpl=false;pf.deposit=null;
   ['dref','iban','name','street','bno','city','bic','bank','cref','amt','desc','upid','upname','ueid','uename','purp','cat','tplName','tName'].forEach(k=>npEl(k).value='');
   npEl('dmodel').value=npEl('cmodel').value='HR99';npEl('ctry').value='HR';npEl('cur').value='EUR';npEl('date').value=TODAY;
   npEl('instant').checked=npEl('tplOn').checked=false;
@@ -279,6 +282,7 @@ export const splitRef=r=>{const m=/^(HR\d{2})\s*(.*)$/.exec(r||'');return m?[m[1
 // src: order (Novi iz postojećeg) or template (all fields except date; amount is the default amount)
 export function npFill(src,fromTpl){
   npReset(false);
+  if(src.deposit)return npFillDeposit(src.deposit);
   pf.fromTpl=!!fromTpl;
   const f=fromTpl?src.f:null;
   if(f){
@@ -314,6 +318,24 @@ export function npFill(src,fromTpl){
   // A registry IBAN shows its payee data read-only; a complete manual payee collapses as well
   npRegistry();npCollapseManual();
 }
+/* Uplata: deposit to an own savings or loan account. The payee is that account (IBAN, name, owner) and cannot be changed (no
+   "Uredi" on the payee card); the debit account is the first current account with enough funds; the description is prefilled and
+   for a loan the amount is the next instalment (it can be changed), with a note on the remaining debt. Executed as an internal
+   transfer (payKind 'Interni', no fee); the target account is credited when the order executes (potpis.js execute, toAcc). */
+export function npFillDeposit(id){
+  const to=acc(id);if(!to)return;
+  const loan=to.type==='Kredit'&&to.loan,amt=loan?to.loan.rate:0,O=ownerOf(to);
+  const cur=payAccounts().filter(a=>a.type==='Transakcijski'),from=cur.find(a=>a.avail>=Math.max(amt,0.01))||cur[0]||payAccounts()[0];
+  if(from)pf.acc=from.id;
+  pf.deposit=to.id;
+  npEl('iban').value=to.iban;npEl('name').value=O.name;npEl('street').value=O.street;npEl('bno').value=O.no;npEl('city').value=`${O.zip} ${O.city}`;npEl('ctry').value='HR';
+  npEl('desc').value=t(loan?'pay.depLoan':'pay.depSav',{name:to.name});
+  if(amt)npEl('amt').value=nf.format(amt);
+  npBankFromIban();npDrawExtra();npRefresh();pf.snap='';
+  npRegistry();npCollapseManual();
+  $('#payMsg').className='pay-msg';
+  $('#payMsg').textContent=t('pay.depLocked',{name:to.name})+(loan?' '+t('pay.depNote',{debt:money(-to.bal),date:dHR(to.loan.next)+'.',amt:money(to.loan.rate)}):'');
+}
 // Editing a draft (Pregled naloga → Uredi): saving and signing change the same order
 export function npEditLoaded(o){
   pf.savedId=o.id;
@@ -347,7 +369,7 @@ export function npRegVop(vop){
 export function npShowReg(mode){
   const on=!!mode,r=pf.reg&&pf.reg.data,card=$('#npReg');pf.regMode=mode;
   regRows().forEach(el=>{el.hidden=on;});
-  card.hidden=!on;$('#npRegEdit').hidden=mode!=='view';$('.np-sim').hidden=mode!=='view'||getSetting('devNav')==='0';simClose();$('.pay-cards').classList.toggle('has-reg',on);$('.pay-cards').classList.toggle('reg-edit',mode==='edit');
+  card.hidden=!on;$('#npRegEdit').hidden=mode!=='view'||!!pf.deposit;$('.np-sim').hidden=mode!=='view'||!!pf.deposit||getSetting('devNav')==='0';simClose();$('.pay-cards').classList.toggle('has-reg',on);$('.pay-cards').classList.toggle('reg-edit',mode==='edit');
   $('#npPayeeH').textContent=on?t('pay.orderData'):t('pay.sum.payee');
   const vop=$('#npVop'),row=refRow();
   if(!refHome){refHome=document.createComment('cmodel row');row.before(refHome);}
@@ -567,6 +589,8 @@ export function npBuild(d,k,st,signedAudit,keep){
     extra:d.extra.filter(x=>x.value),bic:d.bic||undefined,bank:d.bank||undefined,vop:vop?vop.tag:null,
     audit:keep?keep.audit:[{u:USER,a:'UNOS',ts:nowTs()}].concat(signedAudit?[signedAudit]:[]),balAfter:null,reqDate:d.date,adv:true,noAuto:!k.sepa,via:keep?viaOf(keep):pf.fromTpl?'tpl':'adv'};
   if(am.fx){o.orig=`${nf.format(am.n)} ${d.cur}`;o.fx=rateTxt(d.cur);}
+  // Deposit to an own savings or loan account: credited to that account on execution
+  if(pf.deposit&&k.kind==='Interni'){const to=acc(pf.deposit);Object.assign(o,{toAcc:to.id,cp:`${to.name} (vlastiti)`,ic:'arrows-right-left',via:keep?viaOf(keep):'transfer',purpose:o.purpose||'INTC',purposeCat:o.purposeCat||'INTC'});}
   return o;
 }
 // Focus the first invalid field (a collapsed section opens)
