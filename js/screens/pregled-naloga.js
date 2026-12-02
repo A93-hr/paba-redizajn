@@ -5,9 +5,9 @@
    Scheduled orders are always shown regardless of the period; for the rest the period applies to the entry date. */
 import {vopLabel} from '../core/nalog.js';
 import {ST,ST_CODE,VIA_LABEL,isOrder,viaOf} from '../core/seed.js';
-import {TX,acc,getImports,getTx,state,subscribe,updateOrderStatus,visible} from '../core/store.js';
+import {TX,acc,getImports,getTx,isRejSeen,markRejSeen,state,subscribe,updateOrderStatus,visible} from '../core/store.js';
 import {$,TODAY,USER,money,nf,nowTs,r2} from '../core/util.js';
-import {t} from '../core/i18n.js';
+import {t,tp} from '../core/i18n.js';
 import {dHR,makeConfirmations,makeXlsx,stmtAccounts,txNo} from '../lib/docs.js';
 import {curView,openNewPayment} from '../router.js';
 import {canReuse,select} from './detalji.js';
@@ -44,9 +44,12 @@ function matchQ(o){
   return (o.cp+' '+o.t+' '+(o.ref||'')+' '+txNo(o)+' '+nf.format(-o.amt)).toLowerCase().includes(q)||(qn.length>2&&(o.iban||'').replace(/\s/g,'').toLowerCase().includes(qn));
 }
 
+// Rejected orders not opened yet: the Odbijeni tab shows their number in the navigation badge colour (.ord-new); opening the order clears it
+const rejCnt=(l,total)=>{const n=l.filter(o=>o.st==='rej'&&!isRejSeen(o.id)).length,w=n?tp('shell.badgeRejected',n):'';
+  return n?`<span class="ord-cnt ord-new" title="${w}"><span aria-hidden="true">${n}</span><span class="vh">, ${w}</span></span>`:`<span class="ord-cnt">${total}</span>`;};
 function renderTabs(l){
   const cnt=st=>st==='all'?l.length:l.filter(o=>o.st===st).length;
-  $('#ordTabs').innerHTML=ORD_TABS.map(([v,lab])=>`<button type="button" data-v="${v}" aria-pressed="${ov.tab===v}">${lab}<span class="ord-cnt">${cnt(v)}</span></button>`).join('');
+  $('#ordTabs').innerHTML=ORD_TABS.map(([v,lab])=>`<button type="button" data-v="${v}" aria-pressed="${ov.tab===v}">${lab}${v==='rej'?rejCnt(l,cnt(v)):`<span class="ord-cnt">${cnt(v)}</span>`}</button>`).join('');
 }
 function renderChip(){
   const c=$('#ordFileChip'),e=ov.file?getImports().find(x=>x.id===ov.file):null;
@@ -117,6 +120,8 @@ function writeHash(){
   if(location.hash!==h)history.replaceState(null,'',h);
 }
 function setTab(v){ov.tab=v;ov.limit=ORD_PAGE;writeHash();render();}
+// Opened by the user (click or Enter): a rejected order counts as seen
+function openByUser(id){const o=getTx(id);if(o&&o.st==='rej')markRejSeen([id]);openRow(id);}
 function openRow(id){select(id);document.querySelectorAll('#ordList .st-row').forEach(r=>r.classList.toggle('selected',+r.dataset.id===id));}
 function closeRow(){const id=state.sel;select(null);render();const r=id&&document.querySelector(`#ordList .st-row[data-id="${id}"]`);if(r)r.focus({preventScroll:true});}
 
@@ -135,6 +140,8 @@ $('#revokeForm').addEventListener('submit',e=>{
   e.preventDefault();if(!revoke||!checkResp($('#revokeResp'),$('#revokeErr'),revoke.ch))return;
   const o=getTx(revoke.id);revoke=null;closeModal('revokeDlg');
   // The reason is stored with the order in Croatian (data value, like the audit actions)
+  // Revoked by the user, so it is not counted as a new rejection
+  if(o&&o.st==='sched')markRejSeen([o.id]);
   if(o&&o.st==='sched')updateOrderStatus(o.id,'rej',{why:'Opozvao korisnik',audit:(o.audit||[]).concat({u:USER,a:'OPOZIV',ts:nowTs()})});
   if(state.sel===o.id)select(o.id);
   render();announce(t('orders.revoked',{no:txNo(o)}));
@@ -165,11 +172,11 @@ $('#ordList').addEventListener('click',e=>{
   // A click that misses the checkbox (inside its cell) selects the order instead of opening details
   const cell=e.target.closest('td.c-sel');
   if(cell){const c=cell.querySelector('[data-pick]');if(c){c.checked=!c.checked;c.dispatchEvent(new Event('change',{bubbles:true}));}return;}
-  const row=e.target.closest('.st-row');if(row)openRow(+row.dataset.id);
+  const row=e.target.closest('.st-row');if(row)openByUser(+row.dataset.id);
 });
 $('#ordList').addEventListener('keydown',e=>{
   const row=e.target.closest('.st-row');if(!row||e.target!==row)return;
-  if(e.key==='Enter'){e.preventDefault();openRow(+row.dataset.id);}
+  if(e.key==='Enter'){e.preventDefault();openByUser(+row.dataset.id);}
   else if(e.key===' '){e.preventDefault();const c=row.querySelector('[data-pick]');c.checked=!c.checked;c.dispatchEvent(new Event('change',{bubbles:true}));}
   else if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();const rs=[...document.querySelectorAll('#ordList .st-row')],n=rs[rs.indexOf(row)+(e.key==='ArrowDown'?1:-1)];if(n){n.focus();if(state.sel)openRow(+n.dataset.id);}}
 });
@@ -184,7 +191,7 @@ document.addEventListener('keydown',e=>{if(curView==='orders'&&e.key==='Escape'&
 // Account or period change (shared components), signing, execution and changes in another tab
 document.addEventListener('selchange',()=>{if(curView==='orders')document.querySelectorAll('#ordList .st-row').forEach(r=>r.classList.toggle('selected',+r.dataset.id===state.sel));});
 document.addEventListener('filterchange',()=>{if(curView==='orders'){ov.limit=ORD_PAGE;render();}});
-subscribe(ev=>{if(curView==='orders'&&['tx','executed','external','reset','imports'].includes(ev.type))render();});
+subscribe(ev=>{if(curView==='orders'&&['tx','executed','external','reset','imports','rejSeen'].includes(ev.type))render();});
 document.addEventListener('subjectchange',()=>{ov.picked.clear();if(curView==='orders')render();});
 
 // Route render (called by router.js, also when the address parameters change)

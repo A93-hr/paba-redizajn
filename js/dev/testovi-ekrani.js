@@ -1,7 +1,7 @@
 /* Dev → Testovi, group "Ekrani": every route is opened in the app and checked (one visible screen, one h1, main landmark,
    document.title, active navigation item, no errors), plus screen rules and interactions that do not change data
    (filters, URL state, menus, modals, shared elements moved by the router). */
-import {TX,isVisible} from '../core/store.js';
+import {isVisible,TX,unseenRejected} from '../core/store.js';
 import {closeModal} from '../ui/common.js';
 import {t as tr} from '../core/i18n.js';
 import {openPay} from '../screens/brzo-placanje.js';
@@ -13,7 +13,6 @@ const qa=(sel,root)=>[...(root||document).querySelectorAll(sel)];
 // Only the app's screens: the Dev section (#/dev/…: documentation, style guide and theme editor, generators, admin, checks) is not tested
 export const SCREEN_ROUTES=A11Y_ROUTES.filter(([h])=>!h.startsWith('#/dev/'));
 const drafts=()=>TX.filter(t=>t.st==='draft'&&t.amt<0&&isVisible(t.acc));
-const rejected=()=>TX.filter(t=>t.st==='rej'&&t.amt<0&&isVisible(t.acc));
 const badgeN=key=>{const b=document.querySelector(`#rail [data-badge="${key}"]`);return b&&!b.hidden?+(b.textContent.match(/\d+/)||[0])[0]:0;};
 const key=(type,k,o={})=>document.dispatchEvent(new KeyboardEvent(type,Object.assign({key:k,bubbles:true,cancelable:true},o)));
 const pressed=sel=>{const b=document.querySelector(`${sel} button[aria-pressed="true"]`);return b?b.dataset.v:null;};
@@ -108,7 +107,13 @@ const SPECIFIC={
       t.ok(!qa('#ordTabs button').some(b=>/Nepotpisani/.test(b.textContent)),'kartica Nepotpisani');
       qa('#ordList .st-row').forEach(r=>{const x=TX.find(y=>y.id===+r.dataset.id);t.ok(x&&x.st!=='draft',`nalog ${r.dataset.id} nije nepotpisan`);});
     }),
-    T('Brojač odbijenih naloga u navigaciji',async t=>{await go('#/pregled-naloga');t.eq(badgeN('rejected'),rejected().length);}),
+    T('Brojač neotvorenih odbijenih naloga: navigacija i kartica Odbijeni iste boje',async t=>{
+      await go('#/pregled-naloga');t.eq(badgeN('rejected'),unseenRejected().length,'brojač u navigaciji');
+      const nb=document.querySelector('#rail [data-badge="rejected"]'),tb=document.querySelector('#ordTabs [data-v="rej"] .ord-new');
+      if(!tb)return t.skip('nema neotvorenih odbijenih naloga u filteru');
+      t.ok(+tb.textContent.match(/\d+/)[0]<=unseenRejected().length,'kartica ne broji više od navigacije');
+      if(nb&&!nb.hidden)t.eq(getComputedStyle(tb).backgroundColor,getComputedStyle(nb).backgroundColor,'ista boja pozadine');
+    }),
     T('Stara poveznica ?status=nepotpisani vodi na Naloge za potpis',async t=>{await go('#/pregled-naloga?status=nepotpisani',350);t.ok(!document.querySelector('#sgnView').hidden,'prikazan je ekran Nalozi za potpis');})],
   '#/izvodi':[T('Pet pločica sažetka',async t=>{await go('#/izvodi');t.eq(qa('#stTiles > *').length,5);})],
   '#/novo-placanje':[T('Iznos je polje .amtin, sažetak naloga postoji',async t=>{await go('#/novo-placanje');t.ok(document.querySelector('#np_amt.amtin'),'#np_amt.amtin');t.ok(document.querySelector('#paySumBody'),'#paySumBody');})],

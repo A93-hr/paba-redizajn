@@ -3,7 +3,7 @@ import {parseAmt} from '../core/nalog.js';
 import {acc,addOrder,depositOnly,nextOrderNo,nextTxId,partija,payAccounts,state,updateAccount,visible} from '../core/store.js';
 import {$,TODAY,USER,money,nowHM,nowTs,r2} from '../core/util.js';
 import {select} from './detalji.js';
-import {renderAccounts} from './promet-racuni.js';
+import {openDeposit,renderAccounts} from './promet-racuni.js';
 import {updateRangeLbl} from './promet-razdoblje.js';
 import {focusTx} from './promet.js';
 import {closeModal,esc,openModal,setSeg} from '../ui/common.js';
@@ -66,5 +66,6 @@ $('#depForm').addEventListener('submit',e=>{
   renderAccounts();select(show.id);focusTx(show.id);
 });
 $('#depCancel').onclick=()=>closeModal('depDlg');
-$('#actDeposit').onclick=()=>openInternal('dep');
+// Uplata (savings or loan account selected) opens Novo plaćanje as a deposit (promet-racuni.js openDeposit)
+$('#actDeposit').onclick=()=>openDeposit(state.acc);
 $('#actTransfer').onclick=()=>openInternal('tr');

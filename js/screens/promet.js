@@ -8,10 +8,10 @@ import {curView,goToPromet,openNewPayment} from '../router.js';
 import {openPay} from './brzo-placanje.js';
 import {VOP_INFO,canReuse,closeDetail,select,toggleAllSecs} from './detalji.js';
 import {vopLabel} from '../core/nalog.js';
-import {depSel,openInternal} from './interni.js';
+import {depSel} from './interni.js';
 import {closePal,openPal} from './postavke.js';
 import {closeNew,openSignDrafts,signAll} from './potpis.js';
-import {accAction,closeAccMenus,closePick,closeRename,curIdx,openAccMenu,perView,renameId,renderAccounts,scrollToIdx,setAcc} from './promet-racuni.js';
+import {accMenu,closeAccMenus,closePick,closeRename,curIdx,openDeposit,perView,renameId,renderAccounts,scrollToIdx,setAcc} from './promet-racuni.js';
 import {cancelRange,closeRange,rangeLabel,updateRangeLbl} from './promet-razdoblje.js';
 import {announce,closeModal,esc,copyWithFeedback,openModal,openModalId,scrollBehavior,setSeg,toast} from '../ui/common.js';
 import {closeRail} from '../ui/shell.js';
@@ -233,11 +233,10 @@ document.addEventListener('click',e=>{
   if(e.target.closest('#stmtDlg,#renameDlg,#expDlg,#payDlg,#leaveDlg,#askDlg,#revokeDlg'))return;
   if(e.target.id==='asideBack'){closeDetail();return;}
   if(!e.target.closest('#newWrap'))closeNew();
-  const more=e.target.closest('.more');
-  if(more){const open=!more.nextElementSibling.classList.contains('open');closeAccMenus();if(open)openAccMenu(more);return;}
-  const item=e.target.closest('.acc-menu [data-act]');
-  if(item){const id=item.closest('[data-acc]').dataset.acc;closeAccMenus();return accAction(item.dataset.act,id);}
-  closeAccMenus();
+  const more=e.target.closest('[data-accmenu]');
+  if(more){accMenu.toggle(more,more.dataset.accmenu);return;}
+  if(e.target.closest('.acc-menu'))return;
+  const dep=e.target.closest('[data-deposit]');if(dep){openDeposit(dep.dataset.deposit);return;}
   if(!e.target.closest('#rangeWrap'))closeRange();
   if(e.target.closest('#rangeWrap'))return;
   if(!e.target.closest('#colWrap'))closeColPop();
@@ -279,9 +278,6 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&$('#rangePop').classList.contains('open')){cancelRange();return;}
   const nm=e.target.closest&&e.target.closest('#newMenu');
   if(nm&&(e.key==='ArrowDown'||e.key==='ArrowUp')){e.preventDefault();const b=[...nm.querySelectorAll('button')],i=b.indexOf(document.activeElement);b[(i+(e.key==='ArrowDown'?1:-1)+b.length)%b.length].focus();return;}
-  const mm=e.target.closest&&e.target.closest('.acc-menu.open');
-  if(mm&&['ArrowDown','ArrowUp','Home','End'].includes(e.key)){e.preventDefault();const b=[...mm.querySelectorAll('button')],i=b.indexOf(document.activeElement);b[e.key==='Home'?0:e.key==='End'?b.length-1:(i+(e.key==='ArrowDown'?1:-1)+b.length)%b.length].focus();return;}
-  if(mm&&e.key==='Escape'){const t=mm.previousElementSibling;closeAccMenus();t.focus({preventScroll:true});return;}
   if(e.target.id==='track'&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){e.preventDefault();scrollToIdx(curIdx()+(e.key==='ArrowRight'?1:-1));return;}
   if(e.target.classList&&e.target.classList.contains('trow')){
     if(e.key==='Enter'){select(+e.target.dataset.id);return;}
@@ -293,7 +289,7 @@ document.addEventListener('keydown',e=>{
   else if(e.key==='Escape'&&$('#overlay').classList.contains('open')){closePal();}
   // Shortcuts / (search transactions) and N (quick payment) work on every screen
   else if(!typing&&e.key==='/'&&!e.ctrlKey&&!e.metaKey){e.preventDefault();if(curView==='prometi')$('#trQ').focus();else goToPromet({focusSearch:true});}
-  else if(!typing&&e.key.toLowerCase()==='n'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();depSel()&&document.body.dataset.page==='promet'?openInternal('dep'):openPay();}
+  else if(!typing&&e.key.toLowerCase()==='n'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();depSel()&&document.body.dataset.page==='promet'?openDeposit(state.acc):openPay();}
   else if(document.body.dataset.page!=='promet')return;
   else if(e.key==='Escape'){closeRail();closePal();closePick();closeColPop();closeAccMenus();$('#menu').classList.remove('open');if(state.sel)closeDetail();}
 });

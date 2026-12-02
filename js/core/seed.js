@@ -9,6 +9,11 @@ export const SEED_ACCOUNTS=[
 {id:'D',owner:'firma',name:'Projekt Samobor',iban:'HR26 2408 0021 5000 0592 0',type:'Namjenski',avail:18300.40,bal:18300.40},
 {id:'E',owner:'firma',name:'Escrow · nekretnina',iban:'HR75 2408 0021 7000 0633 1',type:'Namjenski',avail:0,bal:45000,blocked:true},
 {id:'F',owner:'firma',name:'Oročena štednja',iban:'HR63 2408 0021 8000 0714 5',type:'Štedni',avail:25000,bal:25000},
+// Accounts of the savings contracts 2 and 3 (SEED_SAVINGS): every own savings that is active or matured has its own Štedni account
+{id:'S2',owner:'firma',name:'Renta štednja',iban:'HR95 2408 0021 8000 7146 2',type:'Štedni',avail:40000,bal:40000},
+{id:'S3',owner:'firma',name:'Namjenska štednja',iban:'HR45 2408 0021 8000 7148 9',type:'Štedni',avail:8000,bal:8000},
+// Loan: bal is the remaining debt (negative), loan.rate the monthly instalment and loan.next the date of the next one
+{id:'H',owner:'firma',name:'Kredit za opremu',iban:'HR10 2408 0029 0000 7123 4',type:'Kredit',avail:0,bal:-48250,loan:{rate:1245.30,next:'2026-12-15'}},
 {id:'G',owner:'firma',name:'Pričuva',iban:'HR68 2408 0021 1000 0888 3',type:'Transakcijski',avail:4149.80,bal:-850.20,limit:5000},
 {id:'P1',owner:'osoba',name:'Tekući račun',iban:'HR31 2408 0023 1001 2345 6',type:'Transakcijski',avail:4140.55,bal:2140.55,limit:2000,fx:[['USD',320],['CHF',0]]},
 {id:'P2',owner:'osoba',name:'Žiro račun',iban:'HR57 2408 0023 2004 5678 1',type:'Transakcijski',avail:860,bal:860},
@@ -273,8 +278,8 @@ export const MATURITY_OPTS=[['renew-all',tr('data.maturity.renewAll')],['renew-p
 // Initial savings: own (firm and natural person) and one with an authorisation (another owner)
 export const SEED_SAVINGS=[
   {id:1,no:'ŠT-2025-000087',owner:'firma',product:'klasicna',kind:'orocenje',type:'Standardna',amount:25000,ccy:'EUR',term:24,open:'2025-03-14',rate:2.4,rateType:'fiksna',onMaturity:'renew-all',debitAcc:'A',payoutAcc:'A',acc:'F',status:'active'},
-  {id:2,no:'ŠT-2026-000101',owner:'firma',product:'renta',kind:'renta',type:'Standardna',amount:40000,ccy:'EUR',term:36,open:'2026-02-02',rate:2.8,rateType:'fiksna',rentFreq:'mjesečno',onMaturity:'payout',debitAcc:'A',payoutAcc:'B',status:'active'},
-  {id:3,no:'ŠT-2025-000042',owner:'firma',product:'klasicna',kind:'orocenje',type:'Namjenska',amount:8000,ccy:'EUR',term:12,open:'2025-11-10',rate:2.1,rateType:'fiksna',onMaturity:'payout',debitAcc:'A',payoutAcc:'A',status:'matured'},
+  {id:2,no:'ŠT-2026-000101',owner:'firma',product:'renta',kind:'renta',type:'Standardna',amount:40000,ccy:'EUR',term:36,open:'2026-02-02',rate:2.8,rateType:'fiksna',rentFreq:'mjesečno',onMaturity:'payout',debitAcc:'A',payoutAcc:'B',acc:'S2',status:'active'},
+  {id:3,no:'ŠT-2025-000042',owner:'firma',product:'klasicna',kind:'orocenje',type:'Namjenska',amount:8000,ccy:'EUR',term:12,open:'2025-11-10',rate:2.1,rateType:'fiksna',onMaturity:'payout',debitAcc:'A',payoutAcc:'A',acc:'S3',status:'matured'},
   {id:4,no:'ŠT-2024-000315',owner:'firma',product:'klasicna',kind:'orocenje',type:'Standardna',amount:3000,ccy:'USD',term:12,open:'2024-06-03',rate:2.5,rateType:'promjenjiva',onMaturity:'payout',debitAcc:'A',payoutAcc:'A',status:'closed',closed:'2025-06-03'},
   {id:5,no:'ŠT-2026-000098',owner:'osoba',product:'klasicna',kind:'orocenje',type:'Standardna',amount:6500,ccy:'EUR',term:12,open:'2026-04-20',rate:2.1,rateType:'fiksna',onMaturity:'renew-all',debitAcc:'P1',payoutAcc:'P1',acc:'P3',status:'active'},
   {id:6,no:'ŠT-2026-000077',owner:'firma',auth:true,holder:'Horvat Invest d.o.o.',product:'xxl',kind:'orocenje',type:'Standardna',amount:15000,ccy:'EUR',term:12,open:'2026-01-15',rate:2.6,rateType:'fiksna',onMaturity:'renew-all',status:'active'}];
