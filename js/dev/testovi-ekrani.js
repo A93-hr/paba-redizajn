@@ -1,7 +1,9 @@
 /* Dev → Testovi, group "Ekrani": every route is opened in the app and checked (one visible screen, one h1, main landmark,
    document.title, active navigation item, no errors), plus screen rules and interactions that do not change data
    (filters, URL state, menus, modals, shared elements moved by the router). */
-import {isVisible,TX,unseenRejected} from '../core/store.js';
+import {GUARANTEES} from '../core/seed.js';
+import {acc,isVisible,ownAccounts,state,TX,unseenRejected} from '../core/store.js';
+import {money} from '../core/util.js';
 import {closeModal} from '../ui/common.js';
 import {t as tr} from '../core/i18n.js';
 import {openPay} from '../screens/brzo-placanje.js';
@@ -53,6 +55,13 @@ function genericTests(hash,label){
 const SPECIFIC={
   '#/':[
     T('Kartice računa i tablica prometa',async t=>{await go('#/');t.ok(qa('#accs .acc,#accs .hero').length>0,'barem jedna kartica računa');t.ok(document.querySelector('#list table.tbl,#list .empty'),'tablica prometa ili prazno stanje');}),
+    T('Kartica kredita: umjesto raspoloživog dospjelo i neplaćeno',async t=>{
+      await go('#/');const c=qa('#accs .acc,#accs .hero').find(el=>{const a=acc(el.dataset.acc);return a&&a.type==='Kredit'&&a.loan;});
+      if(!c)return t.skip('nema vidljivog kreditnog računa');
+      const a=acc(c.dataset.acc),due=a.loan.due?a.loan.due.amt:0;
+      t.eq(c.querySelector('.cap').textContent.trim(),tr('acc.dueUnpaid'),'natpis');t.eq(c.querySelector('.big').textContent.trim(),money(due),'iznos');
+      t.eq(c.querySelector('.big').classList.contains('neg'),due>0,'crveno samo kad postoji dug');
+    }),
     T('Banner za nepotpisane naloge prati broj naloga',async t=>{await go('#/');t.eq(!document.querySelector('#banner').hidden,drafts().length>0,'banner vidljiv');}),
     T('Gumb "180 dana" nije na Računima',async t=>{await go('#/');t.ok(!isShown(document.querySelector('#period180')),'#period180 skriven');t.ok(document.querySelector('#promView #rangeWrap'),'razdoblje je na Računima');}),
     T('Ctrl K otvara i Escape zatvara paletu',async t=>{
@@ -124,6 +133,22 @@ const SPECIFIC={
       document.querySelector('#snNext').click();await frame();
       t.ok(document.querySelector('#sn_amt_e').textContent.trim(),'tekst greške');t.eq(document.querySelector('#sn_amt').getAttribute('aria-invalid'),'true','aria-invalid');
       t.ok(!document.querySelector('#snForm').hidden,'ostaje na koraku Podaci');
+    })],
+  '#/krediti':[
+    T('Kartica za svaki kredit i jamstvo subjekta; odabir mijenja detalje',async t=>{
+      await go('#/krediti');
+      const want=ownAccounts(state.subj).filter(a=>a.type==='Kredit'&&a.loan&&a.loan.total).length+GUARANTEES.filter(g=>g.owner===state.subj).length,cards=qa('#krCards [data-loan]');
+      t.eq(cards.length,want,'broj kartica');if(!cards.length)return t.ok(!document.querySelector('#krNone').hidden,'poruka bez kredita');
+      t.eq(qa('#krCards [aria-pressed="true"]').length,1,'jedna odabrana kartica');
+      const last=cards[cards.length-1];last.click();await frame();
+      const sel=document.querySelector('#krCards [aria-pressed="true"]');t.eq(sel&&sel.dataset.loan,last.dataset.loan,'odabrana je kliknuta kartica');
+      t.ok(/kredit=/.test(location.hash)||cards.length===1,'odabir je u URL-u');
+      cards[0].click();await frame();
+    }),
+    T('Tijek otplate: crtica po rati i opis za čitač',async t=>{
+      await go('#/krediti');const s=document.querySelector('#krAside .kr-strip');if(!s)return t.skip('nema kredita');
+      t.ok(qa('.kr-tick',s).length>0,'crtice');t.ok(s.getAttribute('role')==='img'&&s.getAttribute('aria-label'),'role img i aria-label');
+      if(document.querySelector('#krPay')){t.ok(document.querySelector('#krPdf'),'vlastiti kredit: Cijeli otplatni plan (PDF)');t.ok(qa('#krPlan tbody tr').length>0,'rate oko današnjeg datuma sa statusom');}
     })],
   '#/mjenjacnica':[T('Tečajna lista ima valute',async t=>{await go('#/mjenjacnica');t.ok(qa('#fxRates tbody tr').length>0||!document.querySelector('#fxNone').hidden,'tečajna lista ili poruka bez podračuna');})],
   '#/zahtjevi':[T('Forma ili poruka bez vrsta',async t=>{await go('#/zahtjevi');t.ok(qa('#reqTypeSel option').length>1||!document.querySelector('#reqNone').hidden,'vrste zahtjeva');})],

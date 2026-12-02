@@ -1,4 +1,4 @@
-/* Light copy of ../js/dev/tema-editor.js in the advanced version: only the light theme (no theme switch); the draft is Light-only (lightThemeDraft). */
+/* Light copy of ../js/dev/tema-editor.js in the advanced version: same light and dark themes and switch; the draft is Light-only (lightThemeDraft) and the files are light/styles.css and light/styles_default.css. */
 /* Dev → Stilski vodič → Editor teme: the colour tokens (light and dark) and three radius tokens (frames and navigation,
    buttons, input fields) are edited with a live demo screen and a draft for the whole app (js/ui/tema-nacrt.js).
    Izvoz teme writes JSON (paba-theme/1); Uvoz teme reads it back, shows the differences and gives a prompt for Claude.
@@ -10,7 +10,7 @@ import {RADIUS_TOKENS,THEMES,THEME_GROUPS,THEME_LABEL,changedOf,checkContrast,co
 import {TODAY,fetchFresh,nowHMS} from '../core/util.js';
 import {dl} from '../lib/docs.js';
 import {announce,confirmAction,copyWithFeedback,esc,scrollBehavior} from '../ui/common.js';
-import {SHELL_NAV} from '../ui/shell.js';
+import {SHELL_NAV,applyTheme} from '../ui/shell.js';
 import {navFrom} from '../core/tema-nav.js';
 import {bindNav,navChanges,navPanelHTML,renderNav,selectDemoNav} from './tema-nav-editor.js';
 import {baseTheme,getDraft,setDraft} from '../ui/tema-nacrt.js';
@@ -80,12 +80,12 @@ function render(){
   const th=cur(),v=vals(),d=getDraft()||{};
   te.root.innerHTML=`<div class="te">
     <div class="te-bar">
-      <span class="badge b-neu">Light · svijetla tema</span>
+      <div class="seg" role="group" aria-label="Tema koja se uređuje"><button type="button" data-tth="light" aria-pressed="${th==='light'}">Svijetla</button><button type="button" data-tth="dark" aria-pressed="${th==='dark'}">Tamna</button></div>
       <span class="te-status" id="teStatus" aria-live="polite"></span>
       <a class="btn" href="#/" id="teOpenApp">${ico('external-link')}Otvori aplikaciju s nacrtom</a>
       <button type="button" class="btn" id="teDiscard">${ico('restore')}Vrati zadanu temu</button>
     </div>
-    <p class="te-hint">Promjene se odmah vide na demo ekranu i u cijeloj aplikaciji (nacrt) i pamte se dok ih ne odbacite. Light ima samo svijetlu temu. Zaobljenja vrijede za obje teme.</p>
+    <p class="te-hint">Promjene se odmah vide na demo ekranu i u cijeloj aplikaciji (nacrt) i pamte se dok ih ne odbacite. Uređuje se ${THEME_LABEL[th]} tema; prekidač mijenja i temu aplikacije. Zaobljenja vrijede za obje teme.</p>
     <div class="te-grid">
       <div class="te-ctrl">
         <section class="te-suggest" id="teSuggest" aria-label="Prijedlozi nijansi" aria-live="polite"></section>
@@ -132,10 +132,11 @@ function render(){
 }
 // Contrast table, status and export state after every change (the inputs stay, so focus is kept)
 function refresh(){
-  const v=vals(),con=checkContrast(v),th=cur(),bad=con.filter(c=>!c.ok);
+  const v=vals(),con=checkContrast(v),th=cur(),bad=con.filter(c=>!c.ok),other=THEMES.find(x=>x!==th),badO=bad.filter(c=>c.theme===other).length;
   $e('#teContrast').innerHTML=`<table class="te-con" aria-label="Kontrast, ${THEME_LABEL[th]} tema"><thead><tr><th scope="col">Par (najmanje)</th><th scope="col" class="r">Omjer</th><th scope="col"><span class="vh">Stanje</span></th></tr></thead><tbody>${con.filter(c=>c.theme===th).map(c=>c.ok
       ?`<tr><td><code>${c.fg}</code> na <code>${c.bg}</code><div class="sub">najmanje ${ratioTxt(c.min)}</div></td><td class="r"><b>${ratioTxt(c.ratio)}</b></td><td><span class="te-ok" role="img" aria-label="prolazi">${ico('circle-check')}</span></td></tr>`
-      :`<tr class="bad"><td>${goto(c.theme,c.fg)} na ${goto(c.theme,c.bg)}<div class="sub">najmanje ${ratioTxt(c.min)}</div><button type="button" class="linkbtn te-fix1" data-fix="${c.theme}|${c.fg}|${c.bg}|${c.min}" aria-label="Automatski popravi ${c.fg} na ${c.bg}">${ico('wand')}Automatski</button></td><td class="r"><b>${ratioTxt(c.ratio)}</b></td><td><span class="te-bad" role="img" aria-label="ne prolazi">${ico('circle-x')}</span></td></tr>`).join('')}</tbody></table>`;
+      :`<tr class="bad"><td>${goto(c.theme,c.fg)} na ${goto(c.theme,c.bg)}<div class="sub">najmanje ${ratioTxt(c.min)}</div><button type="button" class="linkbtn te-fix1" data-fix="${c.theme}|${c.fg}|${c.bg}|${c.min}" aria-label="Automatski popravi ${c.fg} na ${c.bg}">${ico('wand')}Automatski</button></td><td class="r"><b>${ratioTxt(c.ratio)}</b></td><td><span class="te-bad" role="img" aria-label="ne prolazi">${ico('circle-x')}</span></td></tr>`).join('')}</tbody></table>
+    <p class="te-other">${THEME_LABEL[other][0].toUpperCase()+THEME_LABEL[other].slice(1)} tema: ${badO?`<b class="neg">${badO} ${badO===1?'par ne prolazi':'para ne prolaze'}</b> (${bad.filter(c=>c.theme===other).map(c=>goto(other,c.fg)).join(', ')})`:'svi parovi prolaze'}.</p>`;
   $e('#teFixAll').disabled=!bad.length;
   const ch=changedOf(te.base,v),n=THEMES.reduce((s,x)=>s+Object.keys(ch[x]).length,0)+Object.keys(ch.shared).length+navChanges();
   $e('#teStatus').textContent=n?`Nacrt: ${n} ${n===1?'promjena':n<5?'promjene':'promjena'}`:'Nema promjena (zadana tema)';
@@ -147,6 +148,7 @@ function refresh(){
 // A token in an error or in the contrast table is a link to its field (switching the edited theme if needed)
 const goto=(th,k)=>`<button type="button" class="linkbtn te-goto" data-goto="${th}|${k}" title="Prijeđi na polje ${k} (${THEME_LABEL[th]} tema)"><code>${k}</code></button>`;
 function goTo(th,k){
+  if(th!==cur()){applyTheme(th);render();}
   const el=$e(`#${id(k)}`);if(!el)return;
   el.scrollIntoView({block:'center',behavior:scrollBehavior()});el.focus({preventScroll:true});
   // The field flashes, so it is clear which one is being changed
@@ -350,11 +352,12 @@ function bind(){
       te.imp=validateTheme({schema:'paba-theme/1',name:t.name,notes:t.notes,created:t.created,tokens:{light:r.vals.light,dark:r.vals.dark,shared:r.vals.shared}},te.base);
       te.imp.fixed=r.changes;renderImport();announce(te.imp.ok?'Kontrast uvezene teme je popravljen automatski.':'Automatski popravak uvezene teme nije moguć bez promjene pozadine.',!te.imp.ok);return;
     }
+    const tb=e.target.closest('[data-tth]');if(tb){applyTheme(tb.dataset.tth);render();$e(`[data-tth="${tb.dataset.tth}"]`).focus();return;}
     const rs=e.target.closest('[data-reset]');if(rs){const k=rs.dataset.reset;setToken(cur(),k,te.base[cur()][k]);updateRow(k);refresh();$e(`#${id(k)}`).focus();return;}
     const rr=e.target.closest('[data-rreset]');if(rr){const k=rr.dataset.rreset,v=vals();v.shared[k]=te.base.shared[k];save(v);updateRadius(k);refresh();$e(`#${id(k)}`).focus();return;}
     if(e.target.closest('#teDrop')){$e('#teFile').click();return;}
     if(e.target.closest('#teDiscard')){
-      confirmAction('Vratiti zadanu temu?','Sve promjene boja, zaobljenja i navigacije u nacrtu bit će odbačene; Light se vraća na temu iz light/styles.css.','Vrati zadanu temu',()=>{setDraft(null);te.imp=null;te.file='';render();announce('Vraćena je zadana tema.');$e('#teDiscard').focus();});
+      confirmAction('Vratiti zadanu temu?','Sve promjene boja, zaobljenja i navigacije u nacrtu bit će odbačene; Light se vraća na teme iz light/styles.css.','Vrati zadanu temu',()=>{setDraft(null);te.imp=null;te.file='';render();announce('Vraćena je zadana tema.');$e('[data-tth]').focus();});
       return;
     }
     const dc=e.target.closest('#teDraftCopy');if(dc){const v=vals(),d=getDraft()||{},p=draftPrompt(te.base,v,{name:d.name||'',notes:d.notes||'',created:`${TODAY}T${nowHMS()}`});if(p)copyWithFeedback(dc,p);return;}

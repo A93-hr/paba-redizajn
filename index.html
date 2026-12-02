@@ -548,9 +548,15 @@
     <div class="head st-top"><div class="st-title"><h1 tabindex="-1" data-i18n="nav.kartice">Kartice</h1></div></div>
     <main><section class="card empty wip"><i class="ti ti-credit-card" aria-hidden="true"></i><p><b>Dolazi uskoro – WIP</b></p></section></main>
   </div>
-  <div class="content one-col" id="loansView" hidden>
-    <div class="head st-top"><div class="st-title"><h1 tabindex="-1" data-i18n="nav.krediti">Krediti</h1></div></div>
-    <main><section class="card empty wip"><i class="ti ti-cash-banknote" aria-hidden="true"></i><p><b>Dolazi uskoro – WIP</b></p></section></main>
+  <div class="content" id="loansView" hidden>
+    <div class="head st-top"><div class="st-title"><h1 tabindex="-1" data-i18n="nav.krediti">Krediti</h1><p class="lead" id="krLead"></p></div></div>
+    <main id="krMain">
+      <div class="card stmt-empty" id="krNone" hidden data-i18n="page.loans.none">Nemate kredita ni jamstava.</div>
+      <div class="kr-list" id="krCards"></div>
+      <article class="card panel kr-detail" id="krDetail" aria-labelledby="krTitle"></article>
+      <section class="card panel kr-plancard" id="krPlan" aria-labelledby="krPlanH"></section>
+    </main>
+    <div class="fx-aside" id="krAside" role="complementary" aria-label="Podaci o kreditu" data-i18n-attr="aria-label:page.loans.aside"></div>
   </div>
   <div class="content one-col" id="a11yView" hidden>
     <div class="head st-top"><div class="st-title"><h1 tabindex="-1" data-i18n="page.a11y.title">Izjava o pristupačnosti</h1><p class="lead" data-i18n="page.a11y.lead">Koliko je internetsko bankarstvo pristupačno, što još ne radi i kako nam možete prijaviti problem.</p></div></div>

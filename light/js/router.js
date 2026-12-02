@@ -21,6 +21,7 @@ import {openOrders,showOrders} from './screens/pregled-naloga.js';
 import {showImportView,showPainGen} from './screens/uvoz-pain.js';
 import {showHubGen} from './screens/uplatnica.js';
 import {showFx} from './screens/mjenjacnica.js';
+import {showLoans} from './screens/krediti.js';
 import {showSavings} from './screens/stednja.js';
 import {SAV_NEW_HASH,showSavNew} from './screens/stednja-nova.js';
 import {reqDirty,reqReset,showRequests} from './screens/zahtjevi.js';
@@ -49,7 +50,7 @@ const VIEWS={
   sav:['#savView','stednja',t('titles.sav'),showSavings],
   savNew:['#savNewView','stednja',t('titles.savNew'),showSavNew],
   cards:['#cardsView','kartice',t('nav.kartice'),()=>{}],
-  loans:['#loansView','krediti',t('nav.krediti'),()=>{}],
+  loans:['#loansView','krediti',t('nav.krediti'),showLoans],
   a11y:['#a11yView','a11y',t('titles.a11y'),showA11yStatement],
   // Dev generators (not translated)
   devPain:['#devPainView','devpain','Generator pain.001 (Dev)',showPainGen],

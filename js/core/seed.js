@@ -13,11 +13,17 @@ export const SEED_ACCOUNTS=[
 {id:'S2',owner:'firma',name:'Renta štednja',iban:'HR95 2408 0021 8000 7146 2',type:'Štedni',avail:40000,bal:40000},
 {id:'S3',owner:'firma',name:'Namjenska štednja',iban:'HR45 2408 0021 8000 7148 9',type:'Štedni',avail:8000,bal:8000},
 // Loan: bal is the remaining debt (negative), loan.rate the monthly instalment and loan.next the date of the next one
-{id:'H',owner:'firma',name:'Kredit za opremu',iban:'HR10 2408 0029 0000 7123 4',type:'Kredit',avail:0,bal:-48250,loan:{rate:1245.30,next:'2026-12-15'}},
+// Loans (Kredit): bal is the remaining principal; loan holds the contract (rules in core/kredit.js)
+{id:'H',owner:'firma',name:'Kredit za opremu',iban:'HR10 2408 0029 0000 7123 4',type:'Kredit',avail:0,bal:-43146.71,loan:{rate:1245.30,next:'2026-12-15',
+  no:'3205-0410-7712',contract:'2024-12-10',amount:65000,irate:4.2,rateType:'promjenjiva',eks:4.48,total:60,paid:23,first:'2025-01-15',day:15,payAcc:'A',
+  due:null,overpay:{amt:150,mode:'reduce'},people:[{name:'Marko Horvat',role:'Jamac platac',since:'2024-12-10',oib:'•••••••••47'}]}},
 {id:'G',owner:'firma',name:'Pričuva',iban:'HR68 2408 0021 1000 0888 3',type:'Transakcijski',avail:4149.80,bal:-850.20,limit:5000},
 {id:'P1',owner:'osoba',name:'Tekući račun',iban:'HR31 2408 0023 1001 2345 6',type:'Transakcijski',avail:4140.55,bal:2140.55,limit:2000,fx:[['USD',320],['CHF',0]]},
 {id:'P2',owner:'osoba',name:'Žiro račun',iban:'HR57 2408 0023 2004 5678 1',type:'Transakcijski',avail:860,bal:860},
-{id:'P3',owner:'osoba',name:'Štednja',iban:'HR27 2408 0023 5007 8901 2',type:'Štedni',avail:6500,bal:6500}];
+{id:'P3',owner:'osoba',name:'Štednja',iban:'HR27 2408 0023 5007 8901 2',type:'Štedni',avail:6500,bal:6500},
+{id:'P4',owner:'osoba',name:'Gotovinski nenamjenski kredit',iban:'HR61 2408 0029 0320 5441 7',type:'Kredit',avail:0,bal:-10897.16,loan:{rate:222.67,next:'2026-11-30',
+  no:'3205-0122-4417',contract:'2024-06-30',amount:15000,irate:6.49,rateType:'fiksna',eks:6.94,total:84,paid:27,first:'2024-07-31',day:'last',payAcc:'P1',
+  due:{amt:224.65,since:'2026-10-31',nos:[28],interest:1.98},overpay:null,people:[{name:'Ana Horvat',role:'Sudužnica',since:'2024-06-30',oib:'•••••••••08'}]}}];
 
 export const CP={'Kovač obrt':'HR12 2340 0091 1100 1234 5','Tehnomont d.o.o.':'HR47 2330 0031 1000 4321 0','Pekara Samobor j.d.o.o.':'HR19 2360 0001 1015 5544 3','Auto centar Zaprešić d.o.o.':'HR52 2484 0081 1104 2211 9','Gradnja Plus d.o.o.':'HR70 2500 0091 1013 9988 2','Hotel Kaštel d.o.o.':'HR91 2390 0011 1003 3344 5','Metalis d.o.o.':'HR35 2402 0061 1100 7766 1','Links d.o.o.':'HR83 2360 0001 1019 8765 4','Elipso d.o.o.':'HR21 2402 0061 1103 4567 8','Studio Dizajn j.d.o.o.':'HR28 2340 0091 1108 3344 6','HEP-Opskrba d.o.o.':'HR42 2340 0091 1100 0000 1','A1 Hrvatska d.o.o.':'HR57 2340 0091 1101 2222 3','Zagrebački holding d.o.o.':'HR64 2360 0001 1013 0000 4','Porezna uprava':'HR12 1001 0051 8630 0016 0','Nekretnine Zagreb d.o.o.':'HR61 2360 0001 1023 4567 8','Leasing d.d.':'HR29 2402 0061 1000 1111 2','Bauhaus Zagreb':'HR75 2500 0091 1012 3456 7','Pevex d.d.':'HR38 2340 0091 1102 3456 9','Samoborska razvojna d.o.o.':'HR90 2484 0081 1100 9876 5','Tekući 1223 (vlastiti)':'HR72 2408 0021 1001 2230 1','PDV rezerva (vlastiti)':'HR40 2408 0021 5000 0421 3','Štednja (vlastiti)':'HR27 2408 0023 5007 8901 2','Tekući račun (vlastiti)':'HR31 2408 0023 1001 2345 6'};
 export const CP_CITY={'Kovač obrt':'Samobor','Tehnomont d.o.o.':'Pula','Pekara Samobor j.d.o.o.':'Samobor','Auto centar Zaprešić d.o.o.':'Zaprešić','Gradnja Plus d.o.o.':'Zagreb','Hotel Kaštel d.o.o.':'Split','Metalis d.o.o.':'Varaždin','Links d.o.o.':'Zagreb','Elipso d.o.o.':'Zagreb','Studio Dizajn j.d.o.o.':'Zagreb','HEP-Opskrba d.o.o.':'Zagreb','A1 Hrvatska d.o.o.':'Zagreb','Zagrebački holding d.o.o.':'Zagreb','Porezna uprava':'Zagreb','Nekretnine Zagreb d.o.o.':'Zagreb','Leasing d.d.':'Zagreb','Bauhaus Zagreb':'Zagreb','Pevex d.d.':'Sesvete','Samoborska razvojna d.o.o.':'Samobor'};
@@ -283,6 +289,11 @@ export const SEED_SAVINGS=[
   {id:4,no:'ŠT-2024-000315',owner:'firma',product:'klasicna',kind:'orocenje',type:'Standardna',amount:3000,ccy:'USD',term:12,open:'2024-06-03',rate:2.5,rateType:'promjenjiva',onMaturity:'payout',debitAcc:'A',payoutAcc:'A',status:'closed',closed:'2025-06-03'},
   {id:5,no:'ŠT-2026-000098',owner:'osoba',product:'klasicna',kind:'orocenje',type:'Standardna',amount:6500,ccy:'EUR',term:12,open:'2026-04-20',rate:2.1,rateType:'fiksna',onMaturity:'renew-all',debitAcc:'P1',payoutAcc:'P1',acc:'P3',status:'active'},
   {id:6,no:'ŠT-2026-000077',owner:'firma',auth:true,holder:'Horvat Invest d.o.o.',product:'xxl',kind:'orocenje',type:'Standardna',amount:15000,ccy:'EUR',term:12,open:'2026-01-15',rate:2.6,rateType:'fiksna',onMaturity:'renew-all',status:'active'}];
+
+// Loans the client guarantees for (read-only on Krediti; not the client's accounts): same contract fields as a.loan, principal = remaining principal
+export const GUARANTEES=[
+  {id:'J1',owner:'osoba',name:'Kredit za automobil',holder:'Ivana Babić',role:'Jamac platac',since:'2024-02-15',no:'3205-0347-1180',amount:24000,principal:11915.17,
+    rate:452.80,irate:5.2,rateType:'fiksna',total:60,paid:32,first:'2024-03-31',day:'last',next:'2026-11-30',due:null,overpay:null,people:[]}];
 
 // Bank notices (mock API): id, title, date, text (no HTML; blank line = paragraph, "- " = list item, shown through infoHTML)
 export const NOTICES=[

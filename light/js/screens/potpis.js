@@ -3,6 +3,7 @@
 /* ---------- Signing orders (quick payment and existing drafts) ---------- */
 import {parseAmt} from '../core/nalog.js';
 import {ST,feeOf} from '../core/seed.js';
+import {applyLoanPayment} from '../core/kredit.js';
 import {TX,acc,addOrder,emit,getTx,isVisible,nextOrderNo,nextTxId,state,subscribe,updateAccount,updateOrderStatus,updateTx} from '../core/store.js';
 import {rateTxt} from '../core/tecaj.js';
 import {$,TODAY,USER,money,nf,nowHM,nowTs,r2} from '../core/util.js';
@@ -132,7 +133,8 @@ export function execute(id){
   const to=x.toAcc&&acc(x.toAcc);
   if(to){
     const v=-x.amt;
-    updateAccount(to.id,Object.assign({bal:r2(to.bal+v)},to.type==='Kredit'?{}:{avail:r2(to.avail+v)}),{silent:true});
+    // Loan: the debt drops and the payment covers the overdue debt, then the next instalment (core/kredit.js)
+    updateAccount(to.id,Object.assign({bal:r2(to.bal+v)},to.type==='Kredit'?(to.loan&&to.loan.total?{loan:applyLoanPayment(to.loan,v)}:{}):{avail:r2(to.avail+v)}),{silent:true});
     addOrder({id:nextTxId(),d:x.d,tm:x.tm,t:x.t,cp:`${a.name} (vlastiti)`,iban:a.iban,kind:'Interni',amt:v,st:'ok',acc:to.id,ic:'arrows-right-left',fee:null,exec:'Instant',costOpt:null,purpose:null,purposeCat:null,audit:[]});
   }
   if(x.fee)addOrder({id:nextTxId(),d:x.d,tm:x.tm,t:'Naknada za nalog',sub:'Nalog '+txNo(x),cp:'Partner banka',kind:'Naknada',amt:-x.fee,st:'ok',acc:x.acc,ic:'receipt',fee:null,exec:null,costOpt:null,purpose:null,purposeCat:null,audit:[]});

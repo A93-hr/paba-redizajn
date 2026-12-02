@@ -466,6 +466,20 @@
         "Opći uvjeti uređuju prava i obveze banke i deponenta kod oročenih depozita i rente. Kamatne stope objavljuju se u Odluci o kamatnim stopama i primjenjuju se na dan sklapanja ugovora.",
         "Kod automatskog produljenja depozit se na dan dospijeća oročava na isti rok uz kamatnu stopu važeću na taj dan. Kod isplate na račun glavnica i kamata prenose se na račun za prijenos."
       ]
+    },
+    "loan": {
+      "title": "Plan otplate kredita {no}",
+      "kw": "plan otplate, kredit",
+      "head": "PLAN OTPLATE",
+      "no": "Partija",
+      "holder": "Korisnik kredita",
+      "amount": "Odobreni iznos",
+      "principal": "Preostala glavnica",
+      "rate": "Kamatna stopa",
+      "inst": "Iznos rate",
+      "count": "Broj rata",
+      "issued": "Datum ugovora",
+      "file": "plan_otplate"
     }
   },
   "hub3": {
@@ -767,7 +781,8 @@
     "depSav": "Uplata na štednju · {name}",
     "depLoan": "Uplata rate kredita · {name}",
     "depNote": "Preostali dug {debt}; sljedeća rata {date}: {amt}.",
-    "depLocked": "Uplata na vaš račun {name}: primatelj se ne može mijenjati."
+    "depLocked": "Uplata na vaš račun {name}: primatelj se ne može mijenjati.",
+    "depDue": "Upisan je dospjeli dug {amt} (rate koje kasne i zatezne kamate); iznos možete promijeniti."
   },
   "orders": {
     "tabAll": "Svi",
@@ -1297,6 +1312,10 @@
     "tplDel": {
       "text": "Predložak će biti trajno obrisan.",
       "title": "Obrisati predložak?"
+    },
+    "loans": {
+      "none": "Nemate kredita ni jamstava.",
+      "aside": "Podaci o kreditu"
     }
   },
   "quick": {
@@ -2237,7 +2256,8 @@
     "noDeposits": "Ovaj štedni proizvod ne dopušta dodatne uplate",
     "copied": "IBAN računa {name} je kopiran.",
     "debt": "Preostali dug {v}",
-    "nextRate": "Sljedeća rata {date} · {amt}"
+    "nextRate": "Sljedeća rata {date} · {amt}",
+    "dueUnpaid": "dospjelo"
   },
   "limits": {
     "title": "Limiti plaćanja",
@@ -2252,5 +2272,82 @@
     "errMax": "Najviše {max}.",
     "errSingle": "Pojedinačni limit ne može biti veći od dnevnog.",
     "done": "Limiti računa {name} su promijenjeni: dnevni {d}, pojedinačni {s}."
+  },
+  "loans": {
+    "guarantor": "Vi ste jamac",
+    "lateDays": {
+      "one": "Kasni {n} dan",
+      "few": "Kasni {n} dana",
+      "other": "Kasni {n} dana"
+    },
+    "st": {
+      "ok": "Uredno",
+      "paid": "Plaćeno",
+      "lateShort": "Kasni",
+      "next": "Dospijeva",
+      "future": "Nije dospjelo",
+      "paidOn": "Plaćeno {d}",
+      "nextPay": "Dospijeva, za uplatu {amt}"
+    },
+    "partShort": "Partija •••• {n}",
+    "holderOf": "Korisnik: {name}",
+    "principalShort": "Glavnica",
+    "mine": "Moji krediti",
+    "guarantees": "Jamčite za",
+    "nextInst": "Iduća rata, br. {n}",
+    "dueReduced": "dospijeva {d}, umanjena za preplatu",
+    "dueOn": "dospijeva {d}",
+    "repayStatus": "Status otplate",
+    "payingOnTime": "korisnik plaća na vrijeme",
+    "overdueDebt": "Dospjeli dug",
+    "overdueNote": {
+      "one": "{n} rata i zatezne kamate",
+      "few": "{n} rate i zatezne kamate",
+      "other": "{n} rata i zatezne kamate"
+    },
+    "allPaid": "sve dospjele rate su plaćene",
+    "daysLate": "Dani kašnjenja",
+    "since": "od {d}",
+    "noLate": "nema kašnjenja",
+    "overpay": "Preplata",
+    "noOverpay": "nema preplate",
+    "lowersNext": "umanjuje iduću ratu",
+    "partija": "Partija {no}",
+    "contractOf": "Ugovor od {d}",
+    "holder": "Korisnik kredita: {name}",
+    "payDebt": "Plati dug {amt}",
+    "payInst": "Plati ratu",
+    "guarNote": "Od {d} jamčite za ovaj kredit. Ako korisnik ne podmiri obveze, banka naplatu može tražiti od vas.",
+    "planPdf": "Cijeli otplatni plan (PDF)",
+    "colNo": "Rata",
+    "colDue": "Dospijeće",
+    "colPrin": "Glavnica",
+    "colInt": "Kamata",
+    "colAmt": "Iznos rate",
+    "colSt": "Status",
+    "dayLast": "zadnji dan u mjesecu",
+    "dayN": "{n}. u mjesecu",
+    "amount": "Odobreni iznos",
+    "principal": "Preostala glavnica",
+    "irate": "Kamatna stopa",
+    "eks": "EKS",
+    "instAmt": "Iznos rate",
+    "count": "Broj rata",
+    "nPaid": {
+      "one": "{n} plaćena",
+      "few": "{n} plaćene",
+      "other": "{n} plaćeno"
+    },
+    "payout": "Isplata kredita",
+    "payAcc": "Račun za otplatu",
+    "role": "Vaša uloga",
+    "sinceShort": "od {d}",
+    "facts": "Podaci o kreditu",
+    "people": "Jamci i sudužnici",
+    "personLine": "{role} od {d}, OIB {oib}",
+    "noPeople": "Kredit nema jamaca ni sudužnika.",
+    "lead": "Preostala glavnica po vašim kreditima: {amt}",
+    "instTitle": "Rate",
+    "planCaption": "Rate oko današnjeg datuma: dospijeće, iznos i status"
   }
 }

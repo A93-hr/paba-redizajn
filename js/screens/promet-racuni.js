@@ -39,16 +39,21 @@ export function legendHTML(a){
   else{p.push(it('var(--text)',t('promet.legBal',{v:nf.format(a.bal)})));if(a.limit)p.push(it('var(--border-2)',t('promet.legLimit',{v:nf.format(a.limit)})));if(a.res)p.push(it('var(--warn)',t('promet.legReserved',{v:nf.format(a.res)})));if(a.incoming)p.push(it('var(--ok)',t('promet.legIncoming',{v:nf.format(a.incoming)})));}
   return `<div class="legend">${p.join('')}</div>`;
 }
+// Main amount of a card: available, for a loan the due and unpaid amount (overdue instalments with late interest)
+const isLoan=a=>a.type==='Kredit'&&!!a.loan;
+const mainAmt=a=>isLoan(a)?(a.loan.due?a.loan.due.amt:0):a.avail;
+const mainNeg=a=>isLoan(a)?mainAmt(a)>0:a.avail<0;
+const mainCap=a=>t(isLoan(a)?'acc.dueUnpaid':'promet.available');
 export function curHTML(a,cur){return a.fx?`<div class="curs" role="group" aria-label="${t('common.currency')}">${[['EUR']].concat(a.fx).map(f=>`<button type="button" data-cur="${f[0]}" aria-pressed="${cur===f[0]}">${f[0]}</button>`).join('')}</div>`:'';}
 export function cardHTML(a){
   const cur=state.cur[a.id]||'EUR',f=cur!=='EUR'&&a.fx.find(x=>x[0]===cur);
-  const big=f?`${nf.format(f[1])} ${cur}`:money(a.avail);
+  const big=f?`${nf.format(f[1])} ${cur}`:money(mainAmt(a));
   const body=f?`<div class="bar" aria-hidden="true"><span style="width:${f[1]?100:0}%;background:var(--text)"></span></div><div class="legend"><span><i style="background:var(--text)"></i>${t('promet.legBal',{v:`${nf.format(f[1])} ${cur}`})}</span><span>${t('promet.fxSub')}</span></div>`:barHTML(a)+legendHTML(a);
-  return `<div class="card acc" data-acc="${a.id}"><div class="nm"><button class="acc-sel" aria-pressed="${state.acc===a.id}">${a.name}</button>${badgeHTML(a)}</div>${ibanHTML(a)}<div class="big ${!f&&a.avail<0?'neg':''}">${big}</div><div class="cap">${t('promet.available')}${f?t('promet.capSub',{cur}):''}</div>${body}${curHTML(a,cur)}${depBtnHTML(a)}${menuHTML(a)}</div>`;
+  return `<div class="card acc" data-acc="${a.id}"><div class="nm"><button class="acc-sel" aria-pressed="${state.acc===a.id}">${a.name}</button>${badgeHTML(a)}</div>${ibanHTML(a)}<div class="big ${!f&&mainNeg(a)?'neg':''}">${big}</div><div class="cap">${f?t('promet.available'):mainCap(a)}${f?t('promet.capSub',{cur}):''}</div>${body}${curHTML(a,cur)}${depBtnHTML(a)}${menuHTML(a)}</div>`;
 }
 export function heroHTML(a){
   const fx=a.fx?`<div class="hero-fx"><div class="sub" style="margin-bottom:4px">${t('promet.fxSubs')}</div>${a.fx.map(f=>`<div class="fxr"><span>${f[0]}</span><span>${nf.format(f[1])}</span></div>`).join('')}<button type="button" class="btn" style="height:30px;margin-top:8px" data-fxacc="${a.id}"><i class="ti ti-arrows-exchange" aria-hidden="true"></i>${t('promet.convert')}</button></div>`:'';
-  return `<div class="card hero ${a.fx?'':'nofx'}" data-acc="${a.id}"><div style="min-width:0"><div class="nm"><span>${a.name}</span>${badgeHTML(a)}</div>${ibanHTML(a)}<div class="big ${a.avail<0?'neg':''}">${money(a.avail)}</div><div class="cap">${t('promet.available')}</div>${barHTML(a)}${legendHTML(a)}${depBtnHTML(a)}</div>${fx}${menuHTML(a)}</div>`;
+  return `<div class="card hero ${a.fx?'':'nofx'}" data-acc="${a.id}"><div style="min-width:0"><div class="nm"><span>${a.name}</span>${badgeHTML(a)}</div>${ibanHTML(a)}<div class="big ${mainNeg(a)?'neg':''}">${money(mainAmt(a))}</div><div class="cap">${mainCap(a)}</div>${barHTML(a)}${legendHTML(a)}${depBtnHTML(a)}</div>${fx}${menuHTML(a)}</div>`;
 }
 
 export function fits(){const w=$('#accs').clientWidth||900;return Math.max(1,Math.floor((w+12)/262));}

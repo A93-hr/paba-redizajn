@@ -1,4 +1,4 @@
-/* Light copy of ../js/core/tema.js in the advanced version: Light has one theme (light), so THEMES has only it; the prompt names light/styles.css. */
+/* Light copy of ../js/core/tema.js in the advanced version: same light and dark themes; the prompt names light/styles.css and light/js/ui/shell.js. */
 /* Theme rules for the theme editor (Stilski vodič → Editor teme): the editable tokens (only the existing ones in styles.css),
    contrast pairs, colour parsing, the JSON format paba-theme/1, import validation, the draft CSS and the prompt for Claude.
    No DOM here: base values come from the caller (read from the loaded styles), so everything is testable. Besides the
@@ -11,7 +11,7 @@ export const COLOR_TOKENS=THEME_GROUPS.flatMap(g=>g[1]);
 // Radius tokens (theme-independent, only in :root): [token, label]
 export const RADIUS_TOKENS=[['--radius','Navigacija, banner, okviri'],['--radius-btn','Gumbi'],['--radius-field','Unosna polja']];
 export const RADIUS_KEYS=RADIUS_TOKENS.map(r=>r[0]);
-export const THEMES=['light'];
+export const THEMES=['light','dark'];
 export const THEME_LABEL={light:'svijetla',dark:'tamna'};
 // Pairs that must stay readable: text 4.5:1, control borders and focus ring 3:1 (docs/accessibility.md)
 export const CONTRAST_PAIRS=[['--text','--surface',4.5],['--text','--bg',4.5],['--text-2','--surface',4.5],['--text-2','--bg',4.5],['--text-3','--surface',4.5],['--text-3','--surface-2',4.5],['--text-3','--bg',4.5],
@@ -188,12 +188,12 @@ export function themePrompt(res){
     th.notes?`Napomena uz temu: ${th.notes}`:'',
     tok?block(':root','light'):'',tok?block('[data-theme=dark]','dark'):'',
     res.diff.some(d=>d.theme==='shared')?block(':root (zaobljenja, obje teme)','shared'):'',
-    tok?'Mijenjaj samo te vrijednosti u postojećem pravilu :root u light/styles.css (Light nema tamnu temu); ne dodaj nove tokene ni boje izvan tokena, ne mijenjaj ostala pravila i ne mijenjaj advanced verziju (styles.css u korijenu).':'',
+    tok?'Mijenjaj samo te vrijednosti u postojećim pravilima :root i [data-theme=dark] u light/styles.css; ne dodaj nove tokene ni boje izvan tokena, ne mijenjaj ostala pravila i ne mijenjaj advanced verziju (styles.css u korijenu).':'',
     tok?'Pravila: tekst najmanje 4,5:1, rubovi kontrola i fokus 3:1 (docs/accessibility.md). Sve provjere kontrasta u Editoru teme su prošle (obje teme).':'',
     tokensHit.length?`Ažuriraj napomenu o kontrastu u light/docs/scope.md, jer se mijenja: ${tokensHit.join(', ')}.`:'',
     ...nav,
     'Ne mijenjaj početne podatke (seed), ne pokreći aplikaciju i ne mijenjaj stanje repozitorija; na kraju navedi promijenjene datoteke i naredbu za commit.',
-    `Nakon izmjene reci mi da u Light verziji pokrenem Dev → Testovi (${nav.length?'Ekrani i ':''}Vizual) i Dev → Pristupačnost (svi ekrani) te da u Editoru teme vratim zadanu temu (nacrt više nije potreban).`].filter(Boolean).join('\n');
+    `Nakon izmjene reci mi da u Light verziji pokrenem Dev → Testovi (${nav.length?'Ekrani i ':''}Vizual, obje teme) i Dev → Pristupačnost (svi ekrani, obje teme) te da u Editoru teme vratim zadanu temu (nacrt više nije potreban).`].filter(Boolean).join('\n');
 }
 
 /* ---- styles.css with the theme's tokens ---- */

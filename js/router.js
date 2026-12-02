@@ -1,7 +1,7 @@
 /* ---- App routes (one page, index.html) and leaving forms ----
    #/ Računi · #/prometi Prometi (booked items with filters in the URL) · #/novo-placanje order · #/predlosci/novi and #/predlosci/<id> template (same form)
    #/predlosci template list · #/izvodi Izvodi (?racun=&mjesec=) · #/pregled-naloga Pregled naloga (?status=&datoteka=)
-   #/nalozi-iz-datoteke pain.001 import · #/zahtjevi Zahtjevi · #/dev/zahtjevi mock request-type admin (old #/administracija-zahtjeva) · #/dev/pain001, #/dev/hub3 generators · #/kartice and #/krediti placeholders (coming soon) · #/mjenjacnica Mjenjačnica (?racun=) · #/stednja Štednja (?ugovor=) · #/stednja/nova opening a saving
+   #/nalozi-iz-datoteke pain.001 import · #/zahtjevi Zahtjevi · #/dev/zahtjevi mock request-type admin (old #/administracija-zahtjeva) · #/dev/pain001, #/dev/hub3 generators · #/kartice placeholder (coming soon) · #/krediti Krediti · #/mjenjacnica Mjenjačnica (?racun=) · #/stednja Štednja (?ugovor=) · #/stednja/nova opening a saving
    #/dev/docs[/<file>] Dokumentacija · #/dev/stil[/<section>] Stilski vodič · #/dev/lokalizacija dictionaries (Dev section) */
 import {t} from './core/i18n.js';
 import {tplAll} from './core/nalog.js';
@@ -22,6 +22,7 @@ import {renderAccounts,revealAcc} from './screens/promet-racuni.js';
 import {updateRangeLbl} from './screens/promet-razdoblje.js';
 import {focusTx,renderAsideDefault,renderList} from './screens/promet.js';
 import {showImportView,showPainGen} from './screens/uvoz-pain.js';
+import {showLoans} from './screens/krediti.js';
 import {showSavings} from './screens/stednja.js';
 import {SAV_NEW_HASH,showSavNew} from './screens/stednja-nova.js';
 import {TR_HASH,prometiEnter,prometiLeave,showPrometi} from './screens/prometi.js';
@@ -138,7 +139,8 @@ export function showView(v){
   else if(v==='devDocs'){showDevDocs();scrollTo(0,0);}
   else if(v==='devStyle'){showStyleGuide();scrollTo(0,0);}
   else if(v==='a11y'){showA11yStatement();scrollTo(0,0);}
-  else if(v==='cards'||v==='loans')scrollTo(0,0);
+  else if(v==='cards')scrollTo(0,0);
+  else if(v==='loans'){showLoans();scrollTo(0,0);}
   else if(v==='devA11y'){showAxe();scrollTo(0,0);}
   else if(v==='devI18n'){showDevI18n();scrollTo(0,0);}
   else if(v==='devTests'){showTests();scrollTo(0,0);}
@@ -173,6 +175,7 @@ addEventListener('hashchange',()=>{
   else if(want==='prometi')showPrometi();
   else if(want==='sign')showSignList();
   else if(want==='sav')showSavings();
+  else if(want==='loans')showLoans();
   else if(want==='devDocs')showDevDocs();
   else if(want==='devStyle'){showStyleGuide();scrollTo(0,0);}
   else if(want==='promet'){const f=afterPromet;afterPromet=null;if(f)f();}

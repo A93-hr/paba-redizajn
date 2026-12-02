@@ -1,4 +1,4 @@
-/* Light copy of ../js/dev/axe-provjera.js: Light routes, one theme (light). */
+/* Light copy of ../js/dev/axe-provjera.js: Light routes, light and dark theme. */
 /* Dev → Pristupačnost (route #/dev/a11y): automatic accessibility check with axe-core (WCAG 2.0–2.2, A and AA).
    "Provjeri" runs on one chosen route, "Provjeri sve ekrane" opens every route in turn (optionally in both themes)
    and collects the violations; results are grouped by impact and can be downloaded as JSON (docs/axe-prije.json, docs/axe-poslije.json). */
@@ -37,7 +37,7 @@ async function run(routes){
   ax.running=true;$('#axRun').disabled=$('#axAll').disabled=true;
   try{
     status('Učitavam axe-core…');await loadAxe();
-    const themes=[null],out=[];
+    const themes=$('#axThemes').checked?['light','dark']:[null],out=[];
     for(const [hash,label] of routes)for(const th of themes){
       status(`Provjeravam: ${label}${th?` (${th==='dark'?'tamna':'svijetla'} tema)`:''}…`);
       try{out.push(...await checkRoute(hash,label,th));}catch(e){out.push({route:hash,label,theme:th,id:'greska-provjere',impact:'minor',help:e.message,nodes:[]});}

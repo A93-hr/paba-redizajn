@@ -5,6 +5,7 @@
 import {bicOk,fmtIban,ibanOk,oibOk,parseAmt,refOk} from '../core/nalog.js';
 import {CHANNELS,FEE,SAVINGS_PRODUCTS,ST_CODE,TARGET2_MIN,channelOf,feeForKind,hrIban} from '../core/seed.js';
 import {acc,getSavings,payAccounts,state,visible} from '../core/store.js';
+import {applyLoanPayment,loanDueDate,loanNextNo,loanPayAmt,loanSchedule} from '../core/kredit.js';
 import {addMonths,eksOf,interestTo,rateFor,rentPayout} from '../core/stednja.js';
 import {fxQuote,payEur,payRates,rateOf} from '../core/tecaj.js';
 import {isLegalIban} from '../core/jrr.js';
@@ -53,6 +54,16 @@ export const LOGIC_SUITES=[
     T('Instant nacionalni i prekogranični',t=>{t.eq(channelOf({kind:'SEPA Inst',amt:-10,iban:'HR12 2340 0091 1100 1234 5',cp:'X'}),'instNat');t.eq(channelOf({kind:'SEPA Inst',amt:-10,iban:'DE89 3704 0044 0532 0130 00',cp:'X'}),'instX');}),
     T('SWIFT: strana valuta ili izvan SEPA',t=>{t.eq(channelOf({kind:'Devizni',amt:-10,iban:'DE89 3704 0044 0532 0130 00',cp:'X'}),'swift');t.eq(channelOf({kind:'Nacionalni',amt:-10,orig:'1,00 USD',iban:'HR12 2340 0091 1100 1234 5',cp:'X'}),'swift','orig');t.eq(channelOf({kind:'SEPA',amt:-10,iban:'RS35 2600 0560 1001 6113 79',cp:'X'}),'swift','Srbija nije SEPA');}),
     T('Kartične transakcije nemaju kanal',t=>t.eq(channelOf({kind:'Kartica',amt:-10,cp:'Konzum'}),null))]),
+  S('krediti','Krediti',[
+    T('Datumi rata: 15. u mjesecu i zadnji dan u mjesecu',t=>{t.eq(loanDueDate({first:'2025-01-15',day:15},24),'2026-12-15');t.eq(loanDueDate({first:'2024-07-31',day:'last'},8),'2025-02-28');}),
+    T('Uplata najprije podmiruje dospjeli dug, ostatak ide u preplatu',t=>{
+      const l={rate:200,irate:6,total:12,paid:3,first:'2026-01-31',day:'last',due:{amt:205,since:'2026-04-30',nos:[4]},overpay:null};
+      t.eq(loanNextNo(l),5,'iduća rata nakon one koja kasni');t.eq(loanPayAmt(l),205,'Uplata nudi dospjeli dug');
+      const a=applyLoanPayment(l,205);t.eq(a.due,null,'dug podmiren');t.eq(a.paid,4,'rata koja je kasnila je plaćena');t.eq(loanPayAmt(a),200,'zatim iduća rata');
+      const b=applyLoanPayment(a,250);t.eq(b.paid,5,'iduća rata plaćena');t.eq(b.overpay&&b.overpay.amt,50,'višak je preplata');t.eq(loanPayAmt(b),150,'preplata umanjuje iduću ratu');
+    }),
+    T('Plan otplate zatvara glavnicu',t=>{const r=loanSchedule({rate:222.67,irate:6.49,total:84,paid:27,first:'2024-07-31',day:'last',due:null},10897.16);t.eq(r.length,84);t.ok(Math.abs(r[83].amount-222.67)<1,`zadnja rata ${r[83].amount}`);})
+  ]),
   S('stednja','Štednja',[
     T('Svaka vlastita aktivna ili dospjela štednja ima štedni račun koji se vidi na Računima',t=>{
       getSavings().filter(sv=>!sv.auth&&sv.status!=='closed'&&sv.owner===state.subj).forEach(sv=>{const a=sv.acc&&acc(sv.acc);

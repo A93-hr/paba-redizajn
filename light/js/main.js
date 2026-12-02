@@ -19,6 +19,7 @@ import './screens/nalozi-potpis.js';
 import './screens/pregled-naloga.js';
 import './screens/predlosci.js';
 import './screens/mjenjacnica.js';
+import './screens/krediti.js';
 import './screens/stednja.js';
 import './screens/stednja-nova.js';
 import './screens/zahtjevi.js';
