@@ -464,20 +464,6 @@
         "The general terms govern the rights and obligations of the bank and the depositor for term deposits and annuity savings. Interest rates are published in the Decision on interest rates and apply on the day the contract is concluded.",
         "With automatic renewal, the deposit is renewed on the maturity date for the same term at the interest rate valid on that day. With payout to account, principal and interest are transferred to the payout account."
       ]
-    },
-    "loan": {
-      "title": "Loan repayment plan {no}",
-      "kw": "repayment plan, loan",
-      "head": "REPAYMENT PLAN",
-      "no": "Loan account",
-      "holder": "Borrower",
-      "amount": "Approved amount",
-      "principal": "Remaining principal",
-      "rate": "Interest rate",
-      "inst": "Instalment amount",
-      "count": "Number of instalments",
-      "issued": "Contract date",
-      "file": "repayment_plan"
     }
   },
   "hub3": {
@@ -2249,15 +2235,11 @@
     },
     "st": {
       "ok": "On track",
-      "paid": "Paid",
-      "lateShort": "Late",
       "next": "Due",
       "future": "Not due yet",
       "paidOn": "Paid {d}",
       "nextPay": "Due, to pay {amt}"
     },
-    "partShort": "Account •••• {n}",
-    "holderOf": "Borrower: {name}",
     "principalShort": "Principal",
     "mine": "My loans",
     "guarantees": "You guarantee",
@@ -2284,7 +2266,6 @@
     "payDebt": "Pay debt {amt}",
     "payInst": "Pay instalment",
     "guarNote": "Since {d} you guarantee this loan. If the borrower does not meet the obligations, the bank may claim payment from you.",
-    "planPdf": "Full repayment plan (PDF)",
     "colNo": "Instalment",
     "colDue": "Due date",
     "colPrin": "Principal",

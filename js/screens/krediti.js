@@ -28,13 +28,12 @@ function badge(x){
   if(!x.own)return `<span class="badge b-neu">${t('loans.guarantor')}</span>`;
   return x.l.due?`<span class="badge b-rej">${tp('loans.lateDays',loanLateDays(x.l))}</span>`:`<span class="badge b-ok">${t('loans.st.ok')}</span>`;
 }
-const partShort=x=>t('loans.partShort',{n:x.l.no.slice(-4)});
 
 /* ---- Cards ---- */
 function cardHTML(x,sel){
   return `<button type="button" class="card kr-card" data-loan="${x.id}" aria-pressed="${sel}">
     <span class="kr-card-top"><span class="kr-card-name">${esc(x.name)}</span>${badge(x)}</span>
-    <span class="kr-card-sub"><span class="sub">${x.own?partShort(x):esc(t('loans.holderOf',{name:x.holder}))}</span><span class="kr-card-amt"><span class="sub">${t('loans.principalShort')}</span> <b>${money(x.principal)}</b></span></span></button>`;
+    <span class="kr-card-sub"><span class="sub">${esc(t('loans.partija',{no:x.l.no}))}</span><span class="kr-card-amt"><span class="sub">${t('loans.principalShort')}</span> <b>${money(x.principal)}</b></span></span></button>`;
 }
 function renderCards(sel){
   const own=items().filter(x=>x.own),g=items().filter(x=>!x.own),grp=(id,lbl,l)=>l.length?`<h2 class="kr-grp" id="${id}">${lbl}</h2><div class="kr-cards" role="group" aria-labelledby="${id}">${l.map(x=>cardHTML(x,x.id===sel.id)).join('')}</div>`:'';

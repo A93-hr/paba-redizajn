@@ -2312,8 +2312,6 @@
    "paidOn": "Paid {d}",
    "nextPay": "Due, to pay {amt}"
   },
-  "partShort": "Account •••• {n}",
-  "holderOf": "Borrower: {name}",
   "principalShort": "Principal",
   "mine": "My loans",
   "guarantees": "You guarantee",

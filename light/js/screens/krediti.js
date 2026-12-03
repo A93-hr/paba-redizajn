@@ -1,8 +1,8 @@
 /* Light copy of ../js/screens/krediti.js in the advanced version (same markup, styles and behaviour) without the repayment
-   progress panel on the right (Tijek otplate). Changes to loan rules are made in both versions (core/kredit.js). */
+   progress panel on the right (Tijek otplate) and without the repayment plan PDF. Changes to loan rules are made in both versions (core/kredit.js). */
 /* Krediti (route #/krediti, ?kredit=<id>): the subject's loans (Kredit accounts, all of them, not only the shown accounts) and the
    loans the client guarantees for (GUARANTEES, read-only). Cards on top choose the loan; below the detail (status, next
-   instalment, overdue debt, days late, overpayment) with the whole repayment plan as PDF, then the instalments around today with
+   instalment, overdue debt, days late, overpayment) then the instalments around today with
    their due dates and status; on the right contract data and guarantors.
    Plati ratu / Plati dug opens Novo plaćanje as a deposit to the loan (npFillDeposit); rules in core/kredit.js. */
 import {loanCredit,loanLateDays,loanNextAmt,loanNextNo,loanSchedule} from '../core/kredit.js';
@@ -11,10 +11,9 @@ import {acc,ownAccounts,state,subscribe} from '../core/store.js';
 import {rateTypeLabel} from '../core/stednja.js';
 import {t,tp} from '../core/i18n.js';
 import {$,TODAY,money,pctTxt} from '../core/util.js';
-import {dHR,ownerOf} from '../lib/docs.js';
-import {loanPlanPdf} from '../lib/kredit-pdf.js';
+import {dHR} from '../lib/docs.js';
 import {curView,openNewPayment} from '../router.js';
-import {announce,esc} from '../ui/common.js';
+import {esc} from '../ui/common.js';
 const HASH='#/krediti';
 const kv={sel:null};
 const d_=s=>s?dHR(s)+'.':'—';
@@ -30,13 +29,12 @@ function badge(x){
   if(!x.own)return `<span class="badge b-neu">${t('loans.guarantor')}</span>`;
   return x.l.due?`<span class="badge b-rej">${tp('loans.lateDays',loanLateDays(x.l))}</span>`:`<span class="badge b-ok">${t('loans.st.ok')}</span>`;
 }
-const partShort=x=>t('loans.partShort',{n:x.l.no.slice(-4)});
 
 /* ---- Cards ---- */
 function cardHTML(x,sel){
   return `<button type="button" class="card kr-card" data-loan="${x.id}" aria-pressed="${sel}">
     <span class="kr-card-top"><span class="kr-card-name">${esc(x.name)}</span>${badge(x)}</span>
-    <span class="kr-card-sub"><span class="sub">${x.own?partShort(x):esc(t('loans.holderOf',{name:x.holder}))}</span><span class="kr-card-amt"><span class="sub">${t('loans.principalShort')}</span> <b>${money(x.principal)}</b></span></span></button>`;
+    <span class="kr-card-sub"><span class="sub">${esc(t('loans.partija',{no:x.l.no}))}</span><span class="kr-card-amt"><span class="sub">${t('loans.principalShort')}</span> <b>${money(x.principal)}</b></span></span></button>`;
 }
 function renderCards(sel){
   const own=items().filter(x=>x.own),g=items().filter(x=>!x.own),grp=(id,lbl,l)=>l.length?`<h2 class="kr-grp" id="${id}">${lbl}</h2><div class="kr-cards" role="group" aria-labelledby="${id}">${l.map(x=>cardHTML(x,x.id===sel.id)).join('')}</div>`:'';
@@ -55,7 +53,7 @@ function tiles(x){
 }
 function detailHTML(x){
   const l=x.l,meta=x.own?[t('loans.partija',{no:l.no}),t('loans.contractOf',{d:d_(l.contract)})]:[t('loans.holder',{name:x.holder}),t('loans.partija',{no:l.no})];
-  const pay=x.own?`<div class="kr-acts"><button type="button" class="btn primary" id="krPay"><i class="ti ti-send" aria-hidden="true"></i>${l.due?t('loans.payDebt',{amt:money(l.due.amt)}):t('loans.payInst')}</button><button type="button" class="btn" id="krPdf"><i class="ti ti-download" aria-hidden="true"></i>${t('loans.planPdf')}</button></div>`:'';
+  const pay=x.own?`<div class="kr-acts"><button type="button" class="btn primary" id="krPay"><i class="ti ti-send" aria-hidden="true"></i>${l.due?t('loans.payDebt',{amt:money(l.due.amt)}):t('loans.payInst')}</button></div>`:'';
   return `<div class="kr-head"><div class="kr-title"><div class="kr-trow"><h2 id="krTitle">${esc(x.name)}</h2>${badge(x)}</div><div class="kr-meta">${meta.map(m=>`<span>${esc(m)}</span>`).join('')}</div></div>${pay}</div>
     ${x.own?'':`<p class="stinfo kr-note"><i class="ti ti-shield-check" aria-hidden="true"></i><span>${esc(t('loans.guarNote',{d:d_(l.since)}))}</span></p>`}
     ${tiles(x)}`;
@@ -125,7 +123,6 @@ $('#loansView').addEventListener('click',e=>{
   const c=e.target.closest('[data-loan]');if(c){kv.sel=c.dataset.loan;redraw();return;}
   const x=cur();if(!x)return;
   if(e.target.closest('#krPay')){openNewPayment({deposit:x.id});return;}
-  if(e.target.closest('#krPdf')){loanPlanPdf({name:x.name,no:x.l.no,holder:x.own?ownerOf(x.a).name:x.holder,l:x.l,principal:x.principal}).catch(err=>announce(err.message,true));return;}
 });
 subscribe(ev=>{if(curView==='loans'&&['account','tx','executed','external','reset'].includes(ev.type))redraw();});
 document.addEventListener('subjectchange',()=>setTimeout(()=>{if(curView==='loans'){kv.sel=null;render();}},0));

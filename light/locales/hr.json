@@ -466,20 +466,6 @@
         "Opći uvjeti uređuju prava i obveze banke i deponenta kod oročenih depozita i rente. Kamatne stope objavljuju se u Odluci o kamatnim stopama i primjenjuju se na dan sklapanja ugovora.",
         "Kod automatskog produljenja depozit se na dan dospijeća oročava na isti rok uz kamatnu stopu važeću na taj dan. Kod isplate na račun glavnica i kamata prenose se na račun za prijenos."
       ]
-    },
-    "loan": {
-      "title": "Plan otplate kredita {no}",
-      "kw": "plan otplate, kredit",
-      "head": "PLAN OTPLATE",
-      "no": "Partija",
-      "holder": "Korisnik kredita",
-      "amount": "Odobreni iznos",
-      "principal": "Preostala glavnica",
-      "rate": "Kamatna stopa",
-      "inst": "Iznos rate",
-      "count": "Broj rata",
-      "issued": "Datum ugovora",
-      "file": "plan_otplate"
     }
   },
   "hub3": {
@@ -2282,15 +2268,11 @@
     },
     "st": {
       "ok": "Uredno",
-      "paid": "Plaćeno",
-      "lateShort": "Kasni",
       "next": "Dospijeva",
       "future": "Nije dospjelo",
       "paidOn": "Plaćeno {d}",
       "nextPay": "Dospijeva, za uplatu {amt}"
     },
-    "partShort": "Partija •••• {n}",
-    "holderOf": "Korisnik: {name}",
     "principalShort": "Glavnica",
     "mine": "Moji krediti",
     "guarantees": "Jamčite za",
@@ -2318,7 +2300,6 @@
     "payDebt": "Plati dug {amt}",
     "payInst": "Plati ratu",
     "guarNote": "Od {d} jamčite za ovaj kredit. Ako korisnik ne podmiri obveze, banka naplatu može tražiti od vas.",
-    "planPdf": "Cijeli otplatni plan (PDF)",
     "colNo": "Rata",
     "colDue": "Dospijeće",
     "colPrin": "Glavnica",
