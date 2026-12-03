@@ -152,10 +152,10 @@ const SPECIFIC={
       const sel=document.querySelector('#krCards [aria-pressed="true"]');t.eq(sel&&sel.dataset.loan,last.dataset.loan,'odabrana je kliknuta kartica');
       cards[0].click();await frame();
     }),
-    T('Rate sa statusom i PDF plana; bez kartice Tijek otplate',async t=>{
+    T('Rate sa statusom; bez kartice Tijek otplate i PDF plana',async t=>{
       await go('#/krediti');if(!document.querySelector('#krCards [data-loan]'))return t.skip('nema kredita');
       t.ok(!document.querySelector('#krAside .kr-strip'),'nema Tijeka otplate');
-      if(document.querySelector('#krPay')){t.ok(document.querySelector('#krPdf'),'Cijeli otplatni plan (PDF)');t.ok(qa('#krPlan tbody tr').length>0,'rate oko današnjeg datuma');}
+      if(document.querySelector('#krPay')){t.ok(!document.querySelector('#krPdf'),'nema gumba Cijeli otplatni plan (PDF)');t.ok(qa('#krPlan tbody tr').length>0,'rate oko današnjeg datuma');}
     })],
   '#/mjenjacnica':[T('Tečajna lista; račun i valute su izvorni selecti',async t=>{
     await go('#/mjenjacnica');t.ok(qa('#fxRates tbody tr').length>0||!document.querySelector('#fxNone').hidden,'tečajna lista ili poruka bez podračuna');

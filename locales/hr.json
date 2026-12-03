@@ -2345,8 +2345,6 @@
    "paidOn": "Plaćeno {d}",
    "nextPay": "Dospijeva, za uplatu {amt}"
   },
-  "partShort": "Partija •••• {n}",
-  "holderOf": "Korisnik: {name}",
   "principalShort": "Glavnica",
   "mine": "Moji krediti",
   "guarantees": "Jamčite za",
